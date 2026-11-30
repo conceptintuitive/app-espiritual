@@ -19,19 +19,21 @@ test('utmDoPost: cada formato vira source/medium/campaign/content', () => {
   assert.deepEqual(campanhaDoFormato('qualquer'), {});
 });
 
-test('links: UTM somada sem apagar o resto; bio curta em /ig e /tt', () => {
+test('links: UTM somada sem apagar o resto; bio curta em /ig, /tt e /yt', () => {
   assert.equal(comUtm('/?quiz=1', { utm_source: 'instagram', utm_medium: 'bio', utm_campaign: null }), '/?quiz=1&utm_source=instagram&utm_medium=bio');
   assert.equal(comUtm('https://intuitiveconcept.com.br/x#a', { utm_source: 'tiktok' }), 'https://intuitiveconcept.com.br/x?utm_source=tiktok#a');
   assert.equal(destinoDaBio('instagram'), '/comecar?utm_source=instagram&utm_medium=bio');
-  assert.deepEqual(CAMINHO_DA_BIO, { instagram: '/ig', tiktok: '/tt' });
+  assert.equal(destinoDaBio('youtube'), '/comecar?utm_source=youtube&utm_medium=bio');
+  assert.deepEqual(CAMINHO_DA_BIO, { instagram: '/ig', tiktok: '/tt', youtube: '/yt' });
 });
 
-test('visitaDasRedes: só instagram/tiktok, só valores conhecidos (o contador é público)', () => {
+test('visitaDasRedes: só instagram/tiktok/youtube, só valores conhecidos (o contador é público)', () => {
   assert.deepEqual(visitaDasRedes({ utm_source: 'Instagram', utm_medium: 'bio' }), { source: 'instagram', medium: 'bio', campaign: null, content: null });
   assert.deepEqual(
     visitaDasRedes({ utm_source: 'instagram', utm_medium: 'reel', utm_campaign: 'interativo', utm_content: 'carta' }),
     { source: 'instagram', medium: 'reel', campaign: 'interativo', content: 'carta' },
   );
+  assert.deepEqual(visitaDasRedes({ utm_source: 'youtube', utm_medium: 'bio' }), { source: 'youtube', medium: 'bio', campaign: null, content: null });
   assert.deepEqual(visitaDasRedes({ utm_source: 'instagram', utm_medium: '<script>', utm_campaign: 'x'.repeat(500) }), { source: 'instagram', medium: null, campaign: null, content: null });
   assert.equal(visitaDasRedes({ utm_source: 'google', utm_medium: 'cpc' }), null);
   assert.equal(visitaDasRedes(null), null);
