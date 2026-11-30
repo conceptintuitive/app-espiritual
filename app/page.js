@@ -42,7 +42,8 @@ function FaqItem({ q, a, id }) {
         <span className={h.faqPergunta}>{q}</span>
         <span className={h.faqMais} aria-hidden="true">+</span>
       </button>
-      {open && <p id={id} className={h.faqResposta}>{a}</p>}
+      {/* Sempre no DOM (hidden quando fechada) pro aria-controls apontar pra algo que existe */}
+      <p id={id} className={h.faqResposta} hidden={!open}>{a}</p>
     </div>
   );
 }
@@ -79,6 +80,42 @@ function QuizOverlay({ onClose }) {
   // "Quero receber meu dia às 7h por e-mail": vem marcado. Marcado, o
   // gerar-analise cria o perfil do Seu Dia e começa o teste (lib/seuDiaQuiz.js).
   const [querSeuDia, setQuerSeuDia] = useState(true);
+
+  // Acessibilidade do diálogo: foco entra no quiz ao abrir, fica preso nele
+  // (Tab/Shift+Tab), Esc fecha e, ao fechar, volta pro botão que abriu.
+  const dialogoRef = useRef(null);
+  const tituloRef = useRef(null);
+  const dataRef = useRef(null);
+  const nomeRef = useRef(null);
+  const emailRef = useRef(null);
+  useEffect(() => {
+    const quemAbriu = document.activeElement;
+    return () => {
+      try { if (quemAbriu && quemAbriu !== document.body && document.contains(quemAbriu)) quemAbriu.focus(); } catch {}
+    };
+  }, []);
+
+  const tecladoDialogo = (e) => {
+    if (e.key === 'Escape') {
+      // Esc com a lista do autocomplete aberta só fecha a lista (CidadeAutocomplete)
+      if (e.target?.getAttribute?.('aria-expanded') === 'true') return;
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (e.key !== 'Tab' || !dialogoRef.current) return;
+    const focaveis = [...dialogoRef.current.querySelectorAll(
+      'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )].filter(el => el.offsetParent !== null);
+    if (!focaveis.length) return;
+    const primeiro = focaveis[0];
+    const ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && (document.activeElement === primeiro || !dialogoRef.current.contains(document.activeElement))) {
+      e.preventDefault(); ultimo.focus();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+      e.preventDefault(); primeiro.focus();
+    }
+  };
 
   // Veio do /ceu (Olho Cósmico)? Pré-preenche nome, data, hora e cidade pra
   // pessoa não responder de novo. Dados no localStorage, validade de 24h.
@@ -119,6 +156,20 @@ function QuizOverlay({ onClose }) {
     contarEtapa(step);
   }, [step]);
 
+  // Cada etapa é recriada (key={step}): o botão clicado some e o foco se perde.
+  // Leva o foco pra pergunta nova (o leitor de tela lê a pergunta) ou, se a
+  // pessoa voltou pra etapa 3 por falta da data, direto pro campo da data.
+  const carregandoRef = useRef(null);
+  const erroCaixaRef = useRef(null);
+  useEffect(() => {
+    if (loading) { carregandoRef.current?.focus(); return; }
+    if (step === 3 && !dataNasc && erro) { dataRef.current?.focus(); return; }
+    // Envio falhou: o foco vai pra caixa do erro (o role="alert" já anuncia)
+    if (step === 4 && erro) { erroCaixaRef.current?.focus(); return; }
+    tituloRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, loading]);
+
   const goNext = (newStep) => {
     setDirection('forward');
     setErro('');
@@ -136,9 +187,11 @@ function QuizOverlay({ onClose }) {
     setNomeErro('');
     setEmailErro('');
     const nomePalavras = nomeTrimmed.split(/\s+/).filter(Boolean);
-    if (nomePalavras.length < 2) { setNomeErro('Digite seu nome completo para um resultado mais preciso.'); return; }
-    if (!emailValido(emailTrimmed)) { setEmailErro('Digite um e-mail válido.'); return; }
-    if (!dataNasc) { setErro('Selecione sua data de nascimento.'); return; }
+    // Erro de campo: mensagem ao lado do campo e o foco vai pra ele
+    if (nomePalavras.length < 2) { setNomeErro('Digite seu nome completo para um resultado mais preciso.'); nomeRef.current?.focus(); return; }
+    if (!emailValido(emailTrimmed)) { setEmailErro('Digite um e-mail válido.'); emailRef.current?.focus(); return; }
+    // A data mora na etapa 3: volta pra lá com o erro ao lado do campo
+    if (!dataNasc) { goBack(3); setErro('Selecione sua data de nascimento.'); return; }
 
     setLoading(true);
     setErro('');
@@ -240,213 +293,234 @@ function QuizOverlay({ onClose }) {
   const animClass = direction === 'forward' ? h.slideIn : h.slideBack;
 
   return (
-    <div className={h.quiz} role="dialog" aria-modal="true" aria-label="Fazer meu mapa">
+    <div className={h.quiz} role="dialog" aria-modal="true" aria-label="Fazer meu mapa" ref={dialogoRef} onKeyDown={tecladoDialogo}>
       <button type="button" className={h.fechar} onClick={onClose} aria-label="Fechar">×</button>
 
-      <div className={h.quizCaixa}>
+      <div className={h.quizRolagem}>
+        <div className={h.quizCaixa}>
 
-        {/* Progresso */}
-        <div className={h.topoQuiz}>
-          <div className={h.progresso} aria-hidden="true">
-            {[1, 2, 3, 4].map(s => <span key={s} className={s <= step ? h.on : ''} />)}
+          {/* Progresso */}
+          <div className={h.topoQuiz}>
+            <div className={h.progresso} aria-hidden="true">
+              {[1, 2, 3, 4].map(s => <span key={s} className={s <= step ? h.on : ''} />)}
+            </div>
+            {step < 4 && !loading && (
+              <p className={h.faltam}>
+                {4 - step > 1 ? `Faltam só ${4 - step} perguntas.` : 'Falta só 1 pergunta.'} O que vem depois muda como você vê os próximos 12 meses.
+              </p>
+            )}
           </div>
-          {step < 4 && !loading && (
-            <p className={h.faltam}>
-              {4 - step > 1 ? `Faltam só ${4 - step} perguntas.` : 'Falta só 1 pergunta.'} O que vem depois muda como você vê os próximos 12 meses.
-            </p>
+
+          {loading ? (
+            <div className={h.carregando} role="status" ref={carregandoRef} tabIndex={-1}>
+              <div className={h.spinner} aria-hidden="true" />
+              <h3 className={h.carregandoTitulo}>Gerando seu mapa…</h3>
+              <ul className={h.passos}>
+                {['Calculando seu mapa astral…', 'Analisando seus padrões…', 'Gerando seu diagnóstico…', 'Preparando seu resultado…'].map((text, i) => (
+                  <li key={i} className={`${h.passo} ${loadingStep > i ? h.passoOn : ''}`}>{text}</li>
+                ))}
+              </ul>
+              <p className={h.carregandoNota}>Isso leva de 10 a 20 segundos.</p>
+            </div>
+          ) : (
+            <div className={animClass} key={step}>
+
+              {/* STEP 1 — Área travada */}
+              {step === 1 && (
+                <div>
+                  <p className={h.etapa}>Etapa 1<span className={h.srOnly}> de 4</span></p>
+                  <h2 className={h.pergunta} ref={tituloRef} tabIndex={-1}>Qual área da sua vida está mais travada agora?</h2>
+                  <p className={h.apoio}>Escolha a que mais ressoa com você neste momento.</p>
+                  <p className={h.apoioMudo}>
+                    Seu mapa está sendo calculado com base exatamente nesses números — não existe combinação igual à sua. Se você sair agora, vai precisar recomeçar do zero e perder o alinhamento do dia de hoje.
+                  </p>
+                  <div className={h.opcoes}>
+                    {AREAS.map((label) => (
+                      <button key={label} type="button"
+                        className={`${h.opcao} ${areaTraada === label ? h.opcaoOn : ''}`}
+                        onClick={() => { setAreaTravada(label); goNext(2); }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2 — Padrão */}
+              {step === 2 && (
+                <div>
+                  <p className={h.etapa}>Etapa 2<span className={h.srOnly}> de 4</span></p>
+                  <h2 className={h.pergunta} ref={tituloRef} tabIndex={-1}>Você sente que repete os mesmos padrões, mesmo tentando mudar?</h2>
+                  <p className={h.apoio}>Seja honesto — não existe resposta errada.</p>
+                  <div className={h.opcoes}>
+                    {PADROES.map((label) => (
+                      <button key={label} type="button"
+                        className={`${h.opcao} ${padrao === label ? h.opcaoOn : ''}`}
+                        onClick={() => { setPadrao(label); goNext(3); }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" className={h.voltar} onClick={() => goBack(1)}>← Voltar</button>
+                </div>
+              )}
+
+              {/* STEP 3 — Dados de nascimento */}
+              {step === 3 && (
+                <div>
+                  <p className={h.etapa}>Etapa 3<span className={h.srOnly}> de 4</span></p>
+                  <h2 className={h.pergunta} ref={tituloRef} tabIndex={-1}>Qual é a sua data de nascimento?</h2>
+                  <p className={h.apoio}>A data é obrigatória. Hora e cidade são opcionais.</p>
+
+                  <div className={h.campos}>
+                    {/* Data */}
+                    <div>
+                      <label className={h.rotulo} htmlFor="quiz-data">Data de nascimento</label>
+                      <input
+                        id="quiz-data"
+                        ref={dataRef}
+                        type="date"
+                        name="bday"
+                        autoComplete="bday"
+                        className={`${h.campo} ${erro && !dataNasc ? h.campoErro : ''}`}
+                        value={dataNasc}
+                        onChange={e => { setDataNasc(e.target.value); if (e.target.value) setErro(''); }}
+                        aria-invalid={erro && !dataNasc ? true : undefined}
+                        aria-describedby={erro && !dataNasc ? 'quiz-erro-data' : undefined}
+                      />
+                      {erro && !dataNasc && <p id="quiz-erro-data" className={h.erro} role="alert">{erro}</p>}
+                    </div>
+
+                    {/* Hora */}
+                    <div>
+                      <label className={h.rotulo} htmlFor="quiz-hora">
+                        Hora de nascimento <span className={h.dica}>(opcional)</span>
+                      </label>
+                      <input
+                        id="quiz-hora"
+                        type="time"
+                        name="hora_nascimento"
+                        autoComplete="off"
+                        className={h.campo}
+                        value={horaNasc}
+                        onChange={e => setHoraNasc(e.target.value)}
+                        disabled={noSabeHora}
+                      />
+                      <label className={h.check}>
+                        <input
+                          type="checkbox"
+                          checked={noSabeHora}
+                          onChange={e => { setNoSabeHora(e.target.checked); if (e.target.checked) setHoraNasc(''); }}
+                        />
+                        <span>Não sei minha hora de nascimento</span>
+                      </label>
+                    </div>
+
+                    {/* Cidade: autocomplete com os municípios do IBGE; texto livre continua valendo */}
+                    <div>
+                      <label className={h.rotulo} htmlFor="quiz-cidade">
+                        Cidade onde nasceu <span className={h.dica}>(opcional)</span>
+                      </label>
+                      <CidadeAutocomplete
+                        id="quiz-cidade"
+                        value={localNasc}
+                        onChangeText={(t) => { setLocalNasc(t); setMunicipio(null); }}
+                        onSelect={(m) => { setLocalNasc(`${m.nome}, ${m.uf}`); setMunicipio(m); }}
+                        placeholder="Ex: São Paulo, SP"
+                        inputClassName={h.campo}
+                        tema="ma"
+                      />
+                      <p className={h.ajuda}>Com hora e cidade calculamos seu Ascendente com precisão — mas não são obrigatórios.</p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className={`${h.btn} ${h.btnLargo}`}
+                    style={dataNasc ? undefined : { opacity: .55, cursor: 'not-allowed' }}
+                    aria-disabled={!dataNasc}
+                    onClick={() => { if (!dataNasc) { setErro('Selecione sua data de nascimento.'); dataRef.current?.focus(); return; } goNext(4); }}
+                  >
+                    Continuar →
+                  </button>
+                  <button type="button" className={h.voltar} onClick={() => goBack(2)}>← Voltar</button>
+                </div>
+              )}
+
+              {/* STEP 4 — Nome + Email */}
+              {step === 4 && (
+                <div>
+                  <p className={h.etapa}>Etapa 4<span className={h.srOnly}> de 4</span></p>
+                  <h2 className={h.pergunta} ref={tituloRef} tabIndex={-1}>Quase lá! Onde enviamos seu resultado?</h2>
+                  <p className={h.apoio}>Seu mapa personalizado ficará pronto em instantes.</p>
+                  <div className={h.campos}>
+                    <div>
+                      <label className={h.rotulo} htmlFor="quiz-nome">Seu nome completo (de nascimento)</label>
+                      <input
+                        id="quiz-nome"
+                        ref={nomeRef}
+                        type="text"
+                        name="name"
+                        className={`${h.campo} ${nomeErro ? h.campoErro : ''}`}
+                        value={nome}
+                        onChange={e => { setNome(e.target.value); if (nomeErro) setNomeErro(''); }}
+                        placeholder="Ex: Maria da Silva Santos"
+                        autoComplete="name"
+                        aria-invalid={nomeErro ? true : undefined}
+                        aria-describedby={nomeErro ? 'quiz-erro-nome' : undefined}
+                      />
+                      <p className={h.ajuda}>Use o nome que está na sua certidão de nascimento — ele é a base do seu mapa numerológico.</p>
+                      {nomeErro && <p id="quiz-erro-nome" className={h.erro} role="alert">{nomeErro}</p>}
+                    </div>
+                    <div>
+                      <label className={h.rotulo} htmlFor="quiz-email">Seu e-mail</label>
+                      <input
+                        id="quiz-email"
+                        ref={emailRef}
+                        type="email"
+                        name="email"
+                        inputMode="email"
+                        spellCheck={false}
+                        autoCapitalize="none"
+                        aria-invalid={emailErro ? true : undefined}
+                        aria-describedby={emailErro ? 'quiz-erro-email' : emailSugestao ? 'quiz-sugestao-email' : undefined}
+                        className={`${h.campo} ${emailErro ? h.campoErro : ''}`}
+                        value={email}
+                        onChange={e => { setEmail(e.target.value.replace(/\s/g, '')); setEmailErro(''); setEmailSugestao(''); }}
+                        onBlur={handleEmailBlur}
+                        placeholder="seu@email.com"
+                        autoComplete="email"
+                      />
+                      {emailSugestao && (
+                        <p id="quiz-sugestao-email" className={h.sugestao} aria-live="polite">
+                          Você quis dizer{' '}
+                          <button type="button" onClick={aplicarSugestaoEmail}>{emailSugestao}</button>
+                          ?
+                        </p>
+                      )}
+                      {emailErro && <p id="quiz-erro-email" className={h.erro} role="alert">{emailErro}</p>}
+                      <label className={h.check}>
+                        <input type="checkbox" checked={querSeuDia} onChange={(e) => setQuerSeuDia(e.target.checked)} />
+                        <span>
+                          Quero receber meu dia às 7h por e-mail{TESTE_SEU_DIA_ATIVO ? ' (7 dias do Seu Dia Completo grátis)' : ''}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                  {erro && <div className={h.erroCaixa} role="alert" ref={erroCaixaRef} tabIndex={-1}>{erro}</div>}
+                  <button type="button" className={`${h.btn} ${h.btnLargo}`} onClick={handleSubmit} disabled={loading}>
+                    Ver meu mapa agora
+                  </button>
+                  <p className={h.seguro}>Dados seguros · Resultado imediato · Gratuito</p>
+                  <button type="button" className={h.voltar} onClick={() => goBack(3)}>← Voltar</button>
+                </div>
+              )}
+
+            </div>
           )}
         </div>
-
-        {loading ? (
-          <div className={h.carregando} role="status">
-            <div className={h.spinner} />
-            <h3 className={h.carregandoTitulo}>Gerando seu mapa...</h3>
-            <ul className={h.passos}>
-              {['Calculando seu mapa astral…', 'Analisando seus padrões…', 'Gerando seu diagnóstico…', 'Preparando seu resultado…'].map((text, i) => (
-                <li key={i} className={`${h.passo} ${loadingStep > i ? h.passoOn : ''}`}>{text}</li>
-              ))}
-            </ul>
-            <p className={h.carregandoNota}>Isso leva de 10 a 20 segundos.</p>
-          </div>
-        ) : (
-          <div className={animClass} key={step}>
-
-            {/* STEP 1 — Área travada */}
-            {step === 1 && (
-              <div>
-                <p className={h.etapa}>Etapa 1</p>
-                <h2 className={h.pergunta}>Qual área da sua vida está mais travada agora?</h2>
-                <p className={h.apoio}>Escolha a que mais ressoa com você neste momento.</p>
-                <p className={h.apoioMudo}>
-                  Seu mapa está sendo calculado com base exatamente nesses números — não existe combinação igual à sua. Se você sair agora, vai precisar recomeçar do zero e perder o alinhamento do dia de hoje.
-                </p>
-                <div className={h.opcoes}>
-                  {AREAS.map((label) => (
-                    <button key={label} type="button"
-                      className={`${h.opcao} ${areaTraada === label ? h.opcaoOn : ''}`}
-                      onClick={() => { setAreaTravada(label); goNext(2); }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* STEP 2 — Padrão */}
-            {step === 2 && (
-              <div>
-                <p className={h.etapa}>Etapa 2</p>
-                <h2 className={h.pergunta}>Você sente que repete os mesmos padrões, mesmo tentando mudar?</h2>
-                <p className={h.apoio}>Seja honesto — não existe resposta errada.</p>
-                <div className={h.opcoes}>
-                  {PADROES.map((label) => (
-                    <button key={label} type="button"
-                      className={`${h.opcao} ${padrao === label ? h.opcaoOn : ''}`}
-                      onClick={() => { setPadrao(label); goNext(3); }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <button type="button" className={h.voltar} onClick={() => goBack(1)}>← Voltar</button>
-              </div>
-            )}
-
-            {/* STEP 3 — Dados de nascimento */}
-            {step === 3 && (
-              <div>
-                <p className={h.etapa}>Etapa 3</p>
-                <h2 className={h.pergunta}>Qual é a sua data de nascimento?</h2>
-                <p className={h.apoio}>A data é obrigatória. Hora e cidade são opcionais.</p>
-
-                <div className={h.campos}>
-                  {/* Data */}
-                  <div>
-                    <label className={h.rotulo} htmlFor="quiz-data">Data de nascimento</label>
-                    <input
-                      id="quiz-data"
-                      type="date"
-                      className={h.campo}
-                      value={dataNasc}
-                      onChange={e => setDataNasc(e.target.value)}
-                    />
-                  </div>
-
-                  {/* Hora */}
-                  <div>
-                    <label className={h.rotulo} htmlFor="quiz-hora">
-                      Hora de nascimento <span className={h.dica}>(opcional)</span>
-                    </label>
-                    <input
-                      id="quiz-hora"
-                      type="time"
-                      className={h.campo}
-                      value={horaNasc}
-                      onChange={e => setHoraNasc(e.target.value)}
-                      disabled={noSabeHora}
-                    />
-                    <label className={h.check}>
-                      <input
-                        type="checkbox"
-                        checked={noSabeHora}
-                        onChange={e => { setNoSabeHora(e.target.checked); if (e.target.checked) setHoraNasc(''); }}
-                      />
-                      <span>Não sei minha hora de nascimento</span>
-                    </label>
-                  </div>
-
-                  {/* Cidade: autocomplete com os municípios do IBGE; texto livre continua valendo */}
-                  <div>
-                    <label className={h.rotulo} htmlFor="quiz-cidade">
-                      Cidade onde nasceu <span className={h.dica}>(opcional)</span>
-                    </label>
-                    <CidadeAutocomplete
-                      id="quiz-cidade"
-                      value={localNasc}
-                      onChangeText={(t) => { setLocalNasc(t); setMunicipio(null); }}
-                      onSelect={(m) => { setLocalNasc(`${m.nome}, ${m.uf}`); setMunicipio(m); }}
-                      placeholder="Ex: São Paulo, SP"
-                      inputClassName={h.campo}
-                      tema="ma"
-                    />
-                    <p className={h.ajuda}>Com hora e cidade calculamos seu Ascendente com precisão — mas não são obrigatórios.</p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className={`${h.btn} ${h.btnLargo}`}
-                  style={dataNasc ? undefined : { opacity: .55, cursor: 'not-allowed' }}
-                  onClick={() => { if (!dataNasc) { setErro('Selecione sua data de nascimento.'); return; } goNext(4); }}
-                >
-                  Continuar →
-                </button>
-                {erro && <p className={h.erro} style={{ textAlign: 'center' }}>{erro}</p>}
-                <button type="button" className={h.voltar} onClick={() => goBack(2)}>← Voltar</button>
-              </div>
-            )}
-
-            {/* STEP 4 — Nome + Email */}
-            {step === 4 && (
-              <div>
-                <p className={h.etapa}>Etapa 4</p>
-                <h2 className={h.pergunta}>Quase lá! Onde enviamos seu resultado?</h2>
-                <p className={h.apoio}>Seu mapa personalizado ficará pronto em instantes.</p>
-                <div className={h.campos}>
-                  <div>
-                    <label className={h.rotulo} htmlFor="quiz-nome">Seu nome completo (de nascimento)</label>
-                    <input
-                      id="quiz-nome"
-                      type="text"
-                      className={h.campo}
-                      value={nome}
-                      onChange={e => setNome(e.target.value)}
-                      placeholder="Ex: Maria da Silva Santos"
-                      autoComplete="name"
-                    />
-                    <p className={h.ajuda}>Use o nome que está na sua certidão de nascimento — ele é a base do seu mapa numerológico.</p>
-                    {nomeErro && <p className={h.erro}>{nomeErro}</p>}
-                  </div>
-                  <div>
-                    <label className={h.rotulo} htmlFor="quiz-email">Seu e-mail</label>
-                    <input
-                      id="quiz-email"
-                      type="email"
-                      className={`${h.campo} ${emailErro ? h.campoErro : ''}`}
-                      value={email}
-                      onChange={e => { setEmail(e.target.value.replace(/\s/g, '')); setEmailErro(''); setEmailSugestao(''); }}
-                      onBlur={handleEmailBlur}
-                      placeholder="seu@email.com"
-                      autoComplete="email"
-                    />
-                    {emailSugestao && (
-                      <p className={h.sugestao}>
-                        Você quis dizer{' '}
-                        <button type="button" onClick={aplicarSugestaoEmail}>{emailSugestao}</button>
-                        ?
-                      </p>
-                    )}
-                    {emailErro && <p className={h.erro}>{emailErro}</p>}
-                    <label className={h.check}>
-                      <input type="checkbox" checked={querSeuDia} onChange={(e) => setQuerSeuDia(e.target.checked)} />
-                      <span>
-                        Quero receber meu dia às 7h por e-mail{TESTE_SEU_DIA_ATIVO ? ' (7 dias do Seu Dia Completo grátis)' : ''}
-                      </span>
-                    </label>
-                  </div>
-                </div>
-                {erro && <div className={h.erroCaixa}>{erro}</div>}
-                <button type="button" className={`${h.btn} ${h.btnLargo}`} onClick={handleSubmit} disabled={loading}>
-                  Ver meu mapa agora
-                </button>
-                <p className={h.seguro}>Dados seguros · Resultado imediato · Gratuito</p>
-                <button type="button" className={h.voltar} onClick={() => goBack(3)}>← Voltar</button>
-              </div>
-            )}
-
-          </div>
-        )}
       </div>
     </div>
   );
@@ -525,7 +599,7 @@ export default function Home() {
       {/* Toque antes do JavaScript: o link vai pra #quiz e esta tela aparece
           só com CSS (:target) até o quiz de verdade abrir por cima. */}
       <div id="quiz" className={h.quizEspera} aria-hidden="true">
-        <div className={h.spinner} />
+        <div className={h.spinner} aria-hidden="true" />
         <p className={h.quizEsperaTexto}>Abrindo seu mapa…</p>
       </div>
 
@@ -544,7 +618,7 @@ export default function Home() {
                 alta: é o maior elemento da primeira tela (LCP). */}
             <picture>
               <source media="(min-width: 700px)" srcSet="/olho/e4w.webp" />
-              <img src="/olho/e4.webp" alt="" fetchPriority="high" loading="eager" decoding="async" />
+              <img src="/olho/e4.webp" alt="" width={941} height={1672} fetchPriority="high" loading="eager" decoding="async" />
             </picture>
             <div className={h.heroVeu} />
           </div>
