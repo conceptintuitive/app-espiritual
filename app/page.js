@@ -42,7 +42,7 @@ function FaqItem({ q, a, id }) {
         <span className={h.faqPergunta}>{q}</span>
         <span className={h.faqMais} aria-hidden="true">+</span>
       </button>
-      {/* Sempre no DOM (hidden quando fechada) pro aria-controls apontar pra algo que existe */}
+      {/* Sempre no DOM (hidden quando fechada) pro aria-controls apontar para algo que existe */}
       <p id={id} className={h.faqResposta} hidden={!open}>{a}</p>
     </div>
   );
@@ -50,7 +50,7 @@ function FaqItem({ q, a, id }) {
 
 // Mensagens do envio do quiz: sempre em português e com o próximo passo.
 // O detalhe técnico do servidor fica só no console.
-const ERRO_SERVIDOR = 'Não conseguimos gerar seu mapa agora. Confira sua internet e toque em “Ver meu mapa agora” para tentar de novo. Se continuar, escreva pra conceptintuitive@gmail.com.';
+const ERRO_SERVIDOR = 'Não conseguimos gerar seu mapa agora. Confira sua internet e toque em “Ver meu mapa agora” para tentar de novo. Se continuar, escreva para conceptintuitive@gmail.com.';
 const ERRO_DADOS = 'Não conseguimos conferir seus dados. Revise nome, e-mail e data de nascimento e toque em “Ver meu mapa agora” de novo.';
 
 // ── Quiz Overlay ──────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ function QuizOverlay({ onClose }) {
     }
   };
 
-  // Veio do /ceu (Olho Cósmico)? Pré-preenche nome, data, hora e cidade pra
+  // Veio do /ceu (Olho Cósmico)? Pré-preenche nome, data, hora e cidade para
   // pessoa não responder de novo. Dados no localStorage, validade de 24h.
   // Sem repasse do /ceu, usa o perfil salvo neste aparelho (lib/perfilLocal.js).
   useEffect(() => {
@@ -146,7 +146,7 @@ function QuizOverlay({ onClose }) {
   }, [loading]);
 
   // Dispara a cada mudança de etapa (abertura inicial na Etapa 1, avanço via
-  // goNext, retorno via goBack) — cobre as 4 etapas pra dar visibilidade de
+  // goNext, retorno via goBack) — cobre as 4 etapas para dar visibilidade de
   // onde o funil está perdendo gente.
   useEffect(() => {
     try {
@@ -162,14 +162,14 @@ function QuizOverlay({ onClose }) {
   }, [step]);
 
   // Cada etapa é recriada (key={step}): o botão clicado some e o foco se perde.
-  // Leva o foco pra pergunta nova (o leitor de tela lê a pergunta) ou, se a
-  // pessoa voltou pra etapa 3 por falta da data, direto pro campo da data.
+  // Leva o foco para a pergunta nova (o leitor de tela lê a pergunta) ou, se a
+  // pessoa voltou para a etapa 3 por falta da data, direto pro campo da data.
   const carregandoRef = useRef(null);
   const erroCaixaRef = useRef(null);
   useEffect(() => {
     if (loading) { carregandoRef.current?.focus(); return; }
     if (step === 3 && !dataNasc && erro) { dataRef.current?.focus(); return; }
-    // Envio falhou: o foco vai pra caixa do erro (o role="alert" já anuncia)
+    // Envio falhou: o foco vai para a caixa do erro (o role="alert" já anuncia)
     if (step === 4 && erro) { erroCaixaRef.current?.focus(); return; }
     tituloRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,10 +192,10 @@ function QuizOverlay({ onClose }) {
     setNomeErro('');
     setEmailErro('');
     const nomePalavras = nomeTrimmed.split(/\s+/).filter(Boolean);
-    // Erro de campo: mensagem ao lado do campo e o foco vai pra ele
+    // Erro de campo: mensagem ao lado do campo e o foco vai para ele
     if (nomePalavras.length < 2) { setNomeErro('Digite seu nome completo para um resultado mais preciso.'); nomeRef.current?.focus(); return; }
     if (!emailValido(emailTrimmed)) { setEmailErro('Digite um e-mail válido.'); emailRef.current?.focus(); return; }
-    // A data mora na etapa 3: volta pra lá com o erro ao lado do campo
+    // A data mora na etapa 3: volta para lá com o erro ao lado do campo
     if (!dataNasc) { goBack(3); setErro('Selecione sua data de nascimento.'); return; }
 
     setLoading(true);
@@ -236,7 +236,7 @@ function QuizOverlay({ onClose }) {
         ? await res.json()
         : { error: 'Resposta inesperada do servidor.', rawText: await res.text() };
 
-      // O detalhe técnico (data.details/error) vai só pro console, nunca pra tela
+      // O detalhe técnico (data.details/error) vai só pro console, nunca para a tela
       if (!res.ok) {
         console.error('[quiz] gerar-analise falhou', res.status, data);
         setErro(res.status === 400 ? ERRO_DADOS : ERRO_SERVIDOR);
@@ -259,7 +259,7 @@ function QuizOverlay({ onClose }) {
       setErro(ERRO_SERVIDOR);
       setLoading(false);
     } catch (err) {
-      // Sem conexão (fetch falhou) ou resposta que não deu pra ler
+      // Sem conexão (fetch falhou) ou resposta que não deu para ler
       console.error('[quiz] gerar-analise: falha de rede ou resposta ilegível', err);
       setErro(ERRO_SERVIDOR);
       setLoading(false);
@@ -344,7 +344,7 @@ function QuizOverlay({ onClose }) {
                   <h2 className={h.pergunta} ref={tituloRef} tabIndex={-1}>Qual área da sua vida está mais travada agora?</h2>
                   <p className={h.apoio}>Escolha a que mais ressoa com você neste momento.</p>
                   <p className={h.apoioMudo}>
-                    Seu mapa está sendo calculado com base exatamente nesses números — não existe combinação igual à sua. Se você sair agora, vai precisar recomeçar do zero e perder o alinhamento do dia de hoje.
+                    Sua data entra daqui a pouco. Esta resposta diz onde o seu mapa vai se concentrar.
                   </p>
                   <div className={h.opcoes}>
                     {AREAS.map((label) => (
@@ -543,7 +543,7 @@ export default function Home() {
   const [quizOpen, setQuizOpen] = useState(false);
   const openQuiz = () => setQuizOpen(true);
   const closeQuiz = () => { setQuizOpen(false); tirarHashQuiz(); };
-  // Os botões são links pra #quiz: antes do JavaScript carregar, o toque não se
+  // Os botões são links para #quiz: antes do JavaScript carregar, o toque não se
   // perde (o CSS mostra "Abrindo seu mapa…" pelo :target e o quiz abre assim
   // que a página fica pronta); depois, o clique abre o quiz direto.
   const abrirQuiz = (e) => { e.preventDefault(); openQuiz(); };
@@ -595,7 +595,7 @@ export default function Home() {
       : ' Depois do mapa, o resumo do seu dia na Minha Área também é grátis.');
 
   const FAQS = [
-    { q: 'Como funciona o mapa espiritual?', a: 'Combinamos Numerologia e análise de padrões comportamentais para revelar o que se repete na sua vida, o que te trava e qual é o próximo passo mais alinhado. Sem misticismo — só clareza.' },
+    { q: 'Como funciona o mapa espiritual?', a: 'Seu mapa junta astrologia, numerologia, astrologia chinesa, anjo e Kin Maia, calculados com a sua data (e com hora e cidade, se você souber). Nós procuramos onde esses sistemas concordam e lemos isso como padrão: o que você repete, onde trava e o que fazer. Os símbolos vêm das tradições; a parte de hábito e comportamento vem da psicologia e da neurociência.' },
     { q: 'O que eu recebo de graça?', a: GRATIS },
     { q: 'Preciso saber minha hora de nascimento?', a: 'Não. A análise funciona perfeitamente só com sua data de nascimento. A hora é opcional e, quando informada, aprofunda a leitura astrológica.' },
     { q: 'Meus dados estão seguros?', a: 'Sim. Seus dados são usados exclusivamente para gerar seu mapa e nunca são compartilhados com terceiros. Você pode cancelar comunicações a qualquer momento.' },
@@ -608,7 +608,7 @@ export default function Home() {
         html, body { background: #07040d; max-width: 100%; overflow-x: hidden; }
       `}</style>
 
-      {/* Toque antes do JavaScript: o link vai pra #quiz e esta tela aparece
+      {/* Toque antes do JavaScript: o link vai para #quiz e esta tela aparece
           só com CSS (:target) até o quiz de verdade abrir por cima. */}
       <div id="quiz" className={h.quizEspera} aria-hidden="true">
         <div className={h.spinner} aria-hidden="true" />
