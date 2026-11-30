@@ -48,6 +48,11 @@ function FaqItem({ q, a, id }) {
   );
 }
 
+// Mensagens do envio do quiz: sempre em português e com o próximo passo.
+// O detalhe técnico do servidor fica só no console.
+const ERRO_SERVIDOR = 'Não conseguimos gerar seu mapa agora. Confira sua internet e toque em “Ver meu mapa agora” para tentar de novo. Se continuar, escreva pra conceptintuitive@gmail.com.';
+const ERRO_DADOS = 'Não conseguimos conferir seus dados. Revise nome, e-mail e data de nascimento e toque em “Ver meu mapa agora” de novo.';
+
 // ── Quiz Overlay ──────────────────────────────────────────────────────────────
 // Identificador estável de cada etapa, usado no tracking de funil (quiz_step_view).
 const QUIZ_STEP_IDS = {
@@ -231,9 +236,12 @@ function QuizOverlay({ onClose }) {
         ? await res.json()
         : { error: 'Resposta inesperada do servidor.', rawText: await res.text() };
 
+      // O detalhe técnico (data.details/error) vai só pro console, nunca pra tela
       if (!res.ok) {
-        const msg = data?.details || data?.error || 'Falha ao gerar análise.';
-        throw new Error(msg);
+        console.error('[quiz] gerar-analise falhou', res.status, data);
+        setErro(res.status === 400 ? ERRO_DADOS : ERRO_SERVIDOR);
+        setLoading(false);
+        return;
       }
       if (data?.id) {
         // Lead do Pixel só com a análise criada e com o mesmo id do Lead da
@@ -247,9 +255,13 @@ function QuizOverlay({ onClose }) {
         router.push(`/resultado/${data.id}`);
         return;
       }
-      throw new Error('A API não retornou um ID.');
+      console.error('[quiz] gerar-analise respondeu sem id', data);
+      setErro(ERRO_SERVIDOR);
+      setLoading(false);
     } catch (err) {
-      setErro(err?.message || 'Ops! Tivemos uma instabilidade. Tente novamente em instantes.');
+      // Sem conexão (fetch falhou) ou resposta que não deu pra ler
+      console.error('[quiz] gerar-analise: falha de rede ou resposta ilegível', err);
+      setErro(ERRO_SERVIDOR);
       setLoading(false);
     }
   };
