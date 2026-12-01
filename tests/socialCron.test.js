@@ -876,7 +876,7 @@ const dbInterativo = () => ({ ...dbNarrado(), social_reels_interativos: [] });
 const TERCA = '2026-12-01'; // carta
 const QUINTA = '2026-12-03'; // narrado
 
-test('interativo: dia de carta → 1 narração por trecho, linha do tempo, página n=2 assinada; repescagem não narra de novo; legenda sem pedir comentário', async () => {
+test('interativo: dia de carta → 1 narração por trecho, linha do tempo, página n=2 assinada; repescagem não narra de novo; legenda pede o comentário', async () => {
   const { roteiroInterativo, textoDoSegmento } = await import('../lib/reelsInterativo.js');
   const { FONTES_INTERATIVO } = await import('../lib/socialServidor.js');
   await comEnv(ENV_INTERATIVO, async () => {
@@ -926,10 +926,11 @@ test('interativo: dia de carta → 1 narração por trecho, linha do tempo, pág
     assert.ok(pub.ok);
     const c = chamadas.containers.find((x) => x.tipo === 'REELS');
     assert.ok(c.legenda.startsWith('Escolhe uma carta: 1, 2 ou 3.'));
-    assert.doesNotMatch(c.legenda, /[Cc]omenta|responde/, 'a leitura já sai inteira no vídeo, sem pedir comentário');
+    assert.match(c.legenda, /Comenta o número da sua carta\./);
+    assert.doesNotMatch(c.legenda, /responde/, 'sem o bot desligado, não promete resposta');
     assert.match(c.legenda, /Faz o seu mapa grátis: link na bio/);
     assert.match(c.legenda, /#tarot/);
-    assert.ok(db.social_reels_interativos[0].publicado_em, 'marcado: o bot ainda responde se alguém comentar por conta própria');
+    assert.ok(db.social_reels_interativos[0].publicado_em, 'marcado: o bot responde "1/2/3" neste Reels');
   });
   bancoAtual = null;
 });
