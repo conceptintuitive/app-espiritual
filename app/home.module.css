@@ -17,6 +17,10 @@
   -webkit-font-smoothing: antialiased;
 }
 .home { background: var(--fundo); min-height: 100vh; }
+
+.faixaReveillon { display: block; text-decoration: none; text-align: center; padding: 10px 16px; background: rgba(242,199,123,.08); border-bottom: 1px solid var(--linha);
+  font-family: var(--mono); font-size: 12px; letter-spacing: .04em; color: var(--ouro-2); }
+.faixaReveillon:hover { background: rgba(242,199,123,.14); color: var(--ouro); }
 .home :focus-visible, .quiz :focus-visible { outline: 2px solid var(--ouro); outline-offset: 3px; }
 .home p, .quiz p { margin: 0; }
 

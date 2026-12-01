@@ -22,14 +22,14 @@ export default function CalculadoraCor() {
     e.preventDefault();
     if (!data) { setErro('Coloque a sua data de nascimento.'); return; }
     setErro('');
-    const [{ calcularAnoPessoal }, { corDoAnoPessoal }] = await Promise.all([
+    const [{ calcularAnoPessoal }, { corDoAnoPessoal, NOTA_ANO_CIVIL }] = await Promise.all([
       import('@/lib/calculos'),
       import('@/lib/reveillon2027'),
     ]);
     const anoPessoal = calcularAnoPessoal(data, 2027);
     const cor = corDoAnoPessoal(anoPessoal);
     if (!cor) { setErro('Não deu pra calcular com essa data.'); return; }
-    setRes({ anoPessoal, ...cor });
+    setRes({ anoPessoal, ...cor, nota: NOTA_ANO_CIVIL });
     evento('reveillon_calculo');
   };
 
@@ -49,6 +49,7 @@ export default function CalculadoraCor() {
           <div className={r.resultadoTexto}>
             <p className={r.resultadoCor}>Ano Pessoal {res.anoPessoal}{res.mestre ? ' · Número Mestre' : ''} · {res.cor}</p>
             <p className={r.resultadoTema}>{res.tema}</p>
+            <p className={r.resultadoNota}>{res.nota}</p>
           </div>
         </div>
       )}
