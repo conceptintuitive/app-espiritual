@@ -5,7 +5,7 @@
 // CRON_SECRET), mas em rota própria: este conteúdo não faz parte do rodízio
 // diário (social_conteudos), então não precisa (e não deve) passar pela
 // mesma rota/lógica. `arquivo`: rv1.jpg…rv7.jpg (carrossel), storyrv.jpg
-// (Story lembrete do dia 28/12).
+// (Story lembrete do dia 28/12), ceurv.jpg (fundo do Reel do dia 10/12).
 
 import { conferirAssinatura } from '@/lib/social';
 import { gerarArteReveillon } from '../../_arte/respostaArteReveillon';
@@ -17,7 +17,7 @@ const DATA_ASSINATURA = '2026-12-13'; // nominal, só pra reaproveitar o esquema
 
 export async function GET(request, { params }) {
   const { arquivo } = await params;
-  const m = /^(rv[1-7]|storyrv)\.jpg$/.exec(arquivo || '');
+  const m = /^(rv[1-7]|storyrv|ceurv)\.jpg$/.exec(arquivo || '');
   const formato = m ? m[1] : null;
   const { searchParams } = new URL(request.url);
   const t = searchParams.get('t');

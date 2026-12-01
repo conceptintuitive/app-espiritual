@@ -1,28 +1,67 @@
-# Conteúdo especial de Réveillon 2027 — carrossel (13/12) e Story lembrete
-# (28/12), publicados uma vez só, fora do rodízio diário (.github/workflows/
-# reels.yml não muda em nada). Cada job só chama a rota (CRON_SECRET), que já
-# é idempotente — rodar à mão (workflow_dispatch) não publica 2x.
+# Conteúdo especial de Réveillon 2027 — Reel (10/12), carrossel (13/12) e
+# Story lembrete (28/12), publicados uma vez só, fora do rodízio diário
+# (.github/workflows/reels.yml não muda em nada). Cada job chama uma rota
+# idempotente — rodar à mão (workflow_dispatch) não publica/renderiza 2x.
 #
 # Secret do repositório: CRON_SECRET (o mesmo do reels.yml e da Vercel).
 # Variável do repositório: SITE_URL (ex.: https://intuitiveconcept.com.br).
 #
-# O Reel do dia 10/12 não está aqui: precisa de vídeo (Playwright + ffmpeg),
-# ver scripts/reveillon/LEIA-ME.md.
-name: Réveillon 2027 — carrossel e Story
+# O Reel é gerado com DIAS de antecedência (job "preparar-reel", ~05/12) —
+# narração (ElevenLabs) + vídeo (Playwright + ffmpeg, scripts/reels/gerar-reveillon.mjs,
+# mesma pasta/dependências do Reels diário, script PRÓPRIO) — pra dar tempo
+# de ouvir/ver e corrigir antes do dia 10, quando só a PUBLICAÇÃO roda (rota
+# simples, sem renderizar nada).
+name: Réveillon 2027
 
 on:
   schedule:
+    - cron: '0 13 5 12 *'   # 05/12, ~10h de Brasília: prepara o Reel (narração + vídeo)
+    - cron: '0 13 10 12 *'  # 10/12, ~10h de Brasília: publica o Reel já pronto
     - cron: '0 13 13 12 *'  # 13/12, ~10h de Brasília: carrossel
     - cron: '0 21 28 12 *'  # 28/12, ~18h de Brasília: Story lembrete
   workflow_dispatch:
     inputs:
       alvo:
-        description: 'Qual publicar agora (rodar à mão só pra testar antes da data)'
+        description: 'Qual rodar agora (pra testar antes da data)'
         required: true
         type: choice
-        options: ['carrossel', 'story']
+        options: ['preparar-reel', 'publicar-reel', 'carrossel', 'story']
 
 jobs:
+  preparar-reel:
+    if: github.event.schedule == '0 13 5 12 *' || github.event.inputs.alvo == 'preparar-reel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/reels/package-lock.json
+      - name: Dependências (Playwright)
+        working-directory: scripts/reels
+        run: npm ci --no-audit --no-fund
+      - name: Chromium
+        working-directory: scripts/reels
+        run: npx playwright install --with-deps chromium
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Gera a narração e o vídeo do Reel
+        working-directory: scripts/reels
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON gerar-reveillon.mjs
+
+  publicar-reel:
+    if: github.event.schedule == '0 13 10 12 *' || github.event.inputs.alvo == 'publicar-reel'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publica o Reel (já renderizado em preparar-reel)
+        run: |
+          curl -fsS "${{ vars.SITE_URL }}/api/social/reveillon/reel/publicar?secret=${{ secrets.CRON_SECRET }}"
+
   carrossel:
     if: github.event.schedule == '0 13 13 12 *' || github.event.inputs.alvo == 'carrossel'
     runs-on: ubuntu-latest

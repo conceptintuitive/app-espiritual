@@ -23,7 +23,7 @@ const SERIF = 'Instrument Serif, Noto Sans Symbols, Noto Sans Symbols 2, Noto Sa
 const MONO = 'Geist Mono';
 
 const SITE = 'intuitiveconcept.com.br';
-const FORMATOS = { rv: { width: 1080, height: 1350 }, storyrv: { width: 1080, height: 1920 } };
+const FORMATOS = { rv: { width: 1080, height: 1350 }, storyrv: { width: 1080, height: 1920 }, ceurv: { width: 1080, height: 1920 } };
 
 const mono = (tam, cor = AREIA, extra = {}) => ({ fontFamily: MONO, fontSize: tam, letterSpacing: '0.18em', textTransform: 'uppercase', color: cor, ...extra });
 const serif = (tam, cor = TEXTO, extra = {}) => ({ fontFamily: SERIF, fontSize: tam, lineHeight: 1.12, color: cor, ...extra });
@@ -139,10 +139,14 @@ export async function gerarArteReveillon({ formato, data = '2026-12-13' }) {
   } else if (formato === 'storyrv') {
     const { width: W, height: H } = FORMATOS.storyrv;
     el = <StoryReveillon ceu={svgDoCeu(sky, data, { W, H, rotulos: false })} />;
+  } else if (formato === 'ceurv') {
+    const { width: W, height: H } = FORMATOS.ceurv;
+    const ceu = svgDoCeu(sky, data, { W, H, rotulos: false });
+    el = <div style={{ width: W, height: H, display: 'flex', position: 'relative', backgroundColor: '#07040d' }}><Fundo svg={ceu.svg} W={W} H={H} escurecer={0.25} /></div>;
   } else {
     return null;
   }
-  const dims = mCarrossel ? FORMATOS.rv : FORMATOS.storyrv;
+  const dims = mCarrossel ? FORMATOS.rv : formato === 'ceurv' ? FORMATOS.ceurv : FORMATOS.storyrv;
   const png = Buffer.from(await new ImageResponse(el, { width: dims.width, height: dims.height, fonts }).arrayBuffer());
   return { buffer: await sharp(png).jpeg({ quality: 88, mozjpeg: true, chromaSubsampling: '4:4:4' }).toBuffer(), tipo: 'image/jpeg' };
 }

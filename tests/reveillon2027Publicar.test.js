@@ -1,15 +1,36 @@
-// Testes de publicarCarrosselReveillon/publicarStoryReveillonLembrete
-// (lib/socialServidor.js) com Supabase e Instagram falsos, em memória —
-// npm test. TikTok: mesma limitação dos outros testes da automação (sem
-// NEXT_PUBLIC_SUPABASE_URL, getValidAccessToken sempre dá "conta não
-// conectada" — dá pra testar o isolamento do erro, não um post de sucesso).
+// Testes de publicarCarrosselReveillon/publicarStoryReveillonLembrete/
+// garantirNarracaoReveillon/trabalhoReveillonReel/marcarReveillonReelPronto/
+// publicarReveillonReel (lib/socialServidor.js) com Supabase, Instagram e
+// ElevenLabs falsos, em memória — npm test. TikTok: mesma limitação dos
+// outros testes da automação (sem NEXT_PUBLIC_SUPABASE_URL,
+// getValidAccessToken sempre dá "conta não conectada" — dá pra testar o
+// isolamento do erro, não um post de sucesso).
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { publicarCarrosselReveillon, publicarStoryReveillonLembrete } from '../lib/socialServidor.js';
+import {
+  publicarCarrosselReveillon, publicarStoryReveillonLembrete,
+  garantirNarracaoReveillon, trabalhoReveillonReel, marcarReveillonReelPronto, publicarReveillonReel,
+} from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
-import { legendaCarrossel, DATA_CARROSSEL, DATA_STORY_LEMBRETE } from '../lib/reveillon2027Conteudo.js';
+import { legendaCarrossel, legendaReel, DATA_CARROSSEL, DATA_STORY_LEMBRETE, DATA_REEL, ROTEIRO_REEL } from '../lib/reveillon2027Conteudo.js';
 
-const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_alertas: ['chave'] };
+const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_alertas: ['chave'], reveillon_reel: ['id'], social_narracao_uso: [] };
+const SB = 'https://sb.teste/storage/v1';
+const fakeStorage = (db) => ({
+  from: (b) => ({
+    createSignedUploadUrl: async (p) => {
+      if (!db.storage?.[b]) return { data: null, error: { message: 'Bucket not found' } };
+      return { data: { signedUrl: `${SB}/object/upload/sign/${b}/${p}?token=tok`, path: p, token: 'tok' }, error: null };
+    },
+    getPublicUrl: (p) => ({ data: { publicUrl: `${SB}/object/public/${b}/${p}` } }),
+    upload: async (p, corpo, o = {}) => {
+      if (!db.storage?.[b]) return { data: null, error: { message: 'Bucket not found' } };
+      db.storage[b].add(p);
+      db.uploadsFeitos = [...(db.uploadsFeitos || []), { b, p, tipo: o.contentType }];
+      return { data: { path: p }, error: null };
+    },
+  }),
+});
 class Q {
   constructor(db, t) { Object.assign(this, { db, t, f: [], op: 'select', unico: false }); }
   select() { return this; }
@@ -46,8 +67,8 @@ class Q {
     return { data: this.unico ? (achados[0] || null) : achados, error: null };
   }
 }
-const fakeSupabase = (db) => ({ from: (t) => new Q(db, t) });
-const novoDb = () => ({ social_posts: [], social_alertas: [] });
+const fakeSupabase = (db) => ({ from: (t) => new Q(db, t), storage: fakeStorage(db) });
+const novoDb = () => ({ social_posts: [], social_alertas: [], reveillon_reel: [], social_narracao_uso: [], storage: { reels: new Set() } });
 
 const IG_ID = '17840000000000000';
 const BASE = 'https://site.teste';
@@ -62,6 +83,18 @@ global.fetch = async (url, opts = {}) => {
     return json({ id: `cont-${chamadas.containers.length}` });
   }
   if (u.includes('fields=status_code')) return json({ status_code: 'FINISHED' });
+  if (u.startsWith('https://api.elevenlabs.io/v1/text-to-speech/')) {
+    chamadas.eleven.push(JSON.parse(opts.body));
+    const chars = [...ROTEIRO_REEL];
+    return json({
+      audio_base64: Buffer.from('MP3-FALSO').toString('base64'),
+      alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i * 0.06), character_end_times_seconds: chars.map((_, i) => (i + 1) * 0.06) },
+    });
+  }
+  if (u.startsWith(`${SB}/object/public/`)) {
+    const [, bucket, ...resto] = u.slice(`${SB}/object/public/`.length - 1).split('/');
+    return new Response(bancoAtual?.storage?.[bucket]?.has(resto.join('/')) ? new Uint8Array([1, 2, 3]) : null, { status: bancoAtual?.storage?.[bucket]?.has(resto.join('/')) ? 200 : 404 });
+  }
   throw new Error(`fetch inesperado: ${u}`);
 };
 
@@ -69,10 +102,13 @@ process.env.INSTAGRAM_ACCESS_TOKEN = 'token-da-variavel';
 process.env.INSTAGRAM_USER_ID = IG_ID;
 process.env.CRON_SECRET = 'segredo';
 process.env.SOCIAL_AUTOMACAO = 'instagram,tiktok';
+process.env.ELEVENLABS_API_KEY = 'chave-falsa';
+process.env.ELEVENLABS_VOICE_ID = 'voz-1';
 delete process.env.RESEND_API_KEY;
 delete process.env.NEXT_PUBLIC_SUPABASE_URL; // sem isso, getValidAccessToken do TikTok sempre falha (ver topo do arquivo)
 
-beforeEach(() => { chamadas = { containers: [], publicados: [] }; });
+let bancoAtual = null; // pro fetch do vídeo público saber o que tem no bucket
+beforeEach(() => { chamadas = { containers: [], publicados: [], eleven: [] }; });
 
 test('carrossel: Instagram publica as 7 imagens assinadas com a legenda certa; TikTok falha isolado (sem conta); idempotente', async () => {
   const db = novoDb();
@@ -124,4 +160,61 @@ test('story lembrete (28/12): publica 1x, idempotente, isola erro com e-mail (se
   const r2 = await publicarStoryReveillonLembrete({ supabase: fakeSupabase(db), baseUrl: BASE });
   assert.equal(r2.pulado, 'já publicado ou em andamento');
   assert.equal(chamadas.containers.length, 0);
+});
+
+test('garantirNarracaoReveillon: narra 1x (ElevenLabs), guarda o MP3 e as palavras; 2ª chamada não narra de novo', async () => {
+  const db = novoDb();
+  const l1 = await garantirNarracaoReveillon({ supabase: fakeSupabase(db) });
+  assert.equal(chamadas.eleven.length, 1);
+  assert.equal(chamadas.eleven[0].text, ROTEIRO_REEL);
+  assert.ok(l1.audio_caminho && l1.palavras.length > 10 && l1.duracao > 0);
+  assert.equal(db.social_narracao_uso[0].caracteres, ROTEIRO_REEL.length);
+  assert.ok(db.storage.reels.has(l1.audio_caminho));
+
+  const l2 = await garantirNarracaoReveillon({ supabase: fakeSupabase(db) });
+  assert.equal(chamadas.eleven.length, 1, 'não chama o ElevenLabs de novo');
+  assert.equal(l2.audio_caminho, l1.audio_caminho);
+});
+
+test('trabalhoReveillonReel: devolve página assinada + narração + upload; depois de marcarReveillonReelPronto, devolve { pronto: true }', async () => {
+  const db = novoDb();
+  const t1 = await trabalhoReveillonReel({ supabase: fakeSupabase(db), baseUrl: BASE, segredo: 'segredo' });
+  assert.match(t1.pagina, new RegExp(`^${BASE}/social/reveillon/reel\\?t=`));
+  assert.ok(t1.narracao.palavras.length > 10);
+  assert.ok(t1.upload.url.includes('reveillon-2027-reel.mp4'));
+  assert.equal(chamadas.eleven.length, 1);
+
+  const r = await marcarReveillonReelPronto({ supabase: fakeSupabase(db), caminho: t1.upload.caminho });
+  assert.ok(r.ok);
+  assert.equal(db.reveillon_reel[0].video_caminho, 'reveillon-2027-reel.mp4');
+
+  const t2 = await trabalhoReveillonReel({ supabase: fakeSupabase(db), baseUrl: BASE, segredo: 'segredo' });
+  assert.deepEqual(t2, { pronto: true });
+  assert.equal(chamadas.eleven.length, 1, 'não gera narração de novo depois de pronto');
+});
+
+test('publicarReveillonReel: sem vídeo renderizado ainda, não publica; com o vídeo, Instagram publica e TikTok falha isolado; idempotente', async () => {
+  const db = novoDb();
+  bancoAtual = db;
+  const semVideo = await publicarReveillonReel({ supabase: fakeSupabase(db), baseUrl: BASE });
+  assert.equal(semVideo.ok, false);
+  assert.match(semVideo.erro, /ainda não foi renderizado/);
+
+  db.reveillon_reel.push({ id: 'reveillon-2027', video_caminho: 'reveillon-2027-reel.mp4' });
+  db.storage.reels.add('reveillon-2027-reel.mp4');
+  const r1 = await publicarReveillonReel({ supabase: fakeSupabase(db), baseUrl: BASE });
+  assert.equal(r1.ok, true, JSON.stringify(r1));
+  assert.equal(r1.erros.length, 1);
+  assert.equal(r1.erros[0].rede, 'tiktok');
+
+  assert.equal(chamadas.containers.length, 1);
+  assert.equal(chamadas.containers[0].tipo, 'REELS');
+  assert.equal(chamadas.containers[0].legenda, legendaReel());
+  const linhaIg = db.social_posts.find((r) => r.rede === 'instagram' && r.tipo === 'reveillon_reels');
+  assert.equal(linhaIg.data, DATA_REEL);
+  assert.equal(linhaIg.status, 'aguardando');
+
+  chamadas.containers = [];
+  const r2 = await publicarReveillonReel({ supabase: fakeSupabase(db), baseUrl: BASE });
+  assert.equal(chamadas.containers.length, 0, 'Instagram não publica de novo');
 });
