@@ -927,7 +927,7 @@ test('interativo: dia de carta → 1 narração por trecho, linha do tempo, pág
     const c = chamadas.containers.find((x) => x.tipo === 'REELS');
     assert.ok(c.legenda.startsWith('Escolhe uma carta: 1, 2 ou 3.'));
     assert.match(c.legenda, /Comenta o número da sua carta\./);
-    assert.doesNotMatch(c.legenda, /responde/);
+    assert.doesNotMatch(c.legenda, /responde/, 'sem o bot desligado, não promete resposta');
     assert.match(c.legenda, /Faz o seu mapa grátis: link na bio/);
     assert.match(c.legenda, /#tarot/);
     assert.ok(db.social_reels_interativos[0].publicado_em, 'marcado: o bot responde "1/2/3" neste Reels');

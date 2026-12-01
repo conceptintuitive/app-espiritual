@@ -64,12 +64,17 @@ test('número: redução do dia de nascimento e frases do site', () => {
   assert.deepEqual([1, 9, 13, 21, 28, 31].map(porExtenso), ['um', 'nove', 'treze', 'vinte e um', 'vinte e oito', 'trinta e um']);
 });
 
-test('roteiros: estrutura, pausa no lugar certo, fecho que pede comentário, nada proibido', () => {
+test('roteiros: estrutura, pausa no lugar certo, fecho (carta já fecha com o mapa; pausa/número pedem comentário), nada proibido', () => {
   const carta = roteiroInterativo('2026-12-01', 'carta', F);
   assert.deepEqual(carta.segmentos.map((s) => s.id), ['escolha', 'revelacao']);
   assert.equal(carta.segmentos[0].pausaDepois, CONTADOR_S + 0.3, 'o contador mora no silêncio entre os trechos');
   assert.match(textoDoSegmento(carta.segmentos[0]), /um, dois ou três/);
-  assert.match(textoDoSegmento(carta.segmentos[1]), /^Carta um: .+ Carta dois: .+ Carta três: .+ Comenta o número da sua carta\.$/);
+  // vídeo: só a 1ª frase de cada carta (a leitura completa fica pro bot do
+  // Instagram, lib/tarotReflexao.js — significado inteiro deixava o vídeo
+  // acima de 45s); o fecho falado é o mapa grátis, nunca "comenta"
+  assert.match(textoDoSegmento(carta.segmentos[1]), /^Carta um: .+ Carta dois: .+ Carta três: .+ Faz o seu mapa grátis: link na bio\.$/);
+  for (const c of carta.cartas) assert.ok(textoDoSegmento(carta.segmentos[1]).includes(c.frase), `a 1ª frase está no vídeo: ${c.nome}`);
+  assert.doesNotMatch(textoDoRoteiro(carta), /[Cc]omenta/);
   const pausa = roteiroInterativo('2026-12-02', 'pausa', F);
   assert.match(textoDoSegmento(pausa.segmentos[0]), /Pausa agora!$/);
   assert.ok(Math.abs(pausa.segmentos[0].pausaDepois - (N_FLASH * FLASH_S + 0.3)) < 1e-9);
@@ -81,6 +86,8 @@ test('roteiros: estrutura, pausa no lugar certo, fecho que pede comentário, nad
   for (const r of [carta, pausa, num]) {
     assert.deepEqual(problemasDoTexto(textoDoRoteiro(r)), []);
     assert.ok(!/\d/.test(textoDoRoteiro(r)), 'a voz fala os números por extenso');
+  }
+  for (const r of [carta, pausa, num]) {
     const w = contarPalavras(textoDoRoteiro(r));
     assert.ok(w >= 35 && w <= 95, `${r.formato}: ${w} palavras`);
   }
@@ -195,8 +202,8 @@ test('bot: "2" só ganha resposta no Reels interativo do dia; ofensa e a própri
   assert.equal(decidirResposta({ id: 'c1', texto: '3', interativo: { formato: 'pausa', data: '2026-12-02' } }).responder, false);
 });
 
-test('legenda do post: chamada pro comentário, hashtags do formato, promessa de resposta só com o bot ligado', () => {
-  for (const [data, formato] of [['2026-12-01', 'carta'], ['2026-12-02', 'pausa'], ['2026-11-30', 'numero']]) {
+test('legenda do post: chamada pro comentário (pausa/número), promessa de resposta só com o bot ligado', () => {
+  for (const [data, formato] of [['2026-12-02', 'pausa'], ['2026-11-30', 'numero']]) {
     const r = roteiroInterativo(data, formato, F);
     const sem = legendaInterativa(r, { respostas: false });
     const com = legendaInterativa(r, { respostas: true });
@@ -212,6 +219,32 @@ test('legenda do post: chamada pro comentário, hashtags do formato, promessa de
   const n = legendaInterativa(roteiroInterativo('2026-11-30', 'numero', F));
   const { dia, numero } = roteiroInterativo('2026-11-30', 'numero', F).cena.exemplo;
   assert.match(n.texto[0], new RegExp(`dia ${dia}: .*Número ${numero}\\.`));
+});
+
+test('legenda da carta: Instagram pede comentário (bot responde com tarotReflexao); sem bot (TikTok/YouTube), sem pedir e "link no perfil"', () => {
+  const r = roteiroInterativo('2026-12-01', 'carta', F);
+  // Instagram (comBot padrão true): pede comentário, só promete resposta com SOCIAL_RESPOSTAS ligado
+  const semResp = legendaInterativa(r, { respostas: false });
+  const comResp = legendaInterativa(r, { respostas: true });
+  assert.ok(semResp.texto.includes('Comenta o número da sua carta.'), 'sem o bot, não promete resposta');
+  assert.ok(comResp.texto.includes('Comenta o número da sua carta que a gente te manda a pergunta de reflexão dela.'));
+  for (const legenda of [semResp, comResp]) {
+    const final = montarLegenda(legenda);
+    assert.match(final, /Faz o seu mapa grátis: link na bio/);
+    assert.match(final, /#tarot/);
+    assert.ok(final.length < 2200, 'limite de legenda do Instagram');
+    for (const t of [legenda.gancho, ...legenda.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
+  }
+  // TikTok/YouTube (comBot:false): sem pedir comentário, CTA "link no perfil"
+  const semBot = legendaInterativa(r, { comBot: false });
+  assert.doesNotMatch(semBot.texto.join(' '), /[Cc]omenta|responde/);
+  assert.ok(semBot.gancho && semBot.texto.length >= 1 && semBot.hashtags.length);
+  const finalSemBot = montarLegenda(semBot);
+  assert.match(finalSemBot, /Faz o seu mapa grátis: link no perfil/);
+  assert.doesNotMatch(finalSemBot, /link na bio/);
+  assert.match(finalSemBot, /#tarot/);
+  assert.ok(finalSemBot.length < 2200, 'limite de legenda do Instagram');
+  for (const t of [semBot.gancho, ...semBot.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
 });
 
 test('tabela das 22 cartas pro bot: significado em 1–2 frases, prática de hoje, 3 perguntas diferentes, dentro do guia', () => {
