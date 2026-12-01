@@ -8,6 +8,9 @@
 .migalhas a:hover { color: var(--texto); }
 
 .numeroGrande { font-family: var(--serif); font-size: 96px; line-height: .85; color: var(--ouro); }
+.imagemCarta { width: 140px; border-radius: 12px; border: 1px solid var(--linha); display: block; }
+.imagemPequena { width: 96px; border-radius: 10px; border: 1px solid var(--linha); display: block; flex-shrink: 0; }
+.fonteImagem { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--apagado); margin-top: 4px; }
 .palavras { display: flex; flex-wrap: wrap; gap: 8px; }
 .palavra { min-height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(242,199,123,.35);
   font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--ouro); }
@@ -52,3 +55,28 @@ ol.perguntas li::before { counter-increment: p; content: counter(p); position: a
 /* link dentro do texto (o .blog a herda a cor; aqui precisa aparecer) */
 a.link:any-link { color: var(--ouro-2); text-decoration: underline; text-decoration-color: rgba(255,220,160,.45); text-underline-offset: 4px; }
 a.link:any-link:hover { color: var(--ouro); text-decoration-color: var(--ouro); }
+
+/* ── "Tire a sua carta" (/tarot) ────────────────────────────────────────────── */
+.ritual { font-family: var(--serif); font-style: italic; font-size: 20px; line-height: 1.4; color: var(--areia); max-width: 420px; margin: 10px 0 0; }
+
+.flipWrap { display: flex; justify-content: center; padding: 28px 0 8px; }
+.flipCard { width: 220px; max-width: 60vw; aspect-ratio: 5 / 8; perspective: 1400px; background: none; border: 0; padding: 0; cursor: pointer; }
+.flipCard:disabled { cursor: default; }
+.flipInner { position: relative; width: 100%; height: 100%; transition: transform .8s cubic-bezier(.22,.85,.32,1); transform-style: preserve-3d; }
+.flipVirada { transform: rotateY(180deg); }
+.flipFace { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 16px; border: 1px solid var(--linha); overflow: hidden;
+  display: flex; align-items: center; justify-content: center; }
+.flipVerso { background: repeating-linear-gradient(135deg, #1a1020 0 10px, #150c1c 10px 20px); box-shadow: inset 0 0 0 1px rgba(242,199,123,.25), inset 0 0 40px rgba(242,199,123,.08); }
+.flipGlyph { font-size: 40px; color: var(--ouro); opacity: .75; }
+.flipFrente { transform: rotateY(180deg); background: #0d0816; }
+.flipFrente img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.flipSimbolo { font-size: 64px; }
+.flipDica { text-align: center; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); margin: 10px 0 0; }
+
+.pergunta { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.4; color: var(--ouro-2); text-align: center;
+  max-width: 480px; margin: 0 auto; padding-top: 14px; border-top: 1px solid var(--linha); }
+
+@media (min-width: 700px) {
+  .flipCard { width: 240px; max-width: 320px; }
+  .ritual { font-size: 23px; }
+}

@@ -11,6 +11,7 @@ import {
   ARCANOS_SEO, BASE_URL, arcanoPorSlug, vizinhos, numeroDoArcano, metaDoArcano, jsonLdDaPagina, jsonSeguro,
 } from '@/lib/seoTarot';
 import { getPostBySlug } from '@/lib/blogPosts';
+import ImagemCarta from '../ImagemCarta';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
 
@@ -63,13 +64,14 @@ export default async function ArcanoPage({ params }) {
             <Link href="/">Início</Link><span aria-hidden="true">/</span><Link href="/tarot">Tarô</Link><span aria-hidden="true">/</span><span>{a.nome}</span>
           </nav>
           <header className={b.postTopo}>
-            <span className={s.numeroGrande} aria-hidden="true">{a.id}</span>
+            <ImagemCarta nome={a.nome} id={a.id} />
             <span className={b.rotulo}><b>Arcano Maior {a.id}</b> · Tarô</span>
             <h1 className={b.postTitulo}>{a.nome} no Tarô</h1>
             <p className={b.postResumo}>{a.significado}</p>
             <div className={s.palavras}>
               {a.palavrasChave.map((p) => <span key={p} className={s.palavra}>{p}</span>)}
             </div>
+            <p className={s.fonteImagem}>Ilustração do tarô clássico de 1909, de Pamela Colman Smith (domínio público).</p>
           </header>
         </div>
 
