@@ -18,6 +18,7 @@ import { lerCeuDados, consumirAbrirQuiz, limparCeuDados } from '@/lib/ceuDados';
 import { lerPerfil, salvarPerfil } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
 import SiteNav, { EVENTO_ABRIR_QUIZ } from '@/app/components/SiteNav';
+import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
 import h from './home.module.css';
@@ -536,6 +537,13 @@ export default function Home() {
       <SiteNav />
 
       <div className={h.home}>
+        {/* Faixa temporária do Réveillon (dez/2026–jan/2027): some sozinha
+            depois do corte (reveillonAtivo, lib/reveillon2027.js), sem deploy. */}
+        {reveillonAtivo() && (
+          <a href="/cor-do-reveillon-2027" className={h.faixaReveillon} onClick={() => { try { window?.gtag?.('event', 'reveillon_faixa_clique'); } catch {} }}>
+            Qual a sua cor pra virada de 2027? Calcule em 10 segundos →
+          </a>
+        )}
 
         {/* ═══════════════ HERO ═══════════════════════════════════════════════ */}
         <section className={h.hero}>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { GRUPOS_DESCOBRIR, CHAVES_DESCOBRIR, descobrirAtual } from '@/lib/siteNavDescobrir';
 
 // Menu do site — aparece em TODAS as páginas (decisão de nov/2026, inclusive
 // /, /resultado/[id] e /manual/[id]). Redesign de nov/2026 (croqui em
@@ -29,29 +30,9 @@ import Link from 'next/link';
 // O <link> da Cinzel continua aqui porque algumas páginas (Kin Maia, animais
 // chineses) usam a Cinzel sem carregá-la.
 
-// Dois grupos (nov/2026): ferramentas que calculam na hora e guias que
-// explicam cada sistema (os de Previsão do Ano e Compatibilidade Completa
-// levam pro resultado de quem já tem mapa). Tudo aqui é grátis de abrir.
-export const DESCOBRIR = [
-  { href: '/ceu', label: 'Céu do nascimento', key: 'ceu', destaque: true, grupo: 'calcular' },
-  { href: '/anjo-da-guarda', label: 'Anjo da Guarda', key: 'anjo', grupo: 'calcular' },
-  { href: '/kin-maia', label: 'Kin Maia', key: 'kin-maia', grupo: 'calcular' },
-  { href: '/astrologia-chinesa', label: 'Astrologia Chinesa', key: 'astrologia-chinesa', grupo: 'calcular' },
-  { href: '/compatibilidade', label: 'Compatibilidade', key: 'compatibilidade', grupo: 'calcular' },
-  { href: '/hexagrama-do-dia', label: 'Hexagrama do Dia', key: 'hexagrama', grupo: 'calcular' },
-  { href: '/signos', label: 'Signos', key: 'signos', grupo: 'guias' },
-  { href: '/numerologia', label: 'Numerologia', key: 'numerologia', grupo: 'guias' },
-  { href: '/tarot', label: 'Tarô', key: 'tarot', grupo: 'guias' },
-  { href: '/human-design', label: 'Human Design', key: 'human-design', grupo: 'guias' },
-  { href: '/previsao-do-ano', label: 'Previsão do Ano', key: 'previsao-guia', grupo: 'guias' },
-  { href: '/compatibilidade-completa', label: 'Compatibilidade Completa', key: 'compat-completa-guia', grupo: 'guias' },
-  { href: '/blog', label: 'Blog', key: 'blog', grupo: 'guias' },
-];
-export const GRUPOS_DESCOBRIR = [
-  { chave: 'calcular', rotulo: 'Grátis, na hora' },
-  { chave: 'guias', rotulo: 'Entenda cada sistema' },
-];
-const CHAVES_DESCOBRIR = new Set([...DESCOBRIR.map((i) => i.key), 'explorar']);
+// Os itens do menu Descobrir (DESCOBRIR_BASE, GRUPOS_DESCOBRIR, o item
+// temporário do Réveillon) ficam em lib/siteNavDescobrir.js — módulo puro,
+// sem JSX, testado em tests/reveillon2027.test.js.
 
 // "Fazer meu mapa grátis" abre o quiz: em outra página, /?quiz=1; na home,
 // um evento que a própria home escuta (mudar só a query não remonta a página).
@@ -103,6 +84,7 @@ export default function SiteNav({ active = null, sticky = true, transparente = f
   }
 
   const ativoDescobrir = CHAVES_DESCOBRIR.has(active);
+  const DESCOBRIR = descobrirAtual();
   const classes = ['site-nav'];
   if (!sticky) classes.push('site-nav-static');
   if (transparente) classes.push('site-nav-transparente');
@@ -136,7 +118,7 @@ export default function SiteNav({ active = null, sticky = true, transparente = f
                     <div key={g.chave} className="site-nav-drop-coluna">
                       <span className="site-nav-rotulo">{g.rotulo}</span>
                       {DESCOBRIR.filter((i) => i.grupo === g.chave).map((i) => (
-                        <Link key={i.key} href={i.href} className={`site-nav-drop-link${active === i.key ? ' is-active' : ''}${i.destaque ? ' is-destaque' : ''}`}
+                        <Link key={i.key} href={i.href} data-selo={i.selo || undefined} className={`site-nav-drop-link${active === i.key ? ' is-active' : ''}${i.selo ? ' has-selo' : ''}`}
                           onClick={() => { setDescobrir(false); evento('menu_descobrir', { destino: i.key }); }}>
                           {i.label}
                         </Link>
@@ -255,8 +237,8 @@ export default function SiteNav({ active = null, sticky = true, transparente = f
           padding: 10px 0; border-bottom: 1px solid rgba(242, 199, 123, 0.1);
         }
         .site-nav-drop-link:hover, .site-nav-drop-link.is-active { color: #ffdca0; }
-        .site-nav-drop-link.is-destaque { white-space: nowrap; }
-        .site-nav-drop-link.is-destaque::after { content: ' · porta principal'; font-family: var(--nav-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #f2c77b; }
+        .site-nav-drop-link.has-selo { white-space: nowrap; }
+        .site-nav-drop-link.has-selo::after { content: ' · ' attr(data-selo); font-family: var(--nav-mono); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #f2c77b; }
         .site-nav-drop-tudo { font-family: var(--nav-mono); font-size: 11px; letter-spacing: 0.1em; color: #b9a9c9; text-decoration: none; padding: 10px 0 2px; }
         .site-nav-drop-tudo:hover { color: #ffdca0; }
 

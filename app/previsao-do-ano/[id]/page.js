@@ -13,6 +13,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 import { gerarProjecao12Meses, ANO_TEMA } from '@/lib/transitos12meses';
+import { reveillonAtivo } from '@/lib/reveillon2027';
 import SiteNav from '@/app/components/SiteNav';
 import FaixaCeu from '@/app/seu-dia/FaixaCeu';
 import { useAssinatura, OfertaComplemento } from '@/app/components/assinatura';
@@ -114,6 +115,12 @@ export default function PrevisaoDoAnoPage() {
       <FaixaCeu perfil={dados} eyebrow="Previsão do Ano" titulo="Seus próximos 12 meses" />
 
       <main className={s.corpo}>
+        {/* Temporário (dez/2026–jan/2027): some sozinho depois do corte
+            (reveillonAtivo, lib/reveillon2027.js), sem deploy. */}
+        {reveillonAtivo() && (
+          <Link href="/cor-do-reveillon-2027" className={s.linkReveillon}>Qual a cor do seu Ano Pessoal em 2027? Calcule →</Link>
+        )}
+
         {loading && <p className={s.estado}>Carregando…</p>}
 
         {!loading && (erro || !row) && (
