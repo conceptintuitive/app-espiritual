@@ -1,0 +1,40 @@
+# Conteúdo especial de Réveillon 2027 — carrossel (13/12) e Story lembrete
+# (28/12), publicados uma vez só, fora do rodízio diário (.github/workflows/
+# reels.yml não muda em nada). Cada job só chama a rota (CRON_SECRET), que já
+# é idempotente — rodar à mão (workflow_dispatch) não publica 2x.
+#
+# Secret do repositório: CRON_SECRET (o mesmo do reels.yml e da Vercel).
+# Variável do repositório: SITE_URL (ex.: https://intuitiveconcept.com.br).
+#
+# O Reel do dia 10/12 não está aqui: precisa de vídeo (Playwright + ffmpeg),
+# ver scripts/reveillon/LEIA-ME.md.
+name: Réveillon 2027 — carrossel e Story
+
+on:
+  schedule:
+    - cron: '0 13 13 12 *'  # 13/12, ~10h de Brasília: carrossel
+    - cron: '0 21 28 12 *'  # 28/12, ~18h de Brasília: Story lembrete
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: 'Qual publicar agora (rodar à mão só pra testar antes da data)'
+        required: true
+        type: choice
+        options: ['carrossel', 'story']
+
+jobs:
+  carrossel:
+    if: github.event.schedule == '0 13 13 12 *' || github.event.inputs.alvo == 'carrossel'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publica o carrossel
+        run: |
+          curl -fsS "${{ vars.SITE_URL }}/api/social/reveillon/carrossel?secret=${{ secrets.CRON_SECRET }}"
+
+  story:
+    if: github.event.schedule == '0 21 28 12 *' || github.event.inputs.alvo == 'story'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publica o Story lembrete
+        run: |
+          curl -fsS "${{ vars.SITE_URL }}/api/social/reveillon/story?secret=${{ secrets.CRON_SECRET }}"
