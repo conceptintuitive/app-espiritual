@@ -91,7 +91,7 @@ export default function TireSuaCarta() {
   return (
     <section className={b.bloco} aria-label="Tire a sua carta">
       <span className={b.eyebrow}>Tire a sua carta</span>
-      <p className={s.ritual}>Pense numa pergunta ou situação. Quando estiver pronta, escolha uma carta.</p>
+      <p className={s.ritual}>Pense numa pergunta ou situação e, quando quiser, escolha uma carta.</p>
 
       <div className={s.flipWrap}>
         <button

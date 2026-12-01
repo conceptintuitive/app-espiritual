@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { ARCANOS_MAIORES, slugDoArcano } from '@/lib/tarot';
-import { calcularCartaDeNascimento, CARTA_NASCIMENTO_TEXTO } from '@/lib/tarotNascimento';
+import { calcularCartaDeNascimento, CARTA_NASCIMENTO_TEXTO, ganchoCartaNascimento } from '@/lib/tarotNascimento';
 import { lerPerfil, salvarSeForMeu } from '@/lib/perfilLocal';
 import { salvarCeuDados } from '@/lib/ceuDados';
 import CtaMapa from '@/app/components/CtaMapa';
@@ -88,7 +88,7 @@ export default function CartaNascimento() {
               <p className={b.blocoTexto}>{CARTA_NASCIMENTO_TEXTO[carta.id]}</p>
             </div>
           </div>
-          <p className={b.blocoTexto}><em>A leitura completa da sua carta está no seu Manual.</em></p>
+          <p className={b.blocoTexto}><em>{ganchoCartaNascimento(carta.nome)}</em></p>
           <div className={b.blocoAcoes}>
             <CtaMapa className={b.btn} onFazer={irProManual} origem="tarot-carta-nascimento" />
             <button type="button" className={b.blocoLink} onClick={outraData}>Calcular outra data</button>
