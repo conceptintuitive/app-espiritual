@@ -312,7 +312,13 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0035_reveillon_2027', 'rls', 'reveillon_reel', null),
   -- 0036
   ('0036_campanha_email_reveillon', 'coluna', 'analises', 'reveillon2027_email_em'),
-  ('0036_campanha_email_reveillon', 'coluna', 'seu_dia_perfis', 'reveillon2027_email_em')
+  ('0036_campanha_email_reveillon', 'coluna', 'seu_dia_perfis', 'reveillon2027_email_em'),
+  -- 0037
+  ('0037_parceiras', 'tabela', 'parceiras', null),
+  ('0037_parceiras', 'rls', 'parceiras', null),
+  ('0037_parceiras', 'tabela', 'parceiras_visitas', null),
+  ('0037_parceiras', 'rls', 'parceiras_visitas', null),
+  ('0037_parceiras', 'regra', 'quiz_etapas', 'quiz_etapas_origem_check:parceira')
 ),
 conferido as (
   select e.*,
