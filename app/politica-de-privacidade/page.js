@@ -38,7 +38,7 @@ export default function PoliticaDePrivacidadePage() {
       <div style={styles.container}>
         <Link href="/" style={styles.back}>← Voltar para o início</Link>
         <h1 style={styles.h1}>Política de Privacidade</h1>
-        <p style={styles.updated}>Última atualização: 24 de novembro de 2026</p>
+        <p style={styles.updated}>Última atualização: 2 de dezembro de 2026</p>
 
         <p style={styles.p}>
           Esta política explica quais dados a <strong>Intuitive Concept</strong>{' '}
@@ -58,6 +58,7 @@ export default function PoliticaDePrivacidadePage() {
           <li style={styles.li}><strong>Assinatura:</strong> plano, forma de pagamento (cartão recorrente ou pré-pago), situação e datas de acesso, e os identificadores da cobrança no Mercado Pago. Não guardamos número de cartão.</li>
           <li style={styles.li}><strong>Comentários no nosso Instagram:</strong> se você comentar sua data de nascimento num post da nossa conta, um sistema automático usa essa data só para calcular o seu número de vida e responder ao comentário, uma vez. A data é usada na hora e descartada: não guardamos a data, o texto do comentário nem o seu usuário. Guardamos apenas o identificador do comentário, para não responder duas vezes. Comentários ofensivos ou sem data não são respondidos.</li>
           <li style={styles.li}><strong>Dados de navegação:</strong> endereço IP, tipo de navegador, páginas visitadas e interações no site, coletados automaticamente por ferramentas de análise.</li>
+          <li style={styles.li}><strong>Programa de Parceiras:</strong> se você se inscrever como parceira, guardamos nome, @ do Instagram, número de seguidores, e-mail e chave Pix, para avaliar a inscrição e, se aprovada, pagar a sua comissão.</li>
         </ul>
 
         <h2 style={styles.h2}>2. Para que usamos seus dados</h2>
@@ -68,7 +69,8 @@ export default function PoliticaDePrivacidadePage() {
           <li style={styles.li}>Se você deixou marcada a opção no quiz do Mapa ou no cadastro da Minha Área, enviar o seu dia às 7h por e-mail (o botão do e-mail entra direto na sua Minha Área por até 3 dias) e, durante o teste grátis de 7 dias, os avisos de que ele está acabando. Todo e-mail tem um link para parar de receber;</li>
           <li style={styles.li}>Alguns dias depois da compra do Manual, perguntar por e-mail se ele bate com você; com a sua autorização, mostrar a sua frase no site com o primeiro nome e o signo. As respostas (sem nome) também viram o número &ldquo;X de cada 10 pessoas disseram que o Manual bate com elas&rdquo;;</li>
           <li style={styles.li}>Entender como o site é usado, para corrigir problemas e melhorar a experiência;</li>
-          <li style={styles.li}>Medir a eficácia de campanhas de anúncios (Google, Meta/Instagram/Facebook e TikTok).</li>
+          <li style={styles.li}>Medir a eficácia de campanhas de anúncios (Google, Meta/Instagram/Facebook e TikTok);</li>
+          <li style={styles.li}>Avaliar inscrições no Programa de Parceiras, liberar o acesso de quem for aprovada e pagar a comissão por Pix.</li>
         </ul>
 
         <h2 style={styles.h2}>3. Com quem compartilhamos dados</h2>

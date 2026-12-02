@@ -318,7 +318,15 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0037_parceiras', 'rls', 'parceiras', null),
   ('0037_parceiras', 'tabela', 'parceiras_visitas', null),
   ('0037_parceiras', 'rls', 'parceiras_visitas', null),
-  ('0037_parceiras', 'regra', 'quiz_etapas', 'quiz_etapas_origem_check:parceira')
+  ('0037_parceiras', 'regra', 'quiz_etapas', 'quiz_etapas_origem_check:parceira'),
+  -- 0038
+  ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'email'),
+  ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'instagram'),
+  ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'seguidores'),
+  ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'status'),
+  ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'manual_cortesia_em'),
+  ('0038_parceiras_autoatendimento', 'regra', 'parceiras', 'parceiras_status_check:pendente'),
+  ('0038_parceiras_autoatendimento', 'indice', 'parceiras', 'parceiras_email_idx')
 ),
 conferido as (
   select e.*,

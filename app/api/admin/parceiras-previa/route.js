@@ -14,7 +14,8 @@ export const runtime = 'nodejs';
 //     → outro mês (AAAA-MM)
 // Protegida por CRON_SECRET, como as outras rotas de admin do projeto.
 // Cadastro/edição das parceiras: direto no Table Editor do Supabase
-// (tabela `parceiras`: codigo, nome, pix, comissao_pct, ativa).
+// (tabela `parceiras`: codigo, nome, pix, comissao_pct, status) ou pela
+// inscrição em /parceiras (status nasce 'pendente', aprovação por e-mail).
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
