@@ -4,12 +4,13 @@ import { precoManualComParceira } from "@/lib/parceiras";
 
 export const runtime = "nodejs";
 
-// Endpoint leve só pra saber se uma análise veio de um link de parceira —
-// usado por /resultado/[id] pra mostrar "desconto da <nome>" e o preço já
-// com o desconto, sem a página precisar ler analises.atribuicao direto (o
-// mesmo cálculo de app/api/criar-checkout-mp, app/api/criar-checkout e
-// app/api/pix-manual, pra nunca mostrar um preço diferente do cobrado).
-// Nenhum dado pessoal; sem parceira (ou sem a migração 0037), { parceira: null }.
+// Endpoint leve só pra saber se uma análise veio de um link de parceira e
+// ainda está dentro dos 7 dias do preço especial — usado por /resultado/[id]
+// pra mostrar "preço especial da <nome>" e o preço certo, sem a página
+// precisar ler analises.atribuicao direto (o mesmo cálculo de
+// app/api/criar-checkout-mp, app/api/criar-checkout e app/api/pix-manual,
+// pra nunca mostrar um preço diferente do cobrado). Nenhum dado pessoal;
+// sem parceira, fora da janela de 7 dias ou sem a migração 0037, { parceira: null }.
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -24,12 +25,12 @@ export async function GET(request) {
     const { data, error } = await supabase.from("analises").select("id, created_at").eq("id", id).maybeSingle();
     if (error || !data) return NextResponse.json({ parceira: null });
 
-    const { preco, precoBase, parceira } = await precoManualComParceira(supabase, data);
+    const { preco, parceira } = await precoManualComParceira(supabase, data);
     if (!parceira) return NextResponse.json({ parceira: null });
-    return NextResponse.json({ parceira: { nome: parceira.nome, preco, precoBase } });
+    return NextResponse.json({ parceira: { nome: parceira.nome, preco } });
   } catch (error) {
-    // Falha aqui não pode travar a página — só não mostra o desconto (o
-    // checkout de verdade recalcula tudo de novo, de forma independente).
+    // Falha aqui não pode travar a página — só não mostra o preço especial
+    // (o checkout de verdade recalcula tudo de novo, de forma independente).
     console.error("❌ Erro ao buscar parceira da análise:", error);
     return NextResponse.json({ parceira: null });
   }

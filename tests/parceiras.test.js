@@ -2,11 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DESCONTO_PARCEIRA_PCT, COMISSAO_PADRAO_PCT,
+  JANELA_PARCEIRA_DIAS, COMISSAO_PADRAO_PCT,
   codigoValido, normalizarCodigo, linkQuiz, codigoDaAtribuicao,
-  precoComDescontoCentavos, precoComDesconto, avisoDesconto, comissaoDaVenda,
+  aindaNaJanelaParceira, avisoPrecoEspecial, comissaoDaVenda,
   limitesDoMes, buscarParceira, precoManualComParceira, registrarVisitaParceira, relatorioParceiras,
 } from '../lib/parceiras.js';
+import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '../lib/preco.js';
 
 test('codigoValido / normalizarCodigo: minúsculas, números e hífen, 2–32', () => {
   assert.equal(codigoValido('ana'), true);
@@ -33,22 +34,25 @@ test('codigoDaAtribuicao: só quando utm_source é "parceira", código normaliza
   assert.equal(codigoDaAtribuicao(null), null);
 });
 
-test('precoComDesconto: 15% em centavos exatos, sem resto de float', () => {
-  assert.equal(precoComDescontoCentavos(27), 2295);
-  assert.equal(precoComDescontoCentavos(47), 3995);
-  assert.equal(precoComDesconto(27), 22.95);
-  assert.equal(precoComDesconto(47), 39.95);
-  assert.equal(precoComDesconto(100, 10), 90);
-  assert.equal(DESCONTO_PARCEIRA_PCT, 15);
+test('aindaNaJanelaParceira: dentro dos 7 dias, true; depois, false; sem data, false', () => {
+  assert.equal(JANELA_PARCEIRA_DIAS, 7);
+  const criado = Date.parse('2026-12-01T12:00:00Z');
+  assert.equal(aindaNaJanelaParceira(criado, criado), true); // no instante
+  assert.equal(aindaNaJanelaParceira(criado, criado + 6 * 86400000), true); // 6 dias depois
+  assert.equal(aindaNaJanelaParceira(criado, criado + 7 * 86400000), true); // exatamente 7 dias, inclusive
+  assert.equal(aindaNaJanelaParceira(criado, criado + 7 * 86400000 + 1000), false); // passou
+  assert.equal(aindaNaJanelaParceira(criado, criado + 30 * 86400000), false);
+  assert.equal(aindaNaJanelaParceira(null, criado), false);
+  assert.equal(aindaNaJanelaParceira(undefined, criado), false);
 });
 
-test('avisoDesconto: "desconto da <nome>"', () => {
-  assert.equal(avisoDesconto('Ana'), 'desconto da Ana');
+test('avisoPrecoEspecial: "preço especial da <nome>"', () => {
+  assert.equal(avisoPrecoEspecial('Ana'), 'preço especial da Ana');
 });
 
-test('comissaoDaVenda: % sobre o valor pago de verdade (não o de tabela), padrão 30%', () => {
-  assert.equal(COMISSAO_PADRAO_PCT, 30);
-  assert.equal(comissaoDaVenda(22.95), 6.89); // 30% padrão, arredondado ao centavo
+test('comissaoDaVenda: % sobre o valor pago de verdade (não o de tabela), padrão 40%', () => {
+  assert.equal(COMISSAO_PADRAO_PCT, 40);
+  assert.equal(comissaoDaVenda(22.95), 9.18); // 40% padrão, arredondado ao centavo
   assert.equal(comissaoDaVenda(100, 30), 30);
   assert.equal(comissaoDaVenda(39.95, 50), 19.98);
   assert.equal(comissaoDaVenda(0), 0);
@@ -144,24 +148,42 @@ test('buscarParceira: sem comissao_pct cai no padrão', async () => {
   assert.deepEqual(await buscarParceira(sb, 'ana'), { codigo: 'ana', nome: 'Ana', comissaoPct: COMISSAO_PADRAO_PCT });
 });
 
-test('precoManualComParceira: com atribuição de parceira ativa, desconta; sem, preço normal', async () => {
-  const analise = { id: 'a1', created_at: '2020-01-01T00:00:00Z' }; // fora da janela de 24h → preço padrão (47)
+test('precoManualComParceira: dentro dos 7 dias garante R$27 (mesmo passadas as 24h normais); depois, preço normal sem aviso', async () => {
+  const criado = Date.parse('2026-12-01T00:00:00Z');
+  const analise = { id: 'a1', created_at: new Date(criado).toISOString() };
   const sbComParceira = fakeSb({
     analises: [{ id: 'a1', atribuicao: { utm_source: 'parceira', utm_campaign: 'ana' } }],
     parceiras: [{ codigo: 'ana', nome: 'Ana', comissao_pct: 30, ativa: true }],
   });
-  const r1 = await precoManualComParceira(sbComParceira, analise);
-  assert.deepEqual(r1, { preco: 39.95, precoBase: 47, parceira: { codigo: 'ana', nome: 'Ana', comissaoPct: 30 } });
 
+  // 3 dias depois: já passou das 24h normais (preço normal seria 47), mas
+  // ainda dentro dos 7 dias de parceira → continua R$27.
+  const r1 = await precoManualComParceira(sbComParceira, analise, criado + 3 * 86400000);
+  assert.deepEqual(r1, { preco: PRECO_MANUAL_JANELA, parceira: { codigo: 'ana', nome: 'Ana', comissaoPct: 30 } });
+
+  // 10 dias depois: passou dos 7 dias de parceira → preço normal (47), sem aviso.
+  const r2 = await precoManualComParceira(sbComParceira, analise, criado + 10 * 86400000);
+  assert.deepEqual(r2, { preco: PRECO_MANUAL_PADRAO, parceira: null });
+
+  // Sem atribuição nenhuma: preço normal de sempre (lib/preco.js), nunca mais caro que o normal.
   const sbSemAtribuicao = fakeSb({ analises: [{ id: 'a1', atribuicao: null }], parceiras: [] });
-  const r2 = await precoManualComParceira(sbSemAtribuicao, analise);
-  assert.deepEqual(r2, { preco: 47, precoBase: 47, parceira: null });
+  const r3 = await precoManualComParceira(sbSemAtribuicao, analise, criado + 3 * 86400000);
+  assert.deepEqual(r3, { preco: PRECO_MANUAL_PADRAO, parceira: null });
 
+  // Atribuição de outra origem (não "parceira") — fora, preço normal.
   const sbOutraOrigem = fakeSb({
     analises: [{ id: 'a1', atribuicao: { utm_source: 'instagram', utm_campaign: 'ana' } }],
     parceiras: [{ codigo: 'ana', nome: 'Ana', comissao_pct: 30, ativa: true }],
   });
-  assert.deepEqual((await precoManualComParceira(sbOutraOrigem, analise)).parceira, null);
+  assert.deepEqual((await precoManualComParceira(sbOutraOrigem, analise, criado + 3 * 86400000)).parceira, null);
+
+  // Parceira inativa: mesmo dentro da janela, sem preço especial.
+  const sbInativa = fakeSb({
+    analises: [{ id: 'a1', atribuicao: { utm_source: 'parceira', utm_campaign: 'ana' } }],
+    parceiras: [{ codigo: 'ana', nome: 'Ana', comissao_pct: 30, ativa: false }],
+  });
+  const r4 = await precoManualComParceira(sbInativa, analise, criado + 3 * 86400000);
+  assert.deepEqual(r4, { preco: PRECO_MANUAL_PADRAO, parceira: null });
 });
 
 test('registrarVisitaParceira: grava 1 linha com o dia em Brasília; sem sb/código ou sem a tabela não lança', async () => {

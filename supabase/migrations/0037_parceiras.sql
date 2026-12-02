@@ -1,19 +1,20 @@
 -- Sistema simples de parceiras (influenciadoras), dez/2026. Link curto
 -- /p/<codigo> → quiz com utm_source=parceira&utm_campaign=<codigo> (grava em
 -- analises.atribuicao como qualquer UTM, migração 0023); quem chega por ele
--- ganha desconto no Manual nos 3 checkouts (lib/parceiras.js). Cadastro
--- editado direto no Supabase (Table Editor): código, nome, Pix, % de
--- comissão (padrão 30, mudável por linha), ativa. `parceiras_visitas` é o
--- log (1 linha por clique no link, dia em Brasília) pra prévia mostrar
--- visitas/quizzes/vendas/comissão por mês (app/api/admin/parceiras-previa).
--- Opcional: sem esta migração, /p/<codigo> redireciona sem desconto (parceira
--- nunca encontrada) e o resto do site funciona igual.
+-- tem o preço de lançamento do Manual (R$27) garantido por 7 dias em vez das
+-- 24h normais, nos 3 checkouts (lib/parceiras.js). Cadastro editado direto
+-- no Supabase (Table Editor): código, nome, Pix, % de comissão (padrão 40,
+-- mudável por linha), ativa. `parceiras_visitas` é o log (1 linha por clique
+-- no link, dia em Brasília) pra prévia mostrar visitas/quizzes/vendas/comissão
+-- por mês (app/api/admin/parceiras-previa). Opcional: sem esta migração,
+-- /p/<codigo> redireciona sem o preço especial (parceira nunca encontrada) e
+-- o resto do site funciona igual.
 
 create table if not exists parceiras (
   codigo text primary key,
   nome text not null,
   pix text,
-  comissao_pct numeric not null default 30,
+  comissao_pct numeric not null default 40,
   ativa boolean not null default true,
   criado_em timestamptz not null default now()
 );

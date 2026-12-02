@@ -111,10 +111,11 @@ export async function POST(request) {
     // Preço de lançamento (R$27) vale só nas 24h após a análise ser gerada
     // ("só hoje") — depois disso cobra o valor padrão (R$47). lib/preco.js
     // é a fonte única dessa regra — mesmo cálculo do countdown exibido em
-    // /resultado, pra nunca cobrar diferente do que foi mostrado. Com 15% de
-    // desconto se a análise veio de um link de parceira ativa
-    // (lib/parceiras.js — mesmo cálculo do aviso "desconto da <nome>" no
-    // /resultado, pra nunca cobrar diferente do que foi mostrado).
+    // /resultado, pra nunca cobrar diferente do que foi mostrado. Com 7 dias
+    // (em vez de 24h) de R$27 garantido se a análise veio de um link de
+    // parceira ativa (lib/parceiras.js — mesmo cálculo do aviso "preço
+    // especial da <nome>" no /resultado, pra nunca cobrar diferente do que
+    // foi mostrado; passados os 7 dias, preço normal igual pra todo mundo).
     const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
 
     const items = [

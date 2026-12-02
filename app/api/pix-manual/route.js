@@ -51,7 +51,7 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
-    // Mesmo desconto de parceira dos outros 2 checkouts (lib/parceiras.js) —
+    // Mesmo preço especial de parceira dos outros 2 checkouts (lib/parceiras.js) —
     // nunca cobra diferente do que o /resultado mostrou.
     const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
     const corpo = corpoPagamentoPix({

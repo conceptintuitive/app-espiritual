@@ -96,9 +96,9 @@ if (analise.payment_status === "paid") {
     // Preço de lançamento (R$27) vale só nas 24h após a análise ser gerada
     // ("só hoje") — depois disso cobra o valor padrão (R$47). lib/preco.js
     // é a fonte única dessa regra (mesmo cálculo do checkout via Mercado
-    // Pago e do countdown em /resultado); com 15% de desconto se a análise
-    // veio de um link de parceira ativa (lib/parceiras.js). *100 porque o
-    // Stripe trabalha em centavos, MP não.
+    // Pago e do countdown em /resultado); com 7 dias (em vez de 24h) de R$27
+    // garantido se a análise veio de um link de parceira ativa
+    // (lib/parceiras.js). *100 porque o Stripe trabalha em centavos, MP não.
     const { preco: precoManualReais, parceira } = await precoManualComParceira(supabase, analise);
     const precoManual = Math.round(precoManualReais * 100);
 

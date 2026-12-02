@@ -192,7 +192,7 @@ export default function ResultadoPage() {
   const [seuDiaDoQuiz, setSeuDiaDoQuiz] = useState(false);
   // Prova social real (/api/prova-social): "X de cada 10…" e depoimentos autorizados.
   const [prova, setProva] = useState({ texto: null, depoimentos: [] });
-  // Veio de um link de parceira (/api/parceira-da-analise): { nome, preco, precoBase } | null.
+  // Ainda dentro dos 7 dias de preço especial de uma parceira (/api/parceira-da-analise): { nome, preco } | null.
   const [parceira, setParceira] = useState(null);
   // Link manual de reserva: alguns navegadores internos (Instagram/Facebook)
   // bloqueiam o redirecionamento automático pro Mercado Pago sem gerar erro
@@ -244,9 +244,10 @@ export default function ResultadoPage() {
     return () => { mounted = false; };
   }, []);
 
-  // Desconto de parceira, se esta análise veio de um link /p/<codigo>. Mesmo
-  // cálculo dos 3 checkouts (lib/parceiras.js) — nunca mostra um preço
-  // diferente do que será cobrado.
+  // Preço especial de parceira (7 dias de R$27), se esta análise veio de um
+  // link /p/<codigo> e ainda está dentro do prazo. Mesmo cálculo dos 3
+  // checkouts (lib/parceiras.js) — nunca mostra um preço diferente do que
+  // será cobrado.
   useEffect(() => {
     let mounted = true;
     if (!id) return;
@@ -626,8 +627,8 @@ export default function ResultadoPage() {
   // preço de lançamento acaba de fato — lib/preco.js é a fonte única dessa
   // regra, usada aqui e nos dois checkouts (MP e Stripe), então nunca fica
   // um valor exibido diferente do que é cobrado.
-  // Com desconto de parceira, o preço vem pronto do servidor (inclusive já
-  // considerando a janela de 24h) — nunca mostra algo diferente do cobrado.
+  // Com preço especial de parceira (7 dias de R$27 em vez de 24h), o preço
+  // vem pronto do servidor — nunca mostra algo diferente do cobrado.
   const precoAtual = parceira ? parceira.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA);
   const precoTotal = precoAtual;
   const rotuloComprar = `Desbloquear o Manual do seu Mapa · ${brl(precoAtual)}`;
@@ -792,7 +793,7 @@ export default function ResultadoPage() {
                 {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
                 <span className={r.curtaValor}>{brl(precoAtual)}</span>
               </div>
-              {parceira && <p className={r.contador}>desconto da {parceira.nome}</p>}
+              {parceira && <p className={r.contador}>preço especial da {parceira.nome}</p>}
               {!ofertaExpirada && countdownLabel && <p className={r.contador}>Esse preço por <strong>{countdownLabel}</strong></p>}
             </div>
             {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
@@ -851,7 +852,7 @@ export default function ResultadoPage() {
                 {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
                 <span className={r.precoPor}>{brl(precoAtual)}</span>
               </div>
-              {parceira && <p className={r.contador}>desconto da {parceira.nome}</p>}
+              {parceira && <p className={r.contador}>preço especial da {parceira.nome}</p>}
               {!ofertaExpirada && countdownLabel && (
                 <p className={r.contador}>
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
