@@ -3,7 +3,8 @@
 -- aprovação (e-mail com os botões Aprovar/Recusar) vira 'ativa' ou 'recusada'.
 -- `email` é o da própria parceira: usado pra ela não contar comissão
 -- comprando pelo próprio link e pra liberar o Manual de cortesia quando ela
--- faz o próprio quiz (`manual_cortesia_em`, trava de 1x). Opcional: sem esta
+-- faz o próprio quiz, depois de já ter pelo menos 1 venda confirmada pelo
+-- link dela (`manual_cortesia_em`, trava de 1x). Opcional: sem esta
 -- migração, o cadastro autoatendido não funciona (a rota avisa) mas o
 -- cadastro manual via Table Editor (migração 0037) continua igual — status
 -- nasce 'ativa' por padrão, do jeito que já era com `ativa` antes.
