@@ -6,6 +6,7 @@ import { gerarGanchoNutricaoLead } from "@/lib/nutricaoLeadTextos";
 import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from "@/lib/preco";
 import { processarLoteAvaliacao } from "@/lib/avaliacao";
 import { processarLoteCortesia } from "@/lib/cortesiaEmail";
+import { limitesDoDia } from "@/lib/campanhaReveillonEmail";
 
 export const runtime = "nodejs";
 
@@ -280,7 +281,13 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl }) {
   const semanaAtual = String(Math.floor(Date.now() / (15 * 24 * 60 * 60 * 1000)));
   const tresDiasAtras = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
 
-  const { data: candidatos, error } = await supabase
+  // Quem recebeu a campanha única "Cor do Réveillon 2027" HOJE não entra na
+  // nutrição quinzenal hoje (reveillon2027_email_em, migração 0036, opcional:
+  // sem ela, a consulta cai no fallback sem esse filtro — 42703).
+  const { inicio: inicioHoje, fim: fimHoje } = limitesDoDia();
+  let candidatos;
+  let error;
+  ({ data: candidatos, error } = await supabase
     .from("analises")
     .select("id,nome,email,data_nascimento,lead_ultima_semana_email,created_at,signo,numero_vida,objetivo_principal")
     .neq("payment_status", "paid")
@@ -288,8 +295,22 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl }) {
     .not("data_nascimento", "is", null)
     .or("unsubscribed.is.null,unsubscribed.eq.false")
     .or(`lead_ultima_semana_email.is.null,lead_ultima_semana_email.neq.${semanaAtual}`)
+    .or(`reveillon2027_email_em.is.null,reveillon2027_email_em.lt.${inicioHoje},reveillon2027_email_em.gte.${fimHoje}`)
     .lte("created_at", tresDiasAtras)
-    .limit(40);
+    .limit(40));
+
+  if (error?.code === "42703") {
+    ({ data: candidatos, error } = await supabase
+      .from("analises")
+      .select("id,nome,email,data_nascimento,lead_ultima_semana_email,created_at,signo,numero_vida,objetivo_principal")
+      .neq("payment_status", "paid")
+      .not("email", "is", null)
+      .not("data_nascimento", "is", null)
+      .or("unsubscribed.is.null,unsubscribed.eq.false")
+      .or(`lead_ultima_semana_email.is.null,lead_ultima_semana_email.neq.${semanaAtual}`)
+      .lte("created_at", tresDiasAtras)
+      .limit(40));
+  }
 
   if (error) throw error;
 

@@ -305,7 +305,14 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0034_quiz_etapas', 'coluna', 'quiz_etapas', 'origem'),
   ('0034_quiz_etapas', 'indice', 'quiz_etapas', 'quiz_etapas_dia_idx'),
   ('0034_quiz_etapas', 'rls', 'quiz_etapas', null),
-  ('0034_quiz_etapas', 'view', 'quiz_etapas_resumo', null)
+  ('0034_quiz_etapas', 'view', 'quiz_etapas_resumo', null),
+  -- 0035
+  ('0035_reveillon_2027', 'regra', 'social_posts', 'social_posts_tipo_check:reveillon_reels'),
+  ('0035_reveillon_2027', 'tabela', 'reveillon_reel', null),
+  ('0035_reveillon_2027', 'rls', 'reveillon_reel', null),
+  -- 0036
+  ('0036_campanha_email_reveillon', 'coluna', 'analises', 'reveillon2027_email_em'),
+  ('0036_campanha_email_reveillon', 'coluna', 'seu_dia_perfis', 'reveillon2027_email_em')
 ),
 conferido as (
   select e.*,

@@ -25,6 +25,30 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
 
+  // ?camp=<token>: campanhas que não são nem o Manual (id) nem o Seu Dia (sd)
+  // — ex. a campanha única "Cor do Réveillon 2027" — e que, por isso, mandam
+  // pra gente que pode estar só numa tabela, só na outra, ou nas duas.
+  // Descadastra as DUAS de uma vez (mais correto que o ?id=, que só marca a
+  // linha da análise que gerou aquele e-mail específico).
+  const camp = searchParams.get("camp");
+  if (camp) {
+    const email = emailDoDescadastro(camp);
+    if (!email) {
+      return new Response(pagina("Link inválido."), { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    try {
+      await Promise.all([
+        admin().from("analises").update({ unsubscribed: true }).eq("email", email),
+        admin().from("seu_dia_perfis").update({ email_diario: false }).eq("email", email),
+      ]);
+    } catch (error) {
+      console.error("❌ Erro ao descadastrar (campanha):", error);
+    }
+    return new Response(pagina("Você não vai mais receber nossos emails."), {
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+
   // ?sd=<token>: e-mails do Seu Dia (o dia às 7h e os do fim do teste).
   // Grava seu_dia_perfis.email_diario = false, que corta todos eles.
   const sd = searchParams.get("sd");
