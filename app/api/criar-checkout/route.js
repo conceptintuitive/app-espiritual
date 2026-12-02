@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
-import { getPrecoManual } from "@/lib/preco";
+import { precoManualComParceira } from "@/lib/parceiras";
 import { salvarAtribuicao } from "@/lib/ga4";
 
 export const runtime = "nodejs"; // força Node (Stripe não roda no Edge)
@@ -96,9 +96,11 @@ if (analise.payment_status === "paid") {
     // Preço de lançamento (R$27) vale só nas 24h após a análise ser gerada
     // ("só hoje") — depois disso cobra o valor padrão (R$47). lib/preco.js
     // é a fonte única dessa regra (mesmo cálculo do checkout via Mercado
-    // Pago e do countdown em /resultado) — *100 porque o Stripe trabalha em
-    // centavos, MP não.
-    const precoManual = getPrecoManual(analise.created_at) * 100;
+    // Pago e do countdown em /resultado); com 15% de desconto se a análise
+    // veio de um link de parceira ativa (lib/parceiras.js). *100 porque o
+    // Stripe trabalha em centavos, MP não.
+    const { preco: precoManualReais, parceira } = await precoManualComParceira(supabase, analise);
+    const precoManual = Math.round(precoManualReais * 100);
 
     const sessionParams = {
   mode: "payment",
@@ -121,6 +123,7 @@ if (analise.payment_status === "paid") {
   metadata: {
     analise_id: analiseId,
     customer_name: analise.nome ?? "",
+    ...(parceira && { parceira_codigo: parceira.codigo }),
   },
   allow_promotion_codes: true,
 };

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { MercadoPagoConfig, Preference } from "mercadopago";
 import { createClient } from "@supabase/supabase-js";
-import { getPrecoManual, PRECO_BONUS_AVULSO, PRECO_BONUS_COMBO } from "@/lib/preco";
+import { PRECO_BONUS_AVULSO, PRECO_BONUS_COMBO } from "@/lib/preco";
+import { precoManualComParceira } from "@/lib/parceiras";
 import { emailValido } from "@/lib/emailValidacao";
 import { salvarAtribuicao } from "@/lib/ga4";
 
@@ -110,8 +111,11 @@ export async function POST(request) {
     // Preço de lançamento (R$27) vale só nas 24h após a análise ser gerada
     // ("só hoje") — depois disso cobra o valor padrão (R$47). lib/preco.js
     // é a fonte única dessa regra — mesmo cálculo do countdown exibido em
-    // /resultado, pra nunca cobrar diferente do que foi mostrado.
-    const precoManual = getPrecoManual(analise.created_at);
+    // /resultado, pra nunca cobrar diferente do que foi mostrado. Com 15% de
+    // desconto se a análise veio de um link de parceira ativa
+    // (lib/parceiras.js — mesmo cálculo do aviso "desconto da <nome>" no
+    // /resultado, pra nunca cobrar diferente do que foi mostrado).
+    const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
 
     const items = [
       {
@@ -162,6 +166,7 @@ export async function POST(request) {
         metadata: {
           includes_tier2: bonusProdutos.includes("projecao12m"),
           includes_hd: bonusProdutos.includes("humandesign"),
+          ...(parceira && { parceira_codigo: parceira.codigo }),
         },
         payment_methods: {
           excluded_payment_types: [],

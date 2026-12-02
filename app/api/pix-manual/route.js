@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { getPrecoManual } from '@/lib/preco';
+import { precoManualComParceira } from '@/lib/parceiras';
 import { emailValido } from '@/lib/emailValidacao';
 import { salvarAtribuicao } from '@/lib/ga4';
 import { getBaseUrl } from '@/lib/baseUrl';
@@ -51,9 +51,13 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
+    // Mesmo desconto de parceira dos outros 2 checkouts (lib/parceiras.js) —
+    // nunca cobra diferente do que o /resultado mostrou.
+    const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
     const corpo = corpoPagamentoPix({
-      analise, email, precoManual: getPrecoManual(analise.created_at), bonus: bonusDoPedido(body), baseUrl: getBaseUrl(),
+      analise, email, precoManual, bonus: bonusDoPedido(body), baseUrl: getBaseUrl(),
     });
+    if (parceira) corpo.metadata.parceira_codigo = parceira.codigo;
     const pix = await criarPix({ token: mpToken, corpo, chave: body.chave });
 
     // Igual ao checkout de cartão: presente pronto pro e-mail de acesso, e

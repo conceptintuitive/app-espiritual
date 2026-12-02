@@ -192,6 +192,8 @@ export default function ResultadoPage() {
   const [seuDiaDoQuiz, setSeuDiaDoQuiz] = useState(false);
   // Prova social real (/api/prova-social): "X de cada 10…" e depoimentos autorizados.
   const [prova, setProva] = useState({ texto: null, depoimentos: [] });
+  // Veio de um link de parceira (/api/parceira-da-analise): { nome, preco, precoBase } | null.
+  const [parceira, setParceira] = useState(null);
   // Link manual de reserva: alguns navegadores internos (Instagram/Facebook)
   // bloqueiam o redirecionamento automático pro Mercado Pago sem gerar erro
   // de JS nenhum — a pessoa só fica parada na mesma página. Guardando a URL
@@ -241,6 +243,19 @@ export default function ResultadoPage() {
       .catch(() => {});
     return () => { mounted = false; };
   }, []);
+
+  // Desconto de parceira, se esta análise veio de um link /p/<codigo>. Mesmo
+  // cálculo dos 3 checkouts (lib/parceiras.js) — nunca mostra um preço
+  // diferente do que será cobrado.
+  useEffect(() => {
+    let mounted = true;
+    if (!id) return;
+    fetch(`/api/parceira-da-analise?id=${id}`)
+      .then((res) => res.json())
+      .then((data) => { if (mounted) setParceira(data?.parceira || null); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [id]);
 
   useEffect(() => {
     let mounted = true;
@@ -611,9 +626,11 @@ export default function ResultadoPage() {
   // preço de lançamento acaba de fato — lib/preco.js é a fonte única dessa
   // regra, usada aqui e nos dois checkouts (MP e Stripe), então nunca fica
   // um valor exibido diferente do que é cobrado.
-  const precoAtual = ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA;
+  // Com desconto de parceira, o preço vem pronto do servidor (inclusive já
+  // considerando a janela de 24h) — nunca mostra algo diferente do cobrado.
+  const precoAtual = parceira ? parceira.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA);
   const precoTotal = precoAtual;
-  const rotuloComprar = `Desbloquear o Manual do seu Mapa · R$ ${precoAtual}`;
+  const rotuloComprar = `Desbloquear o Manual do seu Mapa · ${brl(precoAtual)}`;
   const arquetipo = signoFinal && numeroVidaFinal
     ? getArquetipoPrincipal({ signo: signoFinal, numeroVida: numeroVidaFinal, objetivoPrincipal: analise.objetivo_principal })
     : null;
@@ -773,12 +790,13 @@ export default function ResultadoPage() {
             <div className={r.curtaPreco}>
               <div className={r.precoLinha}>
                 {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
-                <span className={r.curtaValor}>R$ {precoAtual}</span>
+                <span className={r.curtaValor}>{brl(precoAtual)}</span>
               </div>
+              {parceira && <p className={r.contador}>desconto da {parceira.nome}</p>}
               {!ofertaExpirada && countdownLabel && <p className={r.contador}>Esse preço por <strong>{countdownLabel}</strong></p>}
             </div>
             {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
-            <button type="button" className={`${r.btn} ${r.btnLargo}`} onClick={irPraOferta}>Desbloquear · R$ {precoAtual}</button>
+            <button type="button" className={`${r.btn} ${r.btnLargo}`} onClick={irPraOferta}>Desbloquear · {brl(precoAtual)}</button>
           </section>
         )}
 
@@ -831,8 +849,9 @@ export default function ResultadoPage() {
             <div className={r.oferta}>
               <div className={r.precoLinha}>
                 {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
-                <span className={r.precoPor}>R$ {precoAtual}</span>
+                <span className={r.precoPor}>{brl(precoAtual)}</span>
               </div>
+              {parceira && <p className={r.contador}>desconto da {parceira.nome}</p>}
               {!ofertaExpirada && countdownLabel && (
                 <p className={r.contador}>
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
@@ -858,7 +877,7 @@ export default function ResultadoPage() {
                 onEmailInvalido={pixEmailInvalido}
               />
               <button type="button" className={`${r.btnSec} ${r.btnLargo}`} onClick={() => handleComprar()} disabled={processando}>
-                {processando ? 'Abrindo…' : `Pagar com cartão · R$ ${precoTotal}`}
+                {processando ? 'Abrindo…' : `Pagar com cartão · ${brl(precoTotal)}`}
               </button>
               <p className={r.nota}>Pix: o Manual abre aqui mesmo assim que o pagamento cair. Cartão: o link chega por e-mail em poucos minutos (confira o spam).</p>
               <div className={r.garantia}>
@@ -970,7 +989,7 @@ export default function ResultadoPage() {
                   </>
                 )}
                 <button type="button" className={r.btnSec} onClick={() => handleComprar()} disabled={processando}>
-                  {processando ? 'Abrindo…' : ehPresente ? `Comprar de presente · R$ ${precoTotal}` : rotuloComprar}
+                  {processando ? 'Abrindo…' : ehPresente ? `Comprar de presente · ${brl(precoTotal)}` : rotuloComprar}
                 </button>
               </div>
             )}
@@ -1006,7 +1025,7 @@ export default function ResultadoPage() {
       {mostrarBarra && (
         <div className={r.barra}>
           <div className={r.barraPreco}>
-            <span className={r.barraValor}>R$ {precoAtual}</span>
+            <span className={r.barraValor}>{brl(precoAtual)}</span>
             {!ofertaExpirada && countdownLabel && <span className={r.barraContador}>Esse preço por {countdownLabel}</span>}
           </div>
           <button type="button" className={r.btn} onClick={() => manualRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>

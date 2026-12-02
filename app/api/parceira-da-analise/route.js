@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { precoManualComParceira } from "@/lib/parceiras";
+
+export const runtime = "nodejs";
+
+// Endpoint leve só pra saber se uma análise veio de um link de parceira —
+// usado por /resultado/[id] pra mostrar "desconto da <nome>" e o preço já
+// com o desconto, sem a página precisar ler analises.atribuicao direto (o
+// mesmo cálculo de app/api/criar-checkout-mp, app/api/criar-checkout e
+// app/api/pix-manual, pra nunca mostrar um preço diferente do cobrado).
+// Nenhum dado pessoal; sem parceira (ou sem a migração 0037), { parceira: null }.
+export async function GET(request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "id é obrigatório" }, { status: 400 });
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !supabaseKey) return NextResponse.json({ parceira: null });
+
+    const supabase = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
+    const { data, error } = await supabase.from("analises").select("id, created_at").eq("id", id).maybeSingle();
+    if (error || !data) return NextResponse.json({ parceira: null });
+
+    const { preco, precoBase, parceira } = await precoManualComParceira(supabase, data);
+    if (!parceira) return NextResponse.json({ parceira: null });
+    return NextResponse.json({ parceira: { nome: parceira.nome, preco, precoBase } });
+  } catch (error) {
+    // Falha aqui não pode travar a página — só não mostra o desconto (o
+    // checkout de verdade recalcula tudo de novo, de forma independente).
+    console.error("❌ Erro ao buscar parceira da análise:", error);
+    return NextResponse.json({ parceira: null });
+  }
+}
