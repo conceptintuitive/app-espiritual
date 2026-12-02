@@ -6,7 +6,7 @@ import {
   orcamentoDoDia, campanhaAtiva, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
   combinarCandidatos, limitesDoDia, contarSeuDiaHoje, contarLembretesHoje,
 } from '../lib/campanhaReveillonEmail.js';
-import { ANOS_PESSOAIS } from '../lib/reveillon2027.js';
+import { ANOS_PESSOAIS, corDoAnoPessoal } from '../lib/reveillon2027.js';
 import { problemasDoTexto } from '../lib/socialEditorial.js';
 
 test('orcamentoDoDia: cai conforme Seu Dia e lembretes já usaram, com folga, nunca fica negativo', () => {
@@ -92,6 +92,22 @@ test('montarEmailReveillonCor: cita a cor da pessoa, a cor do ano (prata, Ano 11
     }
     assert.deepEqual(problemasDoTexto(html), [], `Ano Pessoal ${anoPessoal}`);
     assert.doesNotMatch(html, /\bsorte\b|\bsortud[ao]\b|\bazar\b/i, `Ano Pessoal ${anoPessoal}`);
+    assert.doesNotMatch(html, /Ano Universal \d+\s*—/, `Ano Pessoal ${anoPessoal}`); // travessão trocado por dois-pontos
+    assert.match(html, /Ano Universal 11: prata/, `Ano Pessoal ${anoPessoal}`);
+    assert.doesNotMatch(text, /Ano Universal \d+\s*—/, `Ano Pessoal ${anoPessoal} (text)`);
+  }
+});
+
+test('montarEmailReveillonCor: o nome da cor no título usa um tom claro (não a cor de verdade, ilegível em cor escura no fundo preto); a bolinha continua com a cor real', () => {
+  const gancho = ganchoManual({ base: 'https://intuitiveconcept.com.br', analiseId: null, pago: false });
+  for (const anoPessoal of ANOS_PESSOAIS) {
+    const minha = corDoAnoPessoal(anoPessoal);
+    const { html } = montarEmailReveillonCor({ nome: 'Ana', anoPessoal, linkVer: 'x', gancho, descadastro: 'y' });
+    // título: nome da cor sempre no dourado do kicker/dos links, nunca na cor de verdade
+    assert.match(html, new RegExp(`<span style="color:#f2c77b">${minha.cor}</span>`), `Ano Pessoal ${anoPessoal}`);
+    assert.doesNotMatch(html, new RegExp(`<span style="color:${minha.hex}">`), `Ano Pessoal ${anoPessoal}`);
+    // bolinha (swatch) da pessoa continua com a cor real
+    assert.match(html, new RegExp(`background:${minha.hex};`), `Ano Pessoal ${anoPessoal}`);
   }
 });
 
