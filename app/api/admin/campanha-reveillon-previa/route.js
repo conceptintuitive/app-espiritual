@@ -4,8 +4,9 @@ import { calcularAnoPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, ORCAMENTO_CAMPANHA_POR_DIA, combinarCandidatos,
-  orcamentoDoDia, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA,
+  combinarCandidatos, orcamentoDoDia, contarSeuDiaHoje, contarLembretesHoje,
+  planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
 } from '@/lib/campanhaReveillonEmail';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
@@ -79,16 +80,25 @@ export async function GET(request) {
   const candidatos = combinarCandidatos({ analises, perfis });
   const total = candidatos.length;
 
-  // Quantos o Seu Dia já mandou HOJE (pra mostrar o orçamento real de hoje);
-  // o plano genérico abaixo usa o teto de todo dia (ORCAMENTO_CAMPANHA_POR_DIA),
-  // já que o real de cada dia futuro só se sabe no dia.
+  // Orçamento de hoje de verdade (mesma conta do cron real), pra não mostrar
+  // um número diferente do que o envio vai calcular.
   let enviadosSeuDiaHoje = 0;
+  let enviadosLembretesHoje = 0;
   try {
-    const { count } = await sb.from('seu_dia_perfis').select('email', { count: 'exact', head: true }).eq('email_diario_ultimo', hoje);
-    enviadosSeuDiaHoje = count || 0;
+    [enviadosSeuDiaHoje, enviadosLembretesHoje] = await Promise.all([
+      contarSeuDiaHoje(sb, hoje),
+      contarLembretesHoje(sb, hoje),
+    ]);
   } catch { /* não crítico pra prévia */ }
+  const orcamentoHoje = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje });
 
-  const plano = planoDeEnvio({ total, porDia: ORCAMENTO_CAMPANHA_POR_DIA, dataInicio: DATA_INICIO_CAMPANHA });
+  // Dois cenários, já que o orçamento de dias futuros só se sabe no dia:
+  // "melhorCaso" supõe que o orçamento de hoje se repete todo dia (não tem
+  // como prever o volume de Seu Dia/lembretes de cada dia futuro) — é uma
+  // estimativa, não uma promessa; "pior caso" é sempre DATA_FIM_CAMPANHA, que
+  // é onde o envio para de verdade, tenha terminado a base ou não.
+  const planoMelhorCaso = planoDeEnvio({ total, porDia: orcamentoHoje, dataInicio: hoje > DATA_INICIO_CAMPANHA ? hoje : DATA_INICIO_CAMPANHA });
+  const terminaNoMelhorCaso = planoMelhorCaso.at(-1)?.dia || null;
 
   const resposta = {
     migracaoOk,
@@ -97,12 +107,21 @@ export async function GET(request) {
     totalElegiveis: total,
     porAnalises: analises.length,
     porSeuDia: perfis.length,
-    orcamentoPorDia: ORCAMENTO_CAMPANHA_POR_DIA,
-    orcamentoHojeConsiderandoSeuDia: orcamentoDoDia(enviadosSeuDiaHoje),
     enviadosSeuDiaHoje,
+    enviadosLembretesHoje,
+    orcamentoHoje,
+    cotaResendDia: COTA_RESEND_DIA,
+    folgaDiaria: FOLGA_DIARIA,
     dataInicio: DATA_INICIO_CAMPANHA,
-    dias: plano.length,
-    plano,
+    dataFim: DATA_FIM_CAMPANHA,
+    melhorCaso: {
+      explicacao: `Supondo que o orçamento de hoje (${orcamentoHoje}/dia) se repita todo dia — estimativa, não garantia.`,
+      termina: terminaNoMelhorCaso,
+      dias: planoMelhorCaso.length,
+      plano: planoMelhorCaso,
+    },
+    paradaGarantida: DATA_FIM_CAMPANHA,
+    limiteMensalGarantido: `seuDia + lembretes + campanha ≤ ${COTA_RESEND_DIA - FOLGA_DIARIA}/dia por construção ⇒ até ${(COTA_RESEND_DIA - FOLGA_DIARIA) * 31}/mês (31 dias), abaixo dos 3.000/mês do plano grátis do Resend.`,
   };
 
   const emailPreview = searchParams.get('email');

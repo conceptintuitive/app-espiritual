@@ -2,20 +2,41 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ORCAMENTO_CAMPANHA_POR_DIA, MARGEM_OUTROS_LOTES, COTA_RESEND_DIA,
-  orcamentoDoDia, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
-  combinarCandidatos, limitesDoDia,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA,
+  orcamentoDoDia, campanhaAtiva, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
+  combinarCandidatos, limitesDoDia, contarSeuDiaHoje, contarLembretesHoje,
 } from '../lib/campanhaReveillonEmail.js';
 import { ANOS_PESSOAIS } from '../lib/reveillon2027.js';
 import { problemasDoTexto } from '../lib/socialEditorial.js';
 
-test('orcamentoDoDia: cai conforme o Seu Dia já usou, nunca passa do teto nem fica negativo', () => {
-  assert.equal(orcamentoDoDia(0), ORCAMENTO_CAMPANHA_POR_DIA);
-  assert.equal(orcamentoDoDia(10), ORCAMENTO_CAMPANHA_POR_DIA); // ainda sobra o bastante
-  assert.equal(orcamentoDoDia(COTA_RESEND_DIA - MARGEM_OUTROS_LOTES), 0);
-  assert.equal(orcamentoDoDia(COTA_RESEND_DIA), 0); // Seu Dia sozinho já estourou — nunca negativo
-  assert.equal(orcamentoDoDia(90), 0); // sobrou menos que a margem: nunca negativo
-  assert.equal(orcamentoDoDia(30), Math.min(ORCAMENTO_CAMPANHA_POR_DIA, 100 - 30 - MARGEM_OUTROS_LOTES));
+test('orcamentoDoDia: cai conforme Seu Dia e lembretes já usaram, com folga, nunca fica negativo', () => {
+  assert.equal(orcamentoDoDia(), COTA_RESEND_DIA - FOLGA_DIARIA); // sem argumento, nada usado ainda
+  assert.equal(orcamentoDoDia({}), COTA_RESEND_DIA - FOLGA_DIARIA);
+  assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: 10 }), COTA_RESEND_DIA - 10 - FOLGA_DIARIA);
+  assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: 10, enviadosLembretesHoje: 20 }), COTA_RESEND_DIA - 10 - 20 - FOLGA_DIARIA);
+  assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: COTA_RESEND_DIA }), 0); // Seu Dia sozinho já estourou — nunca negativo
+  assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: 50, enviadosLembretesHoje: 60 }), 0); // juntos passaram — nunca negativo
+});
+
+test('orcamentoDoDia: a campanha só preenche até o teto do dia, nunca passa dele — por isso o mês nunca passa de 3.000', () => {
+  const tetoDiario = COTA_RESEND_DIA - FOLGA_DIARIA; // 90
+  for (const enviadosSeuDiaHoje of [0, 20, 50, 100]) {
+    for (const enviadosLembretesHoje of [0, 10, 30, 60]) {
+      const usado = enviadosSeuDiaHoje + enviadosLembretesHoje;
+      const campanha = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje });
+      if (usado <= tetoDiario) assert.equal(campanha, tetoDiario - usado); // completa exatamente até o teto
+      else assert.equal(campanha, 0); // já passou do teto sem a campanha — ela não soma mais nada
+    }
+  }
+  assert.ok(tetoDiario * 31 < 3000, 'supondo Seu Dia+lembretes dentro do teto todo dia, o pior caso do mês (31 dias no teto) fica abaixo do limite mensal do Resend');
+});
+
+test('campanhaAtiva: só entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA, inclusive', () => {
+  assert.equal(campanhaAtiva('2026-12-02'), false); // antes de começar
+  assert.equal(campanhaAtiva(DATA_INICIO_CAMPANHA), true);
+  assert.equal(campanhaAtiva('2026-12-15'), true);
+  assert.equal(campanhaAtiva(DATA_FIM_CAMPANHA), true);
+  assert.equal(campanhaAtiva('2026-12-31'), false); // depois de parar
 });
 
 test('planoDeEnvio: espalha por dias seguidos a partir da data de início, até zerar o total', () => {
@@ -118,4 +139,87 @@ test('limitesDoDia: início e fim do dia em Brasília (UTC-3), 24h de diferença
   const { inicio, fim } = limitesDoDia('2026-12-05');
   assert.equal(inicio, '2026-12-05T03:00:00.000Z');
   assert.equal(new Date(fim) - new Date(inicio), 86400000);
+});
+
+// Supabase falso: cada tabela é uma lista de linhas; eq/gte/lt filtram em
+// memória, e uma coluna em `colunasFaltando` simula 42703 (migração não
+// rodou) em vez de aplicar o filtro.
+function fakeSb(tabelas, colunasFaltando = []) {
+  return {
+    from(nomeTabela) {
+      const registros = tabelas[nomeTabela] || [];
+      const filtros = [];
+      let erro = null;
+      const chain = {
+        select() { return chain; },
+        eq(coluna, valor) {
+          if (colunasFaltando.includes(coluna)) { erro = { code: '42703', message: `column "${coluna}" does not exist` }; return chain; }
+          filtros.push((r) => r[coluna] === valor);
+          return chain;
+        },
+        gte(coluna, valor) {
+          if (colunasFaltando.includes(coluna)) { erro = { code: '42703', message: `column "${coluna}" does not exist` }; return chain; }
+          filtros.push((r) => r[coluna] != null && r[coluna] >= valor);
+          return chain;
+        },
+        lt(coluna, valor) {
+          if (colunasFaltando.includes(coluna)) { erro = { code: '42703', message: `column "${coluna}" does not exist` }; return chain; }
+          filtros.push((r) => r[coluna] != null && r[coluna] < valor);
+          return chain;
+        },
+        then(resolve) {
+          if (erro) return resolve({ count: null, error: erro });
+          const count = registros.filter((r) => filtros.every((f) => f(r))).length;
+          return resolve({ count, error: null });
+        },
+      };
+      return chain;
+    },
+  };
+}
+
+test('contarSeuDiaHoje: soma o diário de hoje + avisos do teste (d5/d7) de hoje', async () => {
+  const hoje = '2026-12-10';
+  const sb = fakeSb({
+    seu_dia_perfis: [
+      { email: 'a@x.com', email_diario_ultimo: hoje },
+      { email: 'b@x.com', email_diario_ultimo: hoje },
+      { email: 'c@x.com', email_diario_ultimo: '2026-12-09' }, // outro dia, não conta
+      { email: 'd@x.com', email_teste_d5_em: '2026-12-10T08:00:00.000Z' },
+      { email: 'e@x.com', email_teste_d7_em: '2026-12-10T09:00:00.000Z' },
+      { email: 'f@x.com', email_teste_d5_em: '2026-12-09T08:00:00.000Z' }, // outro dia
+    ],
+  });
+  assert.equal(await contarSeuDiaHoje(sb, hoje), 4); // 2 diário + 1 d5 + 1 d7
+});
+
+test('contarSeuDiaHoje: sem as colunas do teste (migração 0022 não rodou), conta só o diário', async () => {
+  const hoje = '2026-12-10';
+  const sb = fakeSb({ seu_dia_perfis: [{ email: 'a@x.com', email_diario_ultimo: hoje }] }, ['email_teste_d5_em', 'email_teste_d7_em']);
+  assert.equal(await contarSeuDiaHoje(sb, hoje), 1);
+});
+
+test('contarLembretesHoje: soma 1h/24h/avaliação/cortesia de hoje; dias 1-5 do mês somam +30 (reserva do mês pessoal)', async () => {
+  const hoje = '2026-12-10'; // dia 10: sem reserva do mês pessoal
+  const sb = fakeSb({
+    analises: [
+      { id: '1', reminder_1h_sent_at: '2026-12-10T08:00:00.000Z' },
+      { id: '2', reminder_24h_sent_at: '2026-12-10T09:00:00.000Z' },
+      { id: '3', avaliacao_email_em: '2026-12-10T10:00:00.000Z' },
+      { id: '4', cortesia_d25_em: '2026-12-10T11:00:00.000Z' },
+      { id: '5', cortesia_d30_em: '2026-12-09T11:00:00.000Z' }, // outro dia, não conta
+    ],
+  });
+  assert.equal(await contarLembretesHoje(sb, hoje), 4);
+});
+
+test('contarLembretesHoje: reserva fixa de 30 nos dias 1-5 do mês (Mês Pessoal não tem timestamp exato)', async () => {
+  const sb = fakeSb({ analises: [] });
+  assert.equal(await contarLembretesHoje(sb, '2026-12-05'), 30);
+  assert.equal(await contarLembretesHoje(sb, '2026-12-06'), 0);
+});
+
+test('contarLembretesHoje: colunas que faltam (migrações não rodaram) contam como 0, nunca derrubam a conta', async () => {
+  const sb = fakeSb({ analises: [{ id: '1', avaliacao_email_em: '2026-12-10T10:00:00.000Z' }] }, ['cortesia_d25_em', 'cortesia_d30_em']);
+  assert.equal(await contarLembretesHoje(sb, '2026-12-10'), 1);
 });
