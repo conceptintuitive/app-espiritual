@@ -19,6 +19,7 @@ test('origem: campanha conhecida, clique de anúncio ou direto', () => {
   assert.equal(origemDaVisita({ utm_source: 'facebook' }), 'meta');
   assert.equal(origemDaVisita({ utm_source: 'meta' }), 'meta');
   assert.equal(origemDaVisita({ utm_source: 'google' }), 'google');
+  assert.equal(origemDaVisita({ utm_source: 'email' }), 'email');
   assert.equal(origemDaVisita({ utm_source: 'newsletter' }), 'outro');
   assert.equal(origemDaVisita({ clique: 'google' }), 'google');
   assert.equal(origemDaVisita({ clique: 'meta' }), 'meta');
