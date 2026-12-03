@@ -325,7 +325,7 @@ test('cron da hora: liga comentários só com SOCIAL_RESPOSTAS=on', async () => 
 function rascunho(dados, ajuste = (x) => x) {
   const f = dados.fatos;
   const nome = f.numero_de_vida ?? f.signo ?? f.signo_a ?? f.autor ?? f.mecanismo ?? 'a semana';
-  const capa = dados.tema === 'compat' ? `${f.signo_a} × ${f.signo_b}: nota ${f.nota_de_compatibilidade}` : `Se você é ${nome}, isso é sobre você`;
+  const capa = dados.tema === 'compat' ? `${f.signo_a} e ${f.signo_b}: ${f.compatibilidade_pct}% de compatibilidade` : `Se você é ${nome}, isso é sobre você`;
   const base = {
     telas: [
       { titulo: capa, texto: dados.tema === 'pensador' ? `${f.autor} propõe olhar pra dentro.` : 'Ninguém te conta por que isso se repete.' },

@@ -7,7 +7,7 @@ import {
   assinarImagem, conferirAssinatura, caminhoImagem, versaoConteudo, redesLigadas, chaveLigada, proximaSegunda,
   CTA_FEED, HASHTAGS_BASE, diaDaSemana, slugHashtag,
 } from '../lib/social.js';
-import { GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, problemasDoTexto } from '../lib/socialEditorial.js';
+import { GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, problemasDoTexto, problemasDeClarezaSocial } from '../lib/socialEditorial.js';
 import { calcularNumeroVida } from '../lib/calculos.js';
 import { getCompatibilidade } from '../lib/compatibilidade.js';
 
@@ -86,7 +86,7 @@ test('dados do dia: cada tema traz os fatos certos (nada inventado)', () => {
   assert.equal(dadosDoDia(DIA_DO_TEMA.ponto_cego, 7).fatos.signo, 'Escorpião');
   const c = dadosDoDia(DIA_DO_TEMA.compat, 0);
   const [a, b] = PARES_SIGNOS[0];
-  assert.equal(c.fatos.nota_de_compatibilidade, getCompatibilidade(a, b).score);
+  assert.equal(c.fatos.compatibilidade_pct, getCompatibilidade(a, b).score);
   assert.equal(c.fatos.cta_extra, `É de ${a}? Marca quem é de ${b}.`);
   const j = dadosDoDia(DIA_DO_TEMA.pensador, 0);
   assert.equal(j.fatos.autor, 'Carl Jung');
@@ -163,40 +163,95 @@ test('validação: pega número errado, hedge, promessa, emoji, citação invent
   assert.ok(muda((r) => { r.legenda.texto = ['só uma']; }).some((p) => p.includes('legenda')));
 });
 
-test('compatibilidade: nota tem que ser a do site; legenda leva o "marca quem é"', () => {
+test('compatibilidade: a 1ª tela nomeia os dois signos; porcentagem tem que ser a do site, nunca "X de Y"; legenda leva o "marca quem é"', () => {
   const dados = dadosDoDia(DIA_DO_TEMA.compat, 5);
-  const { signo_a: a, signo_b: b, nota_de_compatibilidade: nota } = dados.fatos;
+  const { signo_a: a, signo_b: b, compatibilidade_pct: pct } = dados.fatos;
   const base = () => ({
     telas: [
-      { titulo: `${a} × ${b}: nota ${nota}`, texto: 'Ninguém te conta por que essa dupla briga pelo mesmo motivo.' },
+      { titulo: `${a} e ${b}: ${pct}% de compatibilidade`, texto: 'Ninguém te conta por que essa dupla briga pelo mesmo motivo.' },
       { titulo: 'Por que', texto: 'Os elementos pedem ritmos diferentes.' },
       { titulo: 'Na vida real', texto: 'Um quer resolver agora, o outro quer pensar.' },
       { titulo: 'A virada', texto: 'O problema não é a diferença: é cada um achar que o seu ritmo é o certo.' },
       { titulo: 'Hoje', texto: 'Pergunte do que o outro precisa antes de responder.' },
     ],
-    legenda: { gancho: `${a} × ${b}.`, texto: ['Linha.', 'Outra.'] },
+    legenda: { gancho: `${a} e ${b}: ${pct}% de compatibilidade.`, texto: ['Linha.', 'Outra.'] },
     story: { titulo: 'Dia de ouvir', frase: 'Hoje a escuta resolve mais que a pressa.' },
-    reels: { gancho: `${a} × ${b}`, virada: 'Ritmo diferente não é defeito.' },
+    reels: { gancho: `${a} e ${b}`, virada: 'Ritmo diferente não é defeito.' },
   });
   const c = normalizarConteudo(base(), dados);
   assert.equal(c.legenda.texto.at(-1), `É de ${a}? Marca quem é de ${b}.`);
   assert.ok(validarConteudo(c, dados).ok, validarConteudo(c, dados).problemas.join('; '));
+
+  // Porcentagem errada.
   const errada = base();
-  errada.telas[0].titulo = `${a} × ${b}: nota ${nota === 90 ? 91 : 90}`;
-  assert.ok(validarConteudo(normalizarConteudo(errada, dados), dados).problemas.some((p) => p.startsWith('nota errada')));
+  errada.telas[0].titulo = `${a} e ${b}: ${pct === 90 ? 91 : 90}% de compatibilidade`;
+  assert.ok(validarConteudo(normalizarConteudo(errada, dados), dados).problemas.some((p) => p.startsWith('porcentagem errada')));
+
+  // Formato banido "nota X de Y", mesmo com o número certo.
+  const formatoBanido = base();
+  formatoBanido.telas[0].titulo = `${a} e ${b}: nota ${pct} de 94`;
+  assert.ok(validarConteudo(normalizarConteudo(formatoBanido, dados), dados).problemas.some((p) => p.includes('"X de Y"')));
+
+  // Sem mostrar nenhuma porcentagem também é válido (a regra permite não mostrar).
+  const semNota = base();
+  semNota.telas[0].titulo = `${a} e ${b}: o que muda entre vocês`;
+  assert.ok(validarConteudo(normalizarConteudo(semNota, dados), dados).ok);
 });
 
 test('editorial: guia tem as regras pedidas; textos fixos não tropeçam nos proibidos', () => {
   for (const t of ['Faz o seu mapa grátis: link na bio', 'Manual do seu Mapa', 'talvez', 'cura', 'separe com clareza', 'Citação: só a que vier nos dados', 'recomenda o site']) {
     assert.ok(GUIA_EDITORIAL.toLowerCase().includes(t.toLowerCase()), t);
   }
+  // Clareza (dez/2026): a 1ª tela tem que se entender sozinha, sem jargão, sem afirmação mística absoluta.
+  for (const t of ['CLAREZA', 'eixo', 'modalidade', 'Gêmeos e Sagitário', 'não é coincidência', 'você atrai']) {
+    assert.ok(GUIA_EDITORIAL.includes(t), t);
+  }
   assert.ok(CHECKLIST_REVISAO.includes('Genérico'));
+  assert.ok(CHECKLIST_REVISAO.includes('Clareza'));
   for (const m of MECANISMOS) for (const k of ['gancho', 'mecanismo', 'exemplo', 'virada', 'pratica']) assert.deepEqual(problemasDoTexto(m[k]), [], `${m.id}.${k}`);
   for (const p of PENSADORES) {
     for (const k of ['resumo', 'aplicar']) assert.deepEqual(problemasDoTexto(p[k]), [], `${p.id}.${k}`);
     assert.ok(p.cuidado.length > 40, `${p.id} sem o cuidado (crença x pesquisa)`);
     if (p.citacao) assert.ok(p.citacao.fonte.includes(p.autor.split(' ').at(-1)), `${p.id}: fonte da citação`);
   }
+});
+
+test('jargão social: pega "eixo"/"modalidade"/"patina na execução" só quando a IA escreve, não quando é dado do site', () => {
+  assert.deepEqual(problemasDeClarezaSocial('Os dois signos ficam no mesmo eixo do zodíaco.'), ['jargão (eixo)']);
+  assert.deepEqual(problemasDeClarezaSocial('A modalidade de cada um pesa na conta.'), ['jargão (modalidade)']);
+  assert.deepEqual(problemasDeClarezaSocial('O projeto patina na execução.'), ['jargão (patina na execução)']);
+  assert.deepEqual(problemasDeClarezaSocial('Texto qualquer sem jargão.'), []);
+
+  // Dentro de validarConteudo, jargão vindo dos dados (ex.: "eixo" no sentido
+  // comum de "centro", num campo do número) não conta — só quando a IA mesmo escreve.
+  const dados = { tema: 'numero', fatos: { numero_de_vida: 2, essencia: 'sensibilidade', forca: 'empatia', sombra: 'se sacrificar demais', caminho: 'mais eixo próprio e limites' } };
+  const boa = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 2, você sente tudo com muita intensidade', texto: 'Isso te deixa perto das pessoas.' },
+      { titulo: 'Por que', texto: 'Você sente primeiro, pensa depois.' },
+      { titulo: 'Na vida real', texto: 'Um comentário atravessado estraga o seu dia inteiro.' },
+      { titulo: 'A virada', texto: 'Sentir fundo não é fraqueza: é profundidade.' },
+      { titulo: 'Hoje', texto: `Escolha uma situação de hoje e responda a ela pelo caminho do 2: ${dados.fatos.caminho}.` },
+    ],
+    legenda: { gancho: 'Se você é 2, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia sensível', frase: 'Hoje pede mais escuta do que pressa.' },
+    reels: { gancho: 'Se você é 2, para de se culpar por sentir demais.', virada: 'Sentir fundo não é fraqueza.' },
+  }, dados);
+  assert.ok(validarConteudo(boa, dados).ok, validarConteudo(boa, dados).problemas.join('; '));
+
+  // Mas se a IA escreve "modalidade" (que não está nos dados deste tema), pega.
+  const ruim = normalizarConteudo({
+    ...boa, telas: boa.telas.map((t, i) => (i === 1 ? { ...t, texto: 'Isso tem a ver com a sua modalidade de agir.' } : t)),
+  }, dados);
+  assert.ok(validarConteudo(ruim, dados).problemas.some((p) => p.includes('jargão (modalidade)')));
+});
+
+test('proibidos: pega afirmação mística absoluta, mas não a versão qualificada ("às vezes")', () => {
+  assert.deepEqual(problemasDoTexto('Você atrai Sagitário o tempo todo. Não é coincidência.'), ['afirmação mística absoluta']);
+  assert.deepEqual(problemasDoTexto('Isso estava escrito desde sempre.'), ['afirmação mística absoluta']);
+  assert.deepEqual(problemasDoTexto('Você sempre atrai o mesmo tipo de parceiro.'), ['afirmação mística absoluta']);
+  // Qualificado ("às vezes"), não é uma afirmação absoluta: não pega.
+  assert.deepEqual(problemasDoTexto('O tipo que você atrai às vezes é só o tipo que te é familiar.'), []);
 });
 
 test('story: dados calculados sempre; título e frase da IA quando há', () => {
