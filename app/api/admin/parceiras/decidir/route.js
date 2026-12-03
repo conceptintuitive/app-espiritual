@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
-import { dadosDoTokenAprovacao, aprovarParceira, recusarParceira, tokenPainelParceira, linkQuiz } from '@/lib/parceiras';
+import { dadosDoTokenAprovacao, aprovarParceira, recusarParceira, concederManualCortesiaRetroativa, tokenPainelParceira, linkQuiz } from '@/lib/parceiras';
 import { montarEmailAprovada } from '@/lib/parceirasEmail';
 import { getBaseUrl } from '@/lib/baseUrl';
 
@@ -26,6 +26,15 @@ export async function POST(request) {
 
   if (dados.acao === 'aprovar') {
     const parceira = await aprovarParceira(sb, dados.codigo);
+    if (parceira?.email) {
+      // Se ela já tinha feito o próprio quiz antes de ser aprovada, libera
+      // essa análise agora. Best effort — nunca atrapalha a aprovação.
+      try {
+        await concederManualCortesiaRetroativa(sb, parceira.email);
+      } catch (e) {
+        console.error('[parceiras] cortesia retroativa', e?.message);
+      }
+    }
     if (parceira?.email && process.env.RESEND_API_KEY) {
       try {
         const base = getBaseUrl();

@@ -5,8 +5,8 @@ import {
   JANELA_PARCEIRA_DIAS, COMISSAO_PADRAO_PCT, STATUS_PARCEIRA,
   codigoValido, normalizarCodigo, normalizarInstagram, linkQuiz, codigoDaAtribuicao,
   aindaNaJanelaParceira, avisoPrecoEspecial, comissaoDaVenda, dadosInscricaoValidos,
-  limitesDoMes, mesesHistorico, buscarParceira, buscarParceiraAdmin,
-  inscreverParceira, aprovarParceira, recusarParceira,
+  limitesDoMes, mesesHistorico, buscarParceira, buscarParceiraAdmin, buscarParceiraPorEmail,
+  inscreverParceira, aprovarParceira, recusarParceira, concederManualCortesiaParceira, concederManualCortesiaRetroativa,
   precoManualComParceira, registrarVisitaParceira, relatorioParceiras,
   tokenPainelParceira, codigoDoTokenPainel, tokenAprovacaoParceira, dadosDoTokenAprovacao,
 } from '../lib/parceiras.js';
@@ -143,15 +143,19 @@ function fakeSb(tabelas, { colunasFaltando = [], semTabela = [] } = {}) {
       const filtros = [];
       let erro = null;
       let camposUpdate = null;
+      let ordemColuna = null;
+      let ordemAsc = true;
+      let limiteN = null;
       const aplicarFiltro = (coluna, fn) => {
         if (colunasFaltando.includes(coluna)) { erro = { code: '42703', message: `column "${coluna}" does not exist` }; return; }
         filtros.push(fn);
       };
       const chain = {
         select() { return chain; },
-        order() { return chain; },
-        limit() { return chain; },
+        order(coluna, opts) { ordemColuna = coluna; ordemAsc = !(opts && opts.ascending === false); return chain; },
+        limit(n) { limiteN = n; return chain; },
         eq(coluna, valor) { aplicarFiltro(coluna, (r) => pegar(r, coluna) === valor); return chain; },
+        neq(coluna, valor) { aplicarFiltro(coluna, (r) => pegar(r, coluna) !== valor); return chain; },
         is(coluna, valor) { aplicarFiltro(coluna, (r) => pegar(r, coluna) === valor); return chain; },
         gte(coluna, valor) { aplicarFiltro(coluna, (r) => pegar(r, coluna) != null && pegar(r, coluna) >= valor); return chain; },
         lt(coluna, valor) { aplicarFiltro(coluna, (r) => pegar(r, coluna) != null && pegar(r, coluna) < valor); return chain; },
@@ -174,8 +178,18 @@ function fakeSb(tabelas, { colunasFaltando = [], semTabela = [] } = {}) {
         },
         then(resolve) {
           if (erro) return resolve({ data: null, error: erro });
-          const linhas = registros.filter((r) => filtros.every((f) => f(r)));
+          let linhas = registros.filter((r) => filtros.every((f) => f(r)));
           if (camposUpdate) for (const r of linhas) Object.assign(r, camposUpdate);
+          if (ordemColuna) {
+            linhas = [...linhas].sort((a, b) => {
+              const av = pegar(a, ordemColuna);
+              const bv = pegar(b, ordemColuna);
+              if (av < bv) return ordemAsc ? -1 : 1;
+              if (av > bv) return ordemAsc ? 1 : -1;
+              return 0;
+            });
+          }
+          if (limiteN != null) linhas = linhas.slice(0, limiteN);
           return resolve({ data: linhas, error: null });
         },
       };
@@ -211,6 +225,13 @@ test('buscarParceiraAdmin: a linha inteira, qualquer status; null se não existi
   assert.equal(await buscarParceiraAdmin(sb, 'carla'), null);
 });
 
+test('buscarParceiraPorEmail: pelo e-mail, qualquer status; null se não existir', async () => {
+  const sb = fakeSb({ parceiras: [{ codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null }] });
+  assert.deepEqual(await buscarParceiraPorEmail(sb, 'ANA@X.com'), { codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null });
+  assert.equal(await buscarParceiraPorEmail(sb, 'carla@x.com'), null);
+  assert.equal(await buscarParceiraPorEmail(sb, ''), null);
+});
+
 test('inscreverParceira: grava pendente; código ou e-mail repetido devolve erro claro', async () => {
   const dados = { codigo: 'ana', nome: 'Ana', instagram: 'ana.silva', seguidores: 100, email: 'ana@x.com', pix: 'ana@pix' };
   const dbOk = { parceiras: [] };
@@ -242,6 +263,53 @@ test('aprovarParceira / recusarParceira: só a partir de "pendente"; 2º clique 
   assert.equal(recusado?.nome, 'Bia');
   assert.equal(db2.parceiras[0].status, 'recusada');
   assert.equal(await recusarParceira(sb2, 'bia'), null);
+});
+
+test('concederManualCortesiaParceira: libera 1x; não libera de novo, se não for ativa, ou se a análise não gravar', async () => {
+  const db = { parceiras: [{ codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null }], analises: [{ id: 'a1' }] };
+  const sb = fakeSb(db);
+  const r1 = await concederManualCortesiaParceira(sb, 'ANA@X.com', 'a1');
+  assert.deepEqual(r1, { ok: true, codigo: 'ana' });
+  assert.equal(db.analises[0].payment_status, 'paid');
+  assert.equal(db.analises[0].origem, 'cortesia');
+  assert.equal(db.analises[0].valor_pago, 0);
+  assert.ok(db.parceiras[0].manual_cortesia_em);
+
+  // 2ª vez: já usou a cortesia.
+  assert.deepEqual(await concederManualCortesiaParceira(sb, 'ana@x.com', 'a2'), { ok: false });
+
+  // Parceira pendente: nunca libera.
+  const dbPendente = { parceiras: [{ codigo: 'bia', email: 'bia@x.com', status: 'pendente', manual_cortesia_em: null }], analises: [{ id: 'b1' }] };
+  assert.deepEqual(await concederManualCortesiaParceira(fakeSb(dbPendente), 'bia@x.com', 'b1'), { ok: false });
+
+  // E-mail sem parceira nenhuma.
+  assert.deepEqual(await concederManualCortesiaParceira(fakeSb({ parceiras: [] }), 'ninguem@x.com', 'c1'), { ok: false });
+});
+
+test('concederManualCortesiaRetroativa: libera a análise mais recente não paga com o e-mail dela, no momento da aprovação', async () => {
+  const db = {
+    parceiras: [{ codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null }],
+    analises: [
+      { id: 'velha', email: 'ana@x.com', payment_status: 'pending', created_at: '2026-11-01T00:00:00Z' },
+      { id: 'recente', email: 'ana@x.com', payment_status: 'pending', created_at: '2026-12-01T00:00:00Z' },
+      { id: 'ja-paga', email: 'ana@x.com', payment_status: 'paid', created_at: '2026-12-02T00:00:00Z' },
+    ],
+  };
+  const r = await concederManualCortesiaRetroativa(fakeSb(db), 'ANA@X.com');
+  assert.deepEqual(r, { ok: true, codigo: 'ana' });
+  const recente = db.analises.find((a) => a.id === 'recente');
+  assert.equal(recente.payment_status, 'paid');
+  assert.equal(recente.origem, 'cortesia');
+  const velha = db.analises.find((a) => a.id === 'velha');
+  assert.equal(velha.payment_status, 'pending'); // não mexeu na mais antiga
+
+  // Sem nenhuma análise com esse e-mail: não libera.
+  const dbSemQuiz = { parceiras: [{ codigo: 'bia', email: 'bia@x.com', status: 'ativa', manual_cortesia_em: null }], analises: [] };
+  assert.deepEqual(await concederManualCortesiaRetroativa(fakeSb(dbSemQuiz), 'bia@x.com'), { ok: false });
+
+  // Só análise já paga: não libera de novo.
+  const dbSoPaga = { parceiras: [{ codigo: 'cia', email: 'cia@x.com', status: 'ativa', manual_cortesia_em: null }], analises: [{ id: 'x1', email: 'cia@x.com', payment_status: 'paid' }] };
+  assert.deepEqual(await concederManualCortesiaRetroativa(fakeSb(dbSoPaga), 'cia@x.com'), { ok: false });
 });
 
 test('precoManualComParceira: dentro dos 7 dias garante R$27 (mesmo passadas as 24h normais); depois, preço normal sem aviso', async () => {
