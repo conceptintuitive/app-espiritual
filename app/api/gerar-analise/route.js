@@ -15,7 +15,6 @@ import { admin as adminSeuDia } from '@/lib/seuDiaServidor';
 import { cadastrarSeuDiaDoQuiz, dadosDoQuiz } from '@/lib/seuDiaQuiz';
 import { gravarUtmNoPerfil } from '@/lib/utmSocialServidor';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
-import { concederManualCortesiaParceira } from '@/lib/parceiras';
 
 // Monta URL da Pollinations.ai a partir da carta sorteada.
 // A URL é estável e cacheada — o browser carrega direto, sem precisar de upload nem API key.
@@ -293,15 +292,6 @@ export async function POST(request) {
       // session_id e gclid da visita do quiz, só com aceite de cookies. Mesmo
       // padrão best effort; cada checkout regrava com a sessão da compra.
       if (body?.atribuicao) await salvarAtribuicao(supabase, analiseId, body.atribuicao);
-
-      // A parceira fazendo o próprio quiz com o e-mail cadastrado ganha o
-      // Manual de presente (lib/parceiras.js, 1x só). Best effort — nunca
-      // atrapalha o quiz de ninguém.
-      try {
-        await concederManualCortesiaParceira(supabase, email.trim().toLowerCase(), analiseId);
-      } catch (e) {
-        console.error('⚠️ Manual de cortesia da parceira:', e?.message);
-      }
 
       if (municipio) {
         const { error: munErr } = await supabase

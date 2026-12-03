@@ -1,13 +1,14 @@
 -- Programa de parceiras em autoatendimento (dez/2026). Quem se inscreve pela
 -- página pública /parceiras entra como 'pendente' (lib/parceiras.js); a
 -- aprovação (e-mail com os botões Aprovar/Recusar) vira 'ativa' ou 'recusada'.
--- `email` é o da própria parceira: usado pra ela não contar comissão
--- comprando pelo próprio link e pra liberar o Manual de cortesia quando ela
--- faz o próprio quiz, depois de já ter pelo menos 1 venda confirmada pelo
--- link dela (`manual_cortesia_em`, trava de 1x). Opcional: sem esta
--- migração, o cadastro autoatendido não funciona (a rota avisa) mas o
--- cadastro manual via Table Editor (migração 0037) continua igual — status
--- nasce 'ativa' por padrão, do jeito que já era com `ativa` antes.
+-- `email` é o da própria parceira: usado só pra ela não contar comissão
+-- comprando pelo próprio link (lib/parceiras.js, relatorioParceiras).
+-- `manual_cortesia_em` ficou sem uso no código (era do Manual de presente,
+-- removido) — a coluna continua na tabela, só não é mais lida nem gravada.
+-- Opcional: sem esta migração, o cadastro autoatendido não funciona (a rota
+-- avisa) mas o cadastro manual via Table Editor (migração 0037) continua
+-- igual — status nasce 'ativa' por padrão, do jeito que já era com `ativa`
+-- antes.
 
 alter table parceiras add column if not exists email text;
 alter table parceiras add column if not exists instagram text;

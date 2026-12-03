@@ -5,8 +5,8 @@ import {
   JANELA_PARCEIRA_DIAS, COMISSAO_PADRAO_PCT, STATUS_PARCEIRA,
   codigoValido, normalizarCodigo, normalizarInstagram, linkQuiz, codigoDaAtribuicao,
   aindaNaJanelaParceira, avisoPrecoEspecial, comissaoDaVenda, dadosInscricaoValidos,
-  limitesDoMes, mesesHistorico, buscarParceira, buscarParceiraAdmin, buscarParceiraPorEmail,
-  inscreverParceira, aprovarParceira, recusarParceira, concederManualCortesiaParceira, parceiraTemVendaConfirmada,
+  limitesDoMes, mesesHistorico, buscarParceira, buscarParceiraAdmin,
+  inscreverParceira, aprovarParceira, recusarParceira,
   precoManualComParceira, registrarVisitaParceira, relatorioParceiras,
   tokenPainelParceira, codigoDoTokenPainel, tokenAprovacaoParceira, dadosDoTokenAprovacao,
 } from '../lib/parceiras.js';
@@ -211,13 +211,6 @@ test('buscarParceiraAdmin: a linha inteira, qualquer status; null se não existi
   assert.equal(await buscarParceiraAdmin(sb, 'carla'), null);
 });
 
-test('buscarParceiraPorEmail: pelo e-mail, qualquer status; null se não existir', async () => {
-  const sb = fakeSb({ parceiras: [{ codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null }] });
-  assert.deepEqual(await buscarParceiraPorEmail(sb, 'ANA@X.com'), { codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null });
-  assert.equal(await buscarParceiraPorEmail(sb, 'carla@x.com'), null);
-  assert.equal(await buscarParceiraPorEmail(sb, ''), null);
-});
-
 test('inscreverParceira: grava pendente; código ou e-mail repetido devolve erro claro', async () => {
   const dados = { codigo: 'ana', nome: 'Ana', instagram: 'ana.silva', seguidores: 100, email: 'ana@x.com', pix: 'ana@pix' };
   const dbOk = { parceiras: [] };
@@ -249,54 +242,6 @@ test('aprovarParceira / recusarParceira: só a partir de "pendente"; 2º clique 
   assert.equal(recusado?.nome, 'Bia');
   assert.equal(db2.parceiras[0].status, 'recusada');
   assert.equal(await recusarParceira(sb2, 'bia'), null);
-});
-
-const VENDA_CONFIRMADA_ANA = { email: 'cliente@x.com', payment_status: 'paid', origem: 'venda', atribuicao: { utm_source: 'parceira', utm_campaign: 'ana' } };
-
-test('parceiraTemVendaConfirmada: só venda paga, de outro e-mail, atribuída ao código, sem origem=teste', async () => {
-  const sb = fakeSb({ analises: [VENDA_CONFIRMADA_ANA] });
-  assert.equal(await parceiraTemVendaConfirmada(sb, 'ana', 'ana@x.com'), true);
-
-  // Nenhuma venda ainda.
-  assert.equal(await parceiraTemVendaConfirmada(fakeSb({ analises: [] }), 'ana', 'ana@x.com'), false);
-
-  // Só a compra da própria parceira — não conta.
-  const soAPropria = { email: 'ANA@X.com', payment_status: 'paid', origem: 'cortesia', atribuicao: { utm_source: 'parceira', utm_campaign: 'ana' } };
-  assert.equal(await parceiraTemVendaConfirmada(fakeSb({ analises: [soAPropria] }), 'ana', 'ana@x.com'), false);
-
-  // Só venda de teste — não conta.
-  const soTeste = { email: 'cliente@x.com', payment_status: 'paid', origem: 'teste', atribuicao: { utm_source: 'parceira', utm_campaign: 'ana' } };
-  assert.equal(await parceiraTemVendaConfirmada(fakeSb({ analises: [soTeste] }), 'ana', 'ana@x.com'), false);
-
-  // Venda de outro código — não conta.
-  const outroCodigo = { ...VENDA_CONFIRMADA_ANA, atribuicao: { utm_source: 'parceira', utm_campaign: 'bia' } };
-  assert.equal(await parceiraTemVendaConfirmada(fakeSb({ analises: [outroCodigo] }), 'ana', 'ana@x.com'), false);
-});
-
-test('concederManualCortesiaParceira: só libera com 1 venda confirmada; 1x; não libera se não for ativa, ou se a análise não gravar', async () => {
-  const db = { parceiras: [{ codigo: 'ana', email: 'ana@x.com', status: 'ativa', manual_cortesia_em: null }], analises: [{ id: 'a1' }, VENDA_CONFIRMADA_ANA] };
-  const sb = fakeSb(db);
-  const r1 = await concederManualCortesiaParceira(sb, 'ANA@X.com', 'a1');
-  assert.deepEqual(r1, { ok: true, codigo: 'ana' });
-  assert.equal(db.analises[0].payment_status, 'paid');
-  assert.equal(db.analises[0].origem, 'cortesia');
-  assert.equal(db.analises[0].valor_pago, 0);
-  assert.ok(db.parceiras[0].manual_cortesia_em);
-
-  // 2ª vez: já usou a cortesia.
-  assert.deepEqual(await concederManualCortesiaParceira(sb, 'ana@x.com', 'a2'), { ok: false });
-
-  // Sem venda confirmada ainda: não libera (mesmo sendo ativa).
-  const dbSemVenda = { parceiras: [{ codigo: 'carla', email: 'carla@x.com', status: 'ativa', manual_cortesia_em: null }], analises: [{ id: 'd1' }] };
-  assert.deepEqual(await concederManualCortesiaParceira(fakeSb(dbSemVenda), 'carla@x.com', 'd1'), { ok: false });
-  assert.equal(dbSemVenda.analises[0].payment_status, undefined); // nada mudou
-
-  // Parceira pendente: nunca libera.
-  const dbPendente = { parceiras: [{ codigo: 'bia', email: 'bia@x.com', status: 'pendente', manual_cortesia_em: null }], analises: [{ id: 'b1' }] };
-  assert.deepEqual(await concederManualCortesiaParceira(fakeSb(dbPendente), 'bia@x.com', 'b1'), { ok: false });
-
-  // E-mail sem parceira nenhuma.
-  assert.deepEqual(await concederManualCortesiaParceira(fakeSb({ parceiras: [] }), 'ninguem@x.com', 'c1'), { ok: false });
 });
 
 test('precoManualComParceira: dentro dos 7 dias garante R$27 (mesmo passadas as 24h normais); depois, preço normal sem aviso', async () => {
