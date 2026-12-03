@@ -10,6 +10,7 @@ import {
 import {
   GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS,
   problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial,
+  acharContrasteSocial,
 } from '../lib/socialEditorial.js';
 import { calcularNumeroVida } from '../lib/calculos.js';
 import { getCompatibilidade } from '../lib/compatibilidade.js';
@@ -311,6 +312,32 @@ test('contraste por negação ("não é X, é Y"): pega quando a IA escreve, nã
 
   // O mesmo detector não reprova a reserva (que usa "virada" dos próprios MECANISMOS/dados).
   assert.ok(validarConteudo(reservaDoDia(dados), dados).ok);
+});
+
+test('contraste por negação: libera negação factual comum ("não se reduzem", "não some", "não mente")', () => {
+  // O detector do Manual (acharContrastes) pegaria essas pelo padrão "não X: Y"
+  // com dois-pontos, mas aqui é regra de numerologia/astrologia, não o cacoete
+  // de IA — o detector dos posts sociais é mais estreito de propósito.
+  for (const t of [
+    '11, 22 e 33 não se reduzem: são números mestres.',
+    'A sombra não some: ela aparece projetada nos outros.',
+    'A intuição não mente, ela sente primeiro.',
+  ]) assert.deepEqual(acharContrasteSocial(t), [], t);
+
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 9); // número 11
+  const semContrasteReal = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 11, isso é sobre você', texto: 'Sente demais e capta o clima da sala.' },
+      { titulo: 'Por que', texto: 'Sente primeiro, processa depois.' },
+      { titulo: 'Na vida real', texto: 'Sai de uma reunião e já sabe quem estava tenso.' },
+      { titulo: 'A virada', texto: '11, 22 e 33 não se reduzem: carregam a força do número mestre.' },
+      { titulo: 'Hoje', texto: 'Separe o que é seu do que é do ambiente antes de reagir.' },
+    ],
+    legenda: { gancho: 'Se você é 11, isso é sobre você.', texto: ['A sombra não some: ela aparece projetada.', 'Outra linha.'] },
+    story: { titulo: 'Dia sensível', frase: 'A intuição não mente, ela sente primeiro.' },
+    reels: { gancho: 'Se você é 11, para de absorver tudo.', virada: 'Separe o que é seu do que é do ambiente.' },
+  }, dados);
+  assert.ok(validarConteudo(semContrasteReal, dados).ok, validarConteudo(semContrasteReal, dados).problemas.join('; '));
 });
 
 test('gênero: adjetivo marcado sobre "você"/"quem" pega; outro uso da mesma palavra não', () => {
