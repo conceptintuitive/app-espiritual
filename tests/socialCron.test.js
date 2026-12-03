@@ -331,12 +331,12 @@ function rascunho(dados, ajuste = (x) => x) {
       { titulo: capa, texto: dados.tema === 'pensador' ? `${f.autor} propõe olhar pra dentro.` : 'Ninguém te conta por que isso se repete.' },
       { titulo: 'O mecanismo', texto: 'A mesma força que te move é a que te prende quando você não percebe.' },
       { titulo: 'Na vida real', texto: 'Você começa três projetos na mesma semana e termina nenhum.' },
-      { titulo: 'A virada', texto: 'O problema não é a força: é usar sempre a mesma.' },
+      { titulo: 'A virada', texto: 'O problema é usar sempre a mesma força, não a força em si.' },
       { titulo: 'Pra hoje', texto: 'Escolha uma coisa só e termine.' },
     ],
     legenda: { gancho: capa, texto: ['Linha.', 'Outra linha.'], hashtags: ['#tema'] },
     story: { titulo: 'Dia de escutar', frase: 'A Lua pede menos pressa e mais escuta hoje.' },
-    reels: { gancho: capa.slice(0, 80), virada: 'O problema não é a força: é usar sempre a mesma.' },
+    reels: { gancho: capa.slice(0, 80), virada: 'O problema é usar sempre a mesma força, não a força em si.' },
   };
   if (dados.tema === 'semana') {
     base.telas = base.telas.slice(0, 2);
