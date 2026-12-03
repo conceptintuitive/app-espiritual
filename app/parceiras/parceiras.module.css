@@ -49,5 +49,5 @@
   .secaoTitulo { font-size: 36px; }
 }
 @media (min-width: 960px) {
-  .beneficios { grid-template-columns: repeat(3, 1fr); }
+  .beneficios { grid-template-columns: repeat(4, 1fr); }
 }
