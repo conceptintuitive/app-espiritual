@@ -37,7 +37,8 @@ async function rodar(request) {
     try {
       const r = await gerarSemana({ supabase, inicio, dias, refazer });
       const porFonte = r.gerados.reduce((a, g) => ({ ...a, [g.fonte]: (a[g.fonte] || 0) + 1 }), {});
-      console.log(`📝 social semana ${inicio}: ${JSON.stringify(porFonte)}, ${r.pulados} pulado(s), ${Math.round((Date.now() - t0) / 1000)}s`);
+      const jaPublicados = r.puladosPublicados?.length ? `, ${r.puladosPublicados.length} já publicado(s) mantido(s): ${r.puladosPublicados.join(', ')}` : '';
+      console.log(`📝 social semana ${inicio}: ${JSON.stringify(porFonte)}, ${r.pulados} pulado(s)${jaPublicados}, ${Math.round((Date.now() - t0) / 1000)}s`);
       return r;
     } catch (err) {
       console.error('❌ social semana:', err);
