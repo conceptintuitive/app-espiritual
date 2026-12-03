@@ -6,7 +6,7 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
@@ -467,6 +467,17 @@ test('semana: gera 7 dias, anda cada série 1 vez, não refaz o que já existe',
   // o cron das 7h usa o conteúdo guardado (não chama a IA de novo)
   await rodar(db, '2026-11-30', ['instagram'], { chamar: async () => { throw new Error('não devia chamar'); } });
   assert.equal(chamadas.publicados.length, 2);
+});
+
+test('garantirConteudoDoDia: dia gerado na hora (sem o lote de domingo) também cai na reserva sem quebrar, e avisa (RESEND_API_KEY ausente = sem envio real)', async () => {
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  // IA sempre reprovada: nunca passa, nem na revisão.
+  const chamar = async (sistema) => (sistema.includes('Revise o post') ? { aprovado: false, problemas: ['sempre reprova'] } : { telas: [] });
+  const row = await garantirConteudoDoDia(sb, '2026-11-30', { chamar });
+  assert.equal(row.conteudo.fonte, 'reserva');
+  assert.equal(db.social_conteudos.length, 1);
+  assert.equal(db.social_conteudos[0].fonte, 'reserva');
 });
 
 // ── Instagram: token e caminhos ────────────────────────────────────────────
