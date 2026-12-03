@@ -7,7 +7,10 @@ import {
   assinarImagem, conferirAssinatura, caminhoImagem, versaoConteudo, redesLigadas, chaveLigada, proximaSegunda,
   CTA_FEED, HASHTAGS_BASE, diaDaSemana, slugHashtag,
 } from '../lib/social.js';
-import { GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, problemasDoTexto, problemasDeClarezaSocial } from '../lib/socialEditorial.js';
+import {
+  GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS,
+  problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial,
+} from '../lib/socialEditorial.js';
 import { calcularNumeroVida } from '../lib/calculos.js';
 import { getCompatibilidade } from '../lib/compatibilidade.js';
 
@@ -136,7 +139,7 @@ function rascunhoBom(n) {
       { titulo: `Se você é ${n}, você provavelmente começa tudo sozinha`, texto: 'E termina cansada de carregar.' },
       { titulo: 'Por que', texto: 'A mesma decisão que te faz começar te impede de pedir apoio.' },
       { titulo: 'Na vida real', texto: 'O projeto nasce com você e morre com você, porque ninguém mais sabe onde está.' },
-      { titulo: 'A virada', texto: 'Liderar não é fazer tudo: é fazer o outro conseguir fazer.' },
+      { titulo: 'A virada', texto: 'Liderar bem é fazer o outro conseguir fazer, não fazer tudo sozinha.' },
       { titulo: 'Hoje', texto: 'Delegue uma tarefa pequena e não refaça.' },
     ],
     legenda: { gancho: `Se você é ${n}, isso é sobre você.`, texto: ['Linha um.', 'Linha dois.'], hashtags: ['#numerodevida'] },
@@ -171,7 +174,7 @@ test('compatibilidade: a 1ª tela nomeia os dois signos; porcentagem tem que ser
       { titulo: `${a} e ${b}: ${pct}% de compatibilidade`, texto: 'Ninguém te conta por que essa dupla briga pelo mesmo motivo.' },
       { titulo: 'Por que', texto: 'Os elementos pedem ritmos diferentes.' },
       { titulo: 'Na vida real', texto: 'Um quer resolver agora, o outro quer pensar.' },
-      { titulo: 'A virada', texto: 'O problema não é a diferença: é cada um achar que o seu ritmo é o certo.' },
+      { titulo: 'A virada', texto: 'O problema de verdade é cada um achar que o seu ritmo é o único certo.' },
       { titulo: 'Hoje', texto: 'Pergunte do que o outro precisa antes de responder.' },
     ],
     legenda: { gancho: `${a} e ${b}: ${pct}% de compatibilidade.`, texto: ['Linha.', 'Outra.'] },
@@ -230,12 +233,12 @@ test('jargão social: pega "eixo"/"modalidade"/"patina na execução" só quando
       { titulo: 'Se você é 2, você sente tudo com muita intensidade', texto: 'Isso te deixa perto das pessoas.' },
       { titulo: 'Por que', texto: 'Você sente primeiro, pensa depois.' },
       { titulo: 'Na vida real', texto: 'Um comentário atravessado estraga o seu dia inteiro.' },
-      { titulo: 'A virada', texto: 'Sentir fundo não é fraqueza: é profundidade.' },
+      { titulo: 'A virada', texto: 'Sentir fundo é profundidade, não fraqueza.' },
       { titulo: 'Hoje', texto: `Escolha uma situação de hoje e responda a ela pelo caminho do 2: ${dados.fatos.caminho}.` },
     ],
     legenda: { gancho: 'Se você é 2, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
     story: { titulo: 'Dia sensível', frase: 'Hoje pede mais escuta do que pressa.' },
-    reels: { gancho: 'Se você é 2, para de se culpar por sentir demais.', virada: 'Sentir fundo não é fraqueza.' },
+    reels: { gancho: 'Se você é 2, para de se culpar por sentir demais.', virada: 'Sentir fundo é profundidade.' },
   }, dados);
   assert.ok(validarConteudo(boa, dados).ok, validarConteudo(boa, dados).problemas.join('; '));
 
@@ -252,6 +255,137 @@ test('proibidos: pega afirmação mística absoluta, mas não a versão qualific
   assert.deepEqual(problemasDoTexto('Você sempre atrai o mesmo tipo de parceiro.'), ['afirmação mística absoluta']);
   // Qualificado ("às vezes"), não é uma afirmação absoluta: não pega.
   assert.deepEqual(problemasDoTexto('O tipo que você atrai às vezes é só o tipo que te é familiar.'), []);
+});
+
+// Correções de dez/2026, a partir da auditoria dos posts já publicados.
+
+test('Lua: a fase citada na legenda/nas telas tem que bater com os dias reais da semana', () => {
+  const dados = dadosDoDia(SEMANA[6]); // domingo, tema 'semana'
+  const reais = dados.dias.map((d) => d.fase);
+  const faseReal1 = reais[0];
+  const faseInventada = ['Lua Nova', 'Lua Crescente', 'Lua Cheia', 'Lua Minguante'].find((f) => f !== faseReal1);
+  const outraPresente = reais.find((f) => f !== faseReal1) || faseReal1;
+
+  const conteudo = (ganchoLegenda, textoTela0) => normalizarConteudo({
+    telas: [
+      { titulo: 'A energia da sua semana', texto: textoTela0 },
+      { titulo: 'O ciclo', texto: 'Pano de fundo coletivo da semana.' },
+    ],
+    legenda: { gancho: ganchoLegenda, texto: ['Lua, Kin e número de cada dia.', 'Salva pra consultar.'] },
+    story: { titulo: 'Dia de pausa', frase: 'Hoje pede um passo de cada vez.' },
+    reels: { gancho: ganchoLegenda.slice(0, 80), virada: 'Cada dia tem o seu próprio ritmo.' },
+    dias: dados.dias.map((d) => ({ data: d.data, conselho: `${d.lua}: um passo por vez.` })),
+  }, dados);
+
+  // Diz a fase certa do 1º dia: passa.
+  const bom = conteudo(`A semana começa com ${faseReal1}.`, 'Lua, Kin e número de cada dia.');
+  assert.ok(validarConteudo(bom, dados).ok, validarConteudo(bom, dados).problemas.join('; '));
+
+  // "Começa com" uma fase que não é a do 1º dia real: pega (o bug que a Bianca achou).
+  const errado = conteudo(`A semana começa com ${faseInventada}.`, 'Lua, Kin e número de cada dia.');
+  assert.ok(validarConteudo(errado, dados).problemas.some((p) => p.includes('fase da Lua errada') && p.includes('começa')));
+
+  // "A semana inteira X" quando nem todo dia está em X: pega.
+  if (outraPresente !== faseReal1) {
+    const inteira = conteudo('A energia da sua semana.', `A Lua passa a semana inteira ${faseReal1.replace('Lua ', '')}.`);
+    assert.ok(validarConteudo(inteira, dados).problemas.some((p) => p.includes('semana inteira')));
+  }
+});
+
+test('contraste por negação ("não é X, é Y"): pega quando a IA escreve, não quando já vem dos dados', () => {
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 1); // número 2
+  const comContraste = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 2, isso é sobre você', texto: 'Sente tudo com intensidade.' },
+      { titulo: 'Por que', texto: 'Sente primeiro, pensa depois.' },
+      { titulo: 'Na vida real', texto: 'Um comentário atravessado estraga o seu dia.' },
+      { titulo: 'A virada', texto: 'Não é orgulho. É medo de se expor.' },
+      { titulo: 'Hoje', texto: 'Nomeie o que sente antes de reagir.' },
+    ],
+    legenda: { gancho: 'Se você é 2, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia sensível', frase: 'Hoje pede mais escuta.' },
+    reels: { gancho: 'Se você é 2, para de se culpar.', virada: 'Não é orgulho, é medo de se expor.' },
+  }, dados);
+  const problemas = validarConteudo(comContraste, dados).problemas;
+  assert.ok(problemas.some((p) => p.startsWith('contraste por negação')), problemas.join('; '));
+
+  // O mesmo detector não reprova a reserva (que usa "virada" dos próprios MECANISMOS/dados).
+  assert.ok(validarConteudo(reservaDoDia(dados), dados).ok);
+});
+
+test('gênero: adjetivo marcado sobre "você"/"quem" pega; outro uso da mesma palavra não', () => {
+  assert.deepEqual(problemasDeGeneroSocial('Hoje você está esgotada e não percebeu.'), ['gênero (esgotado/esgotada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Quem já foi rejeitado some de vez.'), ['gênero (rejeitado/rejeitada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Você acha que está certo, mas duvida.'), ['gênero (certo/certa)']);
+  assert.deepEqual(problemasDeGeneroSocial('Quem se acha azarada desiste antes.'), ['gênero (azarado/azarada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Você é rápido demais pra tudo.'), ['gênero (rápido/rápida)']);
+  // "certa"/"certo" fora do contexto de "você"/"quem": não pega.
+  assert.deepEqual(problemasDeGeneroSocial('A resposta certa chega na hora certa.'), []);
+
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 0); // número 1
+  const ruim = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 1, isso é sobre você', texto: 'Você começa tudo.' },
+      { titulo: 'Por que', texto: 'Decide rápido.' },
+      { titulo: 'Na vida real', texto: 'Hoje você está esgotada de tanto carregar.' },
+      { titulo: 'A virada', texto: 'Peça apoio antes de continuar.' },
+      { titulo: 'Hoje', texto: 'Delegue uma tarefa pequena.' },
+    ],
+    legenda: { gancho: 'Se você é 1, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia de pedir ajuda', frase: 'Hoje pede apoio.' },
+    reels: { gancho: 'Se você é 1, pare de carregar tudo.', virada: 'Peça apoio antes de continuar.' },
+  }, dados);
+  assert.ok(validarConteudo(ruim, dados).problemas.some((p) => p.includes('gênero (esgotado/esgotada)')));
+});
+
+test('jargão social: cardinal/fixo/mutável pegam até nos temas em que a modalidade é dado (compat, sombra)', () => {
+  assert.deepEqual(problemasDeClarezaSocial('Os dois são do mesmo grupo cardinal.'), ['jargão (cardinal)']);
+  assert.deepEqual(problemasDeClarezaSocial('Ela é de um signo fixo, ele é mutável.'), ['jargão (fixo/fixa)', 'jargão (mutável)']);
+  assert.deepEqual(problemasDeClarezaSocial('Terra Fixa pede constância.'), ['jargão (fixo/fixa)']);
+
+  // Compat: a MODALIDADE em si é dado (modalidade_a/modalidade_b = "Fixo"/"Cardinal"/…),
+  // mas isso não pode perdoar a IA escrevendo esse jargão no post: sem a correção
+  // de validarConteudo (tirar modalidade* antes da exceção), isso passaria batido.
+  const dados = dadosDoDia(DIA_DO_TEMA.compat, 0);
+  const comJargao = normalizarConteudo({
+    telas: [
+      { titulo: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}: ${dados.fatos.compatibilidade_pct}% de compatibilidade`, texto: 'Ninguém te conta por que brigam.' },
+      { titulo: 'Por que', texto: `A modalidade ${dados.fatos.modalidade_a} pesa mais do que parece.` },
+      { titulo: 'Na vida real', texto: 'Um quer resolver agora, o outro quer pensar.' },
+      { titulo: 'A virada', texto: 'Ritmo diferente não precisa ser visto como defeito.' },
+      { titulo: 'Hoje', texto: 'Pergunte do que o outro precisa.' },
+    ],
+    legenda: { gancho: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}.`, texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia de ouvir', frase: 'A escuta resolve mais que a pressa.' },
+    reels: { gancho: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}`, virada: 'Ritmo diferente não é defeito.' },
+  }, dados);
+  assert.ok(validarConteudo(comJargao, dados).problemas.some((p) => p.includes('jargão (modalidade)')));
+});
+
+test('certeza absoluta: "você veio pra"/"você está aqui pra"/"quanto mais longe…" pegam só nos posts sociais', () => {
+  assert.deepEqual(problemasDeCertezaSocial('Você veio pra construir isso com as próprias mãos.'), ['certeza absoluta (você veio pra)']);
+  assert.deepEqual(problemasDeCertezaSocial('Você está aqui pra aprender essa lição.'), ['certeza absoluta (você está aqui pra)']);
+  assert.deepEqual(problemasDeCertezaSocial('Quanto mais longe você está do seu número, mais perdida se sente.'), ['certeza absoluta (quanto mais longe você está…, mais…)']);
+  assert.deepEqual(problemasDeCertezaSocial('Você veio de São Paulo pra construir isso.'), []); // "veio de", não "veio pra"
+
+  // Essa frase já existe de propósito na seção dos outros sistemas do Manual
+  // (lib/mapaSintese.js): fora dos posts sociais ela não é proibida.
+  assert.deepEqual(problemasDoTexto('Você veio pra construir coisas que duram.'), []);
+});
+
+test('travessão: proibido só nos posts sociais; a compatibilidade não carrega mais travessão nos DADOS', () => {
+  assert.deepEqual(problemasDeTravessaoSocial('Isso aqui — veja bem — muda tudo.'), ['travessão (troque por dois-pontos ou ponto)']);
+  assert.deepEqual(problemasDeTravessaoSocial('Frase sem travessão nenhum.'), []);
+
+  // lib/compatibilidade.js (usado também em /compatibilidade, fora do escopo
+  // desta correção) tem travessão em vários pares — dadosDoDia sanitiza só
+  // pro social (semTravessao), então o post nunca carrega esse travessão.
+  for (let i = 0; i < PARES_SIGNOS.length; i++) {
+    const dados = dadosDoDia(SEG, i, 'compat');
+    for (const campo of ['texto_do_site', 'leitura_do_par', 'traco_a', 'traco_b']) {
+      assert.ok(!/[—–]/.test(dados.fatos[campo]), `${dados.item} ${campo}: ${dados.fatos[campo]}`);
+    }
+  }
 });
 
 test('story: dados calculados sempre; título e frase da IA quando há', () => {
