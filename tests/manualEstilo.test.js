@@ -2,7 +2,7 @@
 // com a API da Anthropic falsa (nada sai da máquina) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REGRA_SEM_CONTRASTE, REGRA_DE_CITACAO, acharContrastes, contarCitacoes } from '../lib/manualEstilo.js';
+import { REGRA_SEM_CONTRASTE, REGRA_DE_CITACAO, REGRA_VOCABULARIO, acharContrastes, contarCitacoes, problemasDeEstiloManual } from '../lib/manualEstilo.js';
 import * as ia from '../lib/ia.js';
 import * as mg from '../lib/manualgenerator.js';
 import { cruzadoDaLinha } from '../lib/manualCruzadoServidor.js';
@@ -36,6 +36,49 @@ test('contarCitacoes: conta sistema pelo nome', () => {
   assert.equal(contarCitacoes('Isso aparece no seu Sol em Sagitário e de novo no seu número 11.'), 2);
   assert.equal(contarCitacoes('Três sistemas dizem isso: o seu signo, a sua astrologia chinesa e o seu Kin, Terra.'), 3);
   assert.equal(contarCitacoes('Você some quando alguém pede que você fique.'), 0);
+});
+
+// ── problemasDeEstiloManual (REGRA_VOCABULARIO, dez/2026) ──────────────────
+
+test('problemasDeEstiloManual: gênero marcado perto de você/sua/seu', () => {
+  for (const t of [
+    'Você está sobrecarregada demais essa semana.',
+    'Você fica sobrecarregado quando ninguém ajuda.',
+    'Sua forma de lidar com isso é ficar perdida no meio do caminho.',
+    'Você vive sozinha com esse peso, sem dividir com ninguém.',
+    'Quem te vê de fora acha que você é vista como alguém tranquila.',
+  ]) assert.ok(problemasDeEstiloManual(t).includes('gênero marcado'), t);
+  // sem "você"/"sua"/"seu" por perto, não pega (mesmo limite do GENERO_SOCIAL)
+  assert.deepEqual(problemasDeEstiloManual('A resposta certa pra isso nem sempre existe.'), []);
+});
+
+test('problemasDeEstiloManual: certeza de destino, hedge, promessa e saúde', () => {
+  assert.ok(problemasDeEstiloManual('Você veio pra construir coisas que duram.').includes('certeza de destino (você veio pra)'));
+  assert.ok(problemasDeEstiloManual('Você está aqui pra ensinar isso aos outros.').includes('certeza de destino (você veio pra)'));
+  assert.ok(problemasDeEstiloManual('Você tende a se fechar quando alguém insiste demais.').includes('hedge (tende a / pode levar a)'));
+  assert.ok(problemasDeEstiloManual('Isso pode levar a um afastamento com o tempo.').includes('hedge (tende a / pode levar a)'));
+  assert.ok(problemasDeEstiloManual('Com esse ritual, sua sorte vai mudar de verdade.').includes('promessa de cura/sorte como fato'));
+  assert.ok(problemasDeEstiloManual('O universo vai conspirar a seu favor se você seguir o plano.').includes('promessa de cura/sorte como fato'));
+  assert.ok(problemasDeEstiloManual('Esse padrão costuma gerar ansiedade no fim do dia.').includes('linguagem de diagnóstico de saúde'));
+  assert.ok(problemasDeEstiloManual('Isso vem de um trauma antigo que você carrega.').includes('linguagem de diagnóstico de saúde'));
+});
+
+test('problemasDeEstiloManual: contraste por negação conta como problema de estilo também', () => {
+  assert.ok(problemasDeEstiloManual('Você não briga: desaparece.').includes('contraste por negação (não é X, é Y)'));
+});
+
+test('problemasDeEstiloManual: anda recursivo por objeto e array (a saída inteira da IA); texto limpo não acusa nada', () => {
+  const objeto = {
+    body: 'Você constrói devagar e com cuidado, sem pressa de provar nada a ninguém.',
+    items: ['Parar de adiar decisões importantes.', 'Você veio pra resolver isso sozinho.'],
+    aninhado: { frase: 'Isso pode levar a um desgaste real com o tempo.' },
+  };
+  const achados = problemasDeEstiloManual(objeto);
+  assert.ok(achados.includes('certeza de destino (você veio pra)'), JSON.stringify(achados));
+  assert.ok(achados.includes('hedge (tende a / pode levar a)'), JSON.stringify(achados));
+  assert.deepEqual(problemasDeEstiloManual({ body: 'Texto limpo, direto e sem nenhum dos vícios da lista.', items: ['Começar a agir diferente amanhã.'] }), []);
+  assert.deepEqual(problemasDeEstiloManual(null), []);
+  assert.deepEqual(problemasDeEstiloManual(undefined), []);
 });
 
 // ── Prompts ─────────────────────────────────────────────────────────────────
@@ -99,6 +142,38 @@ test('todas as seções proíbem o contraste por negação; os exemplos dos prom
   }
 });
 
+test('todas as seções têm o REGRA_VOCABULARIO (gênero, destino, hedge, promessa, saúde); a antiga regra de feminino sumiu', async () => {
+  for (const [nome, chamar] of Object.entries(SECOES)) {
+    const { system } = await capturar(chamar);
+    assert.ok(system.includes(REGRA_VOCABULARIO.trim()), `${nome}: tem o REGRA_VOCABULARIO`);
+    assert.doesNotMatch(system, /feminino como padr[ãa]o/i, `${nome}: sem a regra antiga de gênero`);
+  }
+});
+
+test('nenhum prompt de lib/ia.js (instruções, few-shot) ensina os vícios que o REGRA_VOCABULARIO proíbe', async () => {
+  for (const [nome, chamar] of Object.entries(SECOES)) {
+    const { system, user } = await capturar(chamar);
+    // Tira o texto das 3 regras (cada uma cita o vício pra proibir, inclusive
+    // com exemplo do padrão errado) e as linhas "RUIM:"/"POR QUÊ:" (anti-exemplo
+    // de propósito, mesma técnica das próprias regras) antes de checar o resto.
+    const resto = `${system}\n${user}`
+      .replace(REGRA_SEM_CONTRASTE.trim(), '')
+      .replace(REGRA_DE_CITACAO.trim(), '')
+      .replace(REGRA_VOCABULARIO.trim(), '')
+      .replace(/^RUIM:.*$/gm, '')
+      .replace(/^POR QU[ÊE]:.*$/gm, '');
+    // "linguagem de diagnóstico de saúde" fica de fora aqui: o contexto que
+    // lib/manualgenerator.js injeta (ex. buildAmorCtx) ainda tem "ansiedade"
+    // espalhado por dezenas de lugares (inclusive como palavra-chave que
+    // casa com o objetivo digitado no quiz) — auditoria própria, separada
+    // desta (ver CLAUDE.md, "manualgenerator.js — como funciona"). O
+    // detector dentro de chamarClaude (lib/ia.js) ainda pega isso na saída
+    // da IA e manda regenerar.
+    const achados = problemasDeEstiloManual(resto).filter((p) => p !== 'linguagem de diagnóstico de saúde');
+    assert.deepEqual(achados, [], `${nome}: prompt sem os vícios do REGRA_VOCABULARIO`);
+  }
+});
+
 test('Diagnóstico e Leitura integrada pedem a fonte de cada afirmação; as outras seções não', async () => {
   for (const [nome, chamar] of Object.entries(SECOES)) {
     const { system, user } = await capturar(chamar);
@@ -140,6 +215,48 @@ test('Human Design e Kin Maia nunca como milenares: regra no Manual, nas redes e
   assert.ok(GUIA_EDITORIAL.includes(REGRA_SISTEMAS_MODERNOS), 'posts das redes');
   const fonte = (await import('node:fs')).readFileSync(new URL('../lib/assistente.js', import.meta.url), 'utf8');
   assert.match(fonte, /\$\{REGRA_SISTEMAS_MODERNOS\}/, 'Oráculo');
+});
+
+// ── chamarClaude: valida a saída e regenera 1x (dez/2026) ──────────────────
+
+async function comFetchDeRespostas(respostas, fn) {
+  const antes = { fetch: globalThis.fetch, key: process.env.ANTHROPIC_API_KEY };
+  let chamadas = 0;
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  globalThis.fetch = async () => {
+    const texto = respostas[Math.min(chamadas, respostas.length - 1)];
+    chamadas++;
+    return { ok: true, json: async () => ({ content: [{ text: texto }] }) };
+  };
+  let resultado;
+  try { resultado = await fn(); } finally {
+    globalThis.fetch = antes.fetch;
+    if (antes.key === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = antes.key;
+  }
+  return { resultado, chamadas };
+}
+
+test('chamarClaude: saída com problema de estilo gera de novo 1x e fica com a tentativa melhor', async () => {
+  const comProblema = JSON.stringify({ body: 'Você veio pra construir isso sozinha, sem ajuda de ninguém.' });
+  const limpa = JSON.stringify({ body: 'Você constrói isso por conta própria, sem ajuda de ninguém.' });
+  const { resultado, chamadas } = await comFetchDeRespostas([comProblema, limpa], () => ia.chamarClaude('system', 'user'));
+  assert.equal(chamadas, 2, 'chamou a API de novo depois do problema');
+  assert.equal(resultado.body, 'Você constrói isso por conta própria, sem ajuda de ninguém.');
+});
+
+test('chamarClaude: problema nas duas tentativas ainda devolve um resultado (nunca trava o Manual)', async () => {
+  const comProblema1 = JSON.stringify({ body: 'Você veio pra isso, e tende a esquecer quando se distrai.' });
+  const comProblema2 = JSON.stringify({ body: 'Você tende a esquecer disso quando se distrai no meio do caminho.' });
+  const { resultado, chamadas } = await comFetchDeRespostas([comProblema1, comProblema2], () => ia.chamarClaude('system', 'user'));
+  assert.equal(chamadas, 2);
+  assert.ok(resultado?.body, 'devolveu algo mesmo com o problema persistindo');
+});
+
+test('chamarClaude: saída sem problema não gera de novo', async () => {
+  const limpa = JSON.stringify({ body: 'Você constrói devagar e com cuidado, sem pressa de provar nada.' });
+  const { resultado, chamadas } = await comFetchDeRespostas([limpa], () => ia.chamarClaude('system', 'user'));
+  assert.equal(chamadas, 1, 'não precisou chamar de novo');
+  assert.equal(resultado.body, 'Você constrói devagar e com cuidado, sem pressa de provar nada.');
 });
 
 test('seção "O que os seus sistemas repetem" sem "tradições que nunca conversaram"', async () => {
