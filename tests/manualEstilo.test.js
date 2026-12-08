@@ -2,7 +2,8 @@
 // com a API da Anthropic falsa (nada sai da máquina) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REGRA_SEM_CONTRASTE, REGRA_DE_CITACAO, REGRA_VOCABULARIO, acharContrastes, contarCitacoes, problemasDeEstiloManual } from '../lib/manualEstilo.js';
+import { REGRA_SEM_CONTRASTE, REGRA_DE_CITACAO, REGRA_VOCABULARIO, acharContrastes, contarCitacoes, problemasDeEstiloManual, resumoEstiloIA } from '../lib/manualEstilo.js';
+import { regeneracoesEstilo } from '../lib/manualEstiloServidor.js';
 import * as ia from '../lib/ia.js';
 import * as mg from '../lib/manualgenerator.js';
 import { cruzadoDaLinha } from '../lib/manualCruzadoServidor.js';
@@ -217,6 +218,55 @@ test('Human Design e Kin Maia nunca como milenares: regra no Manual, nas redes e
   assert.match(fonte, /\$\{REGRA_SISTEMAS_MODERNOS\}/, 'Oráculo');
 });
 
+// ── resumoEstiloIA / regeneracoesEstilo (migração 0040, dez/2026) ──────────
+
+test('resumoEstiloIA: soma por seção, resolvido/não resolvido, total no fim', () => {
+  const r = resumoEstiloIA([
+    { secao: 'diagnostico', resolvido: true },
+    { secao: 'diagnostico', resolvido: false },
+    { secao: 'diagnostico', resolvido: true },
+    { secao: 'amor', resolvido: true },
+    { secao: null, resolvido: false },
+  ]);
+  const por = Object.fromEntries(r.linhas.map((l) => [l.secao, l]));
+  assert.deepEqual(por.diagnostico, { secao: 'diagnostico', total: 3, resolvido: 2, naoResolvido: 1 });
+  assert.deepEqual(por.amor, { secao: 'amor', total: 1, resolvido: 1, naoResolvido: 0 });
+  assert.deepEqual(por.desconhecida, { secao: 'desconhecida', total: 1, resolvido: 0, naoResolvido: 1 });
+  assert.deepEqual(r.total, { secao: 'total', total: 5, resolvido: 3, naoResolvido: 2 });
+  // mais regenerações primeiro
+  assert.equal(r.linhas[0].secao, 'diagnostico');
+  assert.deepEqual(resumoEstiloIA([]).total, { secao: 'total', total: 0, resolvido: 0, naoResolvido: 0 });
+});
+
+function falsoSupabaseEstilo(linhas, { semTabela = false } = {}) {
+  return {
+    from: () => ({
+      select: () => ({
+        gte: () => ({
+          limit: async () => (semTabela
+            ? { data: null, error: { message: 'relation "ia_estilo_regeneracoes" does not exist' } }
+            : { data: linhas, error: null }),
+        }),
+      }),
+    }),
+  };
+}
+
+test('regeneracoesEstilo: lê o período e resume; avisa sem a migração', async () => {
+  const linhas = [
+    { secao: 'diagnostico', resolvido: true },
+    { secao: 'diagnostico', resolvido: false },
+    { secao: 'amor', resolvido: true },
+  ];
+  const r = await regeneracoesEstilo({ supabase: falsoSupabaseEstilo(linhas), hoje: '2026-12-08' });
+  assert.equal(r.desde, '2026-11-25'); // 14 dias contando hoje
+  assert.equal(r.total.total, 3);
+  assert.equal(r.erro, undefined);
+  const sem = await regeneracoesEstilo({ supabase: falsoSupabaseEstilo([], { semTabela: true }), hoje: '2026-12-08' });
+  assert.match(sem.erro, /0040/);
+  assert.equal(sem.total.total, 0);
+});
+
 // ── chamarClaude: valida a saída e regenera 1x (dez/2026) ──────────────────
 
 async function comFetchDeRespostas(respostas, fn) {
@@ -257,6 +307,62 @@ test('chamarClaude: saída sem problema não gera de novo', async () => {
   const { resultado, chamadas } = await comFetchDeRespostas([limpa], () => ia.chamarClaude('system', 'user'));
   assert.equal(chamadas, 1, 'não precisou chamar de novo');
   assert.equal(resultado.body, 'Você constrói devagar e com cuidado, sem pressa de provar nada.');
+});
+
+// chamarClaude registra a regeneração no Supabase (migração 0040) — mocka o
+// fetch da Anthropic E o do Supabase (createClient de verdade também usa
+// fetch por baixo pro REST), distinguindo pela URL.
+async function comFetchEEstiloLog(respostasAnthropic, fn) {
+  const antes = {
+    fetch: globalThis.fetch,
+    key: process.env.ANTHROPIC_API_KEY,
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  };
+  let chamadasAnthropic = 0;
+  const insercoesSupabase = [];
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://fake.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'chave-falsa';
+  globalThis.fetch = async (url, opc) => {
+    const u = String(url);
+    if (u.includes('api.anthropic.com')) {
+      const texto = respostasAnthropic[Math.min(chamadasAnthropic, respostasAnthropic.length - 1)];
+      chamadasAnthropic++;
+      return { ok: true, json: async () => ({ content: [{ text: texto }] }) };
+    }
+    if (u.includes('ia_estilo_regeneracoes')) {
+      insercoesSupabase.push(JSON.parse(opc.body));
+      return { ok: true, status: 201, json: async () => ([]), text: async () => '[]' };
+    }
+    return { ok: true, status: 200, json: async () => ([]), text: async () => '[]' };
+  };
+  let resultado;
+  try { resultado = await fn(); } finally {
+    globalThis.fetch = antes.fetch;
+    for (const [k, v] of Object.entries({ ANTHROPIC_API_KEY: antes.key, NEXT_PUBLIC_SUPABASE_URL: antes.url, SUPABASE_SERVICE_ROLE_KEY: antes.service })) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  }
+  return { resultado, chamadasAnthropic, insercoesSupabase };
+}
+
+test('chamarClaude: regeneração vira 1 linha em ia_estilo_regeneracoes, com a seção', async () => {
+  const comProblema = JSON.stringify({ body: 'Você veio pra construir isso sozinha.' });
+  const limpa = JSON.stringify({ body: 'Você constrói isso por conta própria.' });
+  const { insercoesSupabase } = await comFetchEEstiloLog([comProblema, limpa], () => ia.chamarClaude('system', 'user', { secao: 'diagnostico' }));
+  assert.equal(insercoesSupabase.length, 1);
+  assert.equal(insercoesSupabase[0].secao, 'diagnostico');
+  assert.equal(insercoesSupabase[0].resolvido, true);
+  assert.equal(insercoesSupabase[0].tentativas, 2);
+  assert.ok(insercoesSupabase[0].problemas_iniciais.length > 0);
+  assert.deepEqual(insercoesSupabase[0].problemas_finais, []);
+});
+
+test('chamarClaude: sem problema de estilo, não grava nada no log', async () => {
+  const limpa = JSON.stringify({ body: 'Você constrói isso por conta própria, sem pressa.' });
+  const { insercoesSupabase } = await comFetchEEstiloLog([limpa], () => ia.chamarClaude('system', 'user', { secao: 'amor' }));
+  assert.deepEqual(insercoesSupabase, []);
 });
 
 test('seção "O que os seus sistemas repetem" sem "tradições que nunca conversaram"', async () => {

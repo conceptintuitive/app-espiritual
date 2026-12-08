@@ -310,9 +310,12 @@ export default function ResultadoPage() {
 
   const amorParsed = useMemo(() => parseJson(analise?.amor_gerado, (p) => ({ headline: p?.headline || null, pattern: p?.pattern || null })), [analise]);
 
-  const iaCompleta = Boolean(
-    analise?.diagnostico_gerado && analise?.amor_gerado && analise?.arquetipos_gerado
-  );
+  // "O que o seu Manual revela" (abaixo) só usa amor_gerado de verdade — ponto
+  // cego e dinheiro nunca têm texto da IA antes do pagamento (secoesReveladas,
+  // lib/resultadoManual.js). diagnostico_gerado/arquetipos_gerado não entram
+  // mais nesta página desde a oferta única (dez/2026): não faz sentido esperar
+  // por eles aqui.
+  const amorPronto = Boolean(analise?.amor_gerado);
 
   const compatTeaser = useMemo(() => {
     if (!signoFinal) return null;
@@ -322,9 +325,12 @@ export default function ResultadoPage() {
 
   const dados = useMemo(() => dadosDaAnalise(analise), [analise]);
 
-  // polling — refetch até diagnostico + amor + arquetipos chegarem (até 10 tentativas × 4s = 40s)
+  // polling — refetch até amor_gerado chegar (até 22 tentativas × 4s ≈ 90s;
+  // dez/2026: chamarClaude pode regenerar 1x quando acha problema de estilo,
+  // quase dobrando o tempo da seção mais lenta — ver REGRA_VOCABULARIO).
+  const MAX_RETRIES_IA = 22;
   useEffect(() => {
-    if (!analise || iaCompleta || retryCount >= 10) return;
+    if (!analise || amorPronto || retryCount >= MAX_RETRIES_IA) return;
     setRetrying(true);
     const timer = setTimeout(async () => {
       try {
@@ -336,7 +342,7 @@ export default function ResultadoPage() {
       setRetrying(false);
     }, 4000);
     return () => clearTimeout(timer);
-  }, [analise, retryCount, id, iaCompleta]);
+  }, [analise, retryCount, id, amorPronto]);
 
   // Barra fixa do celular: topo fora da tela e o bloco do Manual fora da tela.
   useEffect(() => {
@@ -664,7 +670,7 @@ export default function ResultadoPage() {
           </div>
           {analise.preview_gerado ? (
             <p className={r.citacao}>“{semAspas(analise.preview_gerado)}”</p>
-          ) : (retrying || retryCount < 3) && (
+          ) : (retrying || retryCount < MAX_RETRIES_IA) && (
             <div className={r.gerando}>
               <div className={r.spinner} />
               <span>Gerando a sua leitura… leva alguns segundos.</span>
@@ -674,22 +680,32 @@ export default function ResultadoPage() {
         </section>
 
         {/* ══ 3. O QUE O SEU MANUAL REVELA — 3 seções, começo real + resto borrado ══ */}
+        {/* Espera o amor_gerado de verdade (até ~90s de polling) em vez de
+            mostrar a descrição genérica da seção e trocar depois sem aviso —
+            ninguém vê essa seção "errada" enquanto a IA ainda está terminando. */}
         {!pago && (
           <section className={r.secao} aria-labelledby="revela">
             <div className={r.secaoTopo}>
               <span className={r.eyebrow}>O Manual do seu Mapa</span>
               <h2 id="revela" className={r.h2}>O que o seu Manual <em>revela</em></h2>
             </div>
-            <div className={r.linhas}>
-              {revela.map((s) => (
-                <div key={s.chave} className={r.linhaLeitura}>
-                  <span className={r.rotulo}>{s.rotulo}</span>
-                  <p className={r.linhaTitulo}>{s.titulo}</p>
-                  <p className={r.texto}>{s.texto}</p>
-                  <p className={r.borrado} aria-hidden="true">{s.borrado}</p>
-                </div>
-              ))}
-            </div>
+            {amorPronto || retryCount >= MAX_RETRIES_IA ? (
+              <div className={r.linhas}>
+                {revela.map((s) => (
+                  <div key={s.chave} className={r.linhaLeitura}>
+                    <span className={r.rotulo}>{s.rotulo}</span>
+                    <p className={r.linhaTitulo}>{s.titulo}</p>
+                    <p className={r.texto}>{s.texto}</p>
+                    <p className={r.borrado} aria-hidden="true">{s.borrado}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={r.gerando}>
+                <div className={r.spinner} />
+                <span>Terminando a sua leitura… leva alguns segundos.</span>
+              </div>
+            )}
           </section>
         )}
 
