@@ -20,7 +20,9 @@
 // GA4 do funil, igual antes pra comparar conversão: visualizou_resultado →
 // resultado_leitura_fim → resultado_oferta_vista (bloco sempre 'completo'
 // agora) → clique_comprar (metodo: pix|cartao) → checkout_pix_gerado →
-// purchase (servidor).
+// purchase (servidor). Continua no contador anônimo do quiz (migração 0039,
+// lib/quizEtapas.js, contarEtapa): 6 = viu a oferta, 7 = clicou em comprar
+// (cartão aqui, Pix em PixManual.js), 8 = Pix gerado (PixManual.js).
 // Cartão: o checkout de sempre (/api/criar-checkout-mp, modal de e-mail
 // inválido, ?pagamento=recusado, ?pending=true); preço de lib/preco.js +
 // contador de 24h. Peso: nada de lib/manualgenerator.js; céu, anjo, Kin,
@@ -44,6 +46,7 @@ import { salvarSeForMeu } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
+import { contarEtapa } from '@/app/components/home/contarEtapa';
 import r from './resultado.module.css';
 
 // Fora do pacote inicial: o céu e a linha anjo/Kin do topo, o Oráculo (só com
@@ -384,7 +387,9 @@ export default function ResultadoPage() {
       if (!e || funilRef.current.oferta) return;
       funilRef.current.oferta = true;
       const bloco = ofertas.find(([el]) => el === e.target)?.[1] || 'completo';
-      try { window?.gtag?.('event', 'resultado_oferta_vista', { event_category: 'engagement', bloco, pago: analise.payment_status === 'paid' }); } catch {}
+      const pago = analise.payment_status === 'paid';
+      try { window?.gtag?.('event', 'resultado_oferta_vista', { event_category: 'engagement', bloco, pago }); } catch {}
+      if (!pago) contarEtapa(6); // viu a oferta do Manual (funil do quiz, migração 0039)
       o2.disconnect();
     }, { threshold: 0.2 });
     ofertas.forEach(([el]) => o2.observe(el));
@@ -466,6 +471,7 @@ export default function ResultadoPage() {
     try {
       try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', metodo: 'cartao', value: valorTotal, currency: 'BRL' }); } catch {}
       try { window?.fbq?.('track', 'InitiateCheckout', { value: valorTotal, currency: 'BRL' }); } catch {}
+      contarEtapa(7); // clicou em comprar (funil do quiz, migração 0039)
       const response = await fetch('/api/criar-checkout-mp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

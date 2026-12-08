@@ -326,7 +326,9 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'status'),
   ('0038_parceiras_autoatendimento', 'coluna', 'parceiras', 'manual_cortesia_em'),
   ('0038_parceiras_autoatendimento', 'regra', 'parceiras', 'parceiras_status_check:pendente'),
-  ('0038_parceiras_autoatendimento', 'indice', 'parceiras', 'parceiras_email_idx')
+  ('0038_parceiras_autoatendimento', 'indice', 'parceiras', 'parceiras_email_idx'),
+  -- 0039
+  ('0039_quiz_etapas_funil_venda', 'regra', 'quiz_etapas', 'quiz_etapas_etapa_check:8')
 ),
 conferido as (
   select e.*,
