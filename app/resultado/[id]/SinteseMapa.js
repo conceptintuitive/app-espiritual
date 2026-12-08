@@ -25,9 +25,9 @@ function deOnde(quem) {
 
 /**
  * @param {{ dados: { nome: string, dataNascimento: string, hora: string|null, cidade: object|null },
- *   id: string, pago: boolean }} props
+ *   id: string, pago: boolean, compacto?: boolean }} props
  */
-export default function SinteseMapa({ dados, id, pago }) {
+export default function SinteseMapa({ dados, id, pago, compacto = false }) {
   const d = useMemo(() => destaqueDoMapa(sistemasDaPessoa({
     dataNascimento: dados.dataNascimento, hora: dados.hora, cidade: dados.cidade,
   })), [dados]);
@@ -87,7 +87,7 @@ export default function SinteseMapa({ dados, id, pago }) {
   }
 
   return (
-    <section className={`${r.secao} ${r.sintese}`} aria-labelledby="sintese">
+    <section className={`${r.secao} ${r.sintese} ${compacto ? r.sinteseCompacta : ''}`} aria-labelledby="sintese">
       <span id="sintese" className={r.eyebrow}>O que o seu mapa cruzou</span>
 
       <div className={r.sinteseGrade}>
@@ -128,22 +128,26 @@ export default function SinteseMapa({ dados, id, pago }) {
         )}
       </div>
 
-      <div className={r.sinteseCard}>
-        {previa && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={previa} alt="Prévia do card do story com o seu mapa" />
-        )}
-        <div className={r.sinteseCardAcoes}>
-          {estado === 'pronto' ? (
-            <button type="button" className={r.btn} onClick={postar}>Postar no story</button>
-          ) : (
-            <button type="button" className={r.btnSec} onClick={abrirCard} disabled={estado === 'desenhando'}>
-              {estado === 'desenhando' ? 'Desenhando o seu card…' : 'Compartilhar no story'}
-            </button>
+      {/* No topo compacto (dez/2026) o card do story some daqui — ainda dá
+          pra compartilhar pelo rodapé da página (BotaoCompartilharStory). */}
+      {!compacto && (
+        <div className={r.sinteseCard}>
+          {previa && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={previa} alt="Prévia do card do story com o seu mapa" />
           )}
-          {aviso && <p className={r.sinteseOrigem} role="status">{aviso}</p>}
+          <div className={r.sinteseCardAcoes}>
+            {estado === 'pronto' ? (
+              <button type="button" className={r.btn} onClick={postar}>Postar no story</button>
+            ) : (
+              <button type="button" className={r.btnSec} onClick={abrirCard} disabled={estado === 'desenhando'}>
+                {estado === 'desenhando' ? 'Desenhando o seu card…' : 'Compartilhar no story'}
+              </button>
+            )}
+            {aviso && <p className={r.sinteseOrigem} role="status">{aviso}</p>}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

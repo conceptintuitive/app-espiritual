@@ -7,10 +7,13 @@ import { registrarEtapa, funilQuiz } from '../lib/quizEtapasServidor.js';
 
 const S = '0b5e9f6c-1d2a-4c3b-9e8f-7a6b5c4d3e2f';
 
-test('etapas: 0 = viu a home … 5 = concluiu', () => {
-  assert.deepEqual(ETAPAS.map((e) => e.n), [0, 1, 2, 3, 4, 5]);
+test('etapas: 0 = viu a home … 5 = concluiu … 8 = Pix gerado', () => {
+  assert.deepEqual(ETAPAS.map((e) => e.n), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(ETAPAS[0].rotulo, 'Viu a home');
   assert.equal(ETAPAS[5].rotulo, 'Concluiu');
+  assert.equal(ETAPAS[6].rotulo, 'Viu a oferta do Manual');
+  assert.equal(ETAPAS[7].rotulo, 'Clicou em comprar');
+  assert.equal(ETAPAS[8].rotulo, 'Pix gerado');
 });
 
 test('origem: campanha conhecida, clique de anúncio ou direto', () => {
@@ -35,10 +38,13 @@ test('linhaDaEtapa: só dia, id aleatório, etapa e origem; recusa o resto', () 
     linhaDaEtapa({ sessao: S.toUpperCase(), etapa: 3, utm_source: 'tiktok', email: 'x@y.z', ip: '1.2.3.4' }, agora),
     { dia: '2026-11-27', sessao: S, etapa: 3, origem: 'tiktok' },
   );
-  assert.equal(linhaDaEtapa({ sessao: S, etapa: 6 }), null);
+  assert.equal(linhaDaEtapa({ sessao: S, etapa: 9 }), null);
   assert.equal(linhaDaEtapa({ sessao: S, etapa: -1 }), null);
   assert.equal(linhaDaEtapa({ sessao: 'qualquer-coisa', etapa: 1 }), null);
   assert.equal(linhaDaEtapa(null), null);
+  // 6–8 (viu a oferta, clicou em comprar, Pix gerado) são etapas válidas desde a 0039.
+  assert.equal(linhaDaEtapa({ sessao: S, etapa: 6 }).etapa, 6);
+  assert.equal(linhaDaEtapa({ sessao: S, etapa: 8 }).etapa, 8);
   assert.equal(diaBrasilia(Date.parse('2026-11-28T03:30:00Z')), '2026-11-28');
 });
 
@@ -51,20 +57,23 @@ test('funilDoQuiz: soma por origem, total, ordem por quem mais viu a home', () =
     { dia: '2026-11-26', origem: 'tiktok', etapa: 3, sessoes: 12 },
     { dia: '2026-11-26', origem: 'tiktok', etapa: 4, sessoes: 9 },
     { dia: '2026-11-26', origem: 'tiktok', etapa: 5, sessoes: 7 },
+    { dia: '2026-11-26', origem: 'tiktok', etapa: 6, sessoes: 5 },
+    { dia: '2026-11-26', origem: 'tiktok', etapa: 7, sessoes: 3 },
+    { dia: '2026-11-26', origem: 'tiktok', etapa: 8, sessoes: 2 },
     { dia: '2026-11-26', origem: 'direto', etapa: 0, sessoes: 40 },
     { dia: '2026-11-26', origem: 'direto', etapa: 1, sessoes: 10 },
     { dia: '2026-11-26', origem: 'xyz', etapa: 0, sessoes: 1 },
     { dia: '2026-11-26', origem: 'direto', etapa: 9, sessoes: 99 },
   ]);
   assert.deepEqual(f.linhas.map((l) => l.origem), ['tiktok', 'direto', 'outro']);
-  assert.deepEqual(f.linhas[0].etapas, [250, 30, 25, 12, 9, 7]);
-  assert.deepEqual(f.total.etapas, [291, 40, 25, 12, 9, 7]);
+  assert.deepEqual(f.linhas[0].etapas, [250, 30, 25, 12, 9, 7, 5, 3, 2]);
+  assert.deepEqual(f.total.etapas, [291, 40, 25, 12, 9, 7, 5, 3, 2]);
   assert.equal(taxa(7, 30), '23%');
   assert.equal(taxa(1, 0), '–');
-  // maior perda entre abrir e concluir: etapa 2 → 3 (25 → 12)
+  // maior perda em toda a cadeia (quiz + venda): etapa 2 → 3 (25 → 12)
   const p = maiorPerda(f.linhas[0].etapas);
   assert.deepEqual([p.de, p.para], [2, 3]);
-  assert.equal(maiorPerda([10, 0, 0, 0, 0, 0]), null);
+  assert.equal(maiorPerda([10, 0, 0, 0, 0, 0, 0, 0, 0]), null);
 });
 
 function falso(db, { semTabela = false } = {}) {
@@ -120,7 +129,7 @@ test('funilQuiz: lê o resumo do período e avisa sem a migração', async () =>
   };
   const f = await funilQuiz({ supabase: falso(db), hoje: '2026-11-27' });
   assert.equal(f.desde, '2026-11-14');
-  assert.deepEqual(f.linhas, [{ origem: 'meta', etapas: [2, 1, 0, 0, 0, 0] }]);
+  assert.deepEqual(f.linhas, [{ origem: 'meta', etapas: [2, 1, 0, 0, 0, 0, 0, 0, 0] }]);
   const sem = await funilQuiz({ supabase: falso({}, { semTabela: true }), hoje: '2026-11-27' });
   assert.match(sem.erro, /0034/);
   assert.deepEqual(sem.linhas, []);

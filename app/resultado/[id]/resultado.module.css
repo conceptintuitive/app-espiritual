@@ -21,7 +21,7 @@
 
 .eyebrow { font-family: var(--mono); font-weight: 400; font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: var(--ouro-2); }
 .rotulo { font-family: var(--mono); font-weight: 400; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); }
-.h2 { font-family: var(--serif); font-weight: 400; font-size: 38px; line-height: 1.04; letter-spacing: -.01em; margin: 0; }
+.h2 { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.04; letter-spacing: -.01em; margin: 0; }
 .h2 em { font-style: italic; color: var(--ouro); }
 .texto { font-size: 16px; line-height: 1.65; color: var(--areia); }
 
@@ -52,61 +52,38 @@
 .banner strong { font-weight: 500; color: #fff; }
 
 /* ── Topo com o céu ─────────────────────────────────────────────────────── */
-.hero { position: relative; height: 560px; overflow: hidden; background: #07040d; }
+/* Faixa pequena no celular (dez/2026, oferta única): só nome + arquétipo por
+   cima do céu, pra convergência/tensão (.sinteseCompacta) e o resto da página
+   começarem logo. Desktop sem mudança (tem tela de sobra). */
+.hero { position: relative; height: 260px; overflow: hidden; background: #07040d; }
 .heroVeu { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(7,4,13,.5) 0%, rgba(7,4,13,0) 20%, rgba(7,4,13,0) 40%, rgba(7,4,13,.9) 80%, #07040d 100%); }
-.heroConteudo { position: absolute; left: 0; right: 0; bottom: 28px; max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 0 24px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
-.heroTexto { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.nome { font-family: var(--serif); font-weight: 400; font-size: 80px; line-height: .9; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; }
-.nomeLongo { font-size: 60px; }
-.arquetipo { font-family: var(--serif); font-style: italic; font-size: 28px; line-height: 1.1; color: var(--ouro-2); }
+.heroConteudo { position: absolute; left: 0; right: 0; bottom: 18px; max-width: 1120px; margin: 0 auto; box-sizing: border-box; padding: 0 24px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.heroTexto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nome { font-family: var(--serif); font-weight: 400; font-size: 52px; line-height: .9; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; }
+.nomeLongo { font-size: 40px; }
+.arquetipo { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.1; color: var(--ouro-2); }
 .chips { margin-top: 10px !important; font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--areia); min-height: 15px; }
 .legenda { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--apagado); line-height: 1.5; }
 .heroNumero { display: none; }
 
 /* ── Corpo ──────────────────────────────────────────────────────────────── */
 .corpo { max-width: 1120px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
-.secao { padding: 48px 0; border-top: 1px solid var(--linha); }
+/* Mais compacto no celular (dez/2026): o botão de compra precisa caber até a
+   3ª tela, e sobrava espaço só de respiro entre seção e seção. Desktop
+   (700px+) mantém 72px, de sobra. */
+.secao { padding: 20px 0; border-top: 1px solid var(--linha); }
 .secao:first-child { border-top: 0; }
-.secaoTopo { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+.secaoTopo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 
 /* Leitura grátis: linhas editoriais */
-.citacao { font-family: var(--serif); font-size: 27px; line-height: 1.25; color: var(--texto); }
+.citacao { font-family: var(--serif); font-size: 19px; line-height: 1.25; color: var(--texto); }
 .linhas { display: flex; flex-direction: column; margin-top: 28px; }
-.linhaLeitura { display: flex; flex-direction: column; gap: 8px; padding: 22px 0; border-top: 1px solid var(--linha); }
-.linhaTitulo { font-family: var(--serif); font-size: 24px; line-height: 1.15; color: var(--texto); }
+.linhaLeitura { display: flex; flex-direction: column; gap: 4px; padding: 7px 0; border-top: 1px solid var(--linha); }
+.linhaTitulo { font-family: var(--serif); font-size: 20px; line-height: 1.15; color: var(--texto); }
 .linhaTitulo em { font-style: italic; color: var(--ouro); }
-.carta { display: grid; grid-template-columns: 1fr; gap: 18px; }
-.cartaImg { position: relative; aspect-ratio: 1200 / 630; border-radius: 16px; overflow: hidden; border: 1px solid var(--linha); background: #0d0816; }
-.cartaImg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.cartaImgVeu { position: absolute; inset: 0; background: linear-gradient(to top, rgba(7,4,13,.85) 0%, rgba(7,4,13,0) 55%); display: flex; flex-direction: column; justify-content: flex-end; padding: 18px; gap: 4px; }
-.cartaImgNome { font-family: var(--serif); font-size: 26px; line-height: 1; color: var(--texto); }
 .gerando { display: flex; align-items: center; gap: 14px; padding: 22px 0; border-top: 1px solid var(--linha); color: var(--apagado); font-size: 15px; }
 .gerando .spinner { width: 22px; height: 22px; flex-shrink: 0; }
-
-/* Fim da leitura: trecho real do Diagnóstico (o 3º parágrafo some num degradê) */
-.diag { display: flex; flex-direction: column; gap: 14px; }
-.diagPar { display: flex; flex-direction: column; gap: 6px; }
-.diagRotulo { font-family: var(--serif); font-style: italic; font-size: 19px; line-height: 1.2; color: var(--ouro-2); }
-.diagCorte { max-height: 104px; overflow: hidden; user-select: none; pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 45%, transparent 100%);
-          mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.55) 45%, transparent 100%); }
-
-/* Gancho: o mesmo padrão em 3 lugares */
-.gancho { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
-.ganchoItem { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 14px 0; border-top: 1px solid var(--linha); }
-.ganchoItem > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ganchoNum { font-family: var(--serif); font-size: 26px; line-height: 1; color: var(--ouro); }
-.ganchoFechado { align-self: flex-start; font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ouro-2);
-  border: 1px dashed rgba(242,199,123,.45); border-radius: 999px; padding: 6px 10px; }
-.ganchoChamada { font-family: var(--serif); font-size: 21px; line-height: 1.3; color: var(--texto); padding-top: 6px; }
-.ganchoChamada em { font-style: italic; }
-
-/* Oferta curta, logo depois da leitura */
-.curta { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 80px; }
-.curtaTexto { font-family: var(--serif); font-size: 24px; line-height: 1.22; color: var(--texto); }
-.curtaPreco { display: flex; flex-direction: column; gap: 6px; }
-.curtaValor { font-family: var(--serif); font-size: 44px; line-height: .95; color: var(--texto); }
 .provaReal { font-size: 14px; line-height: 1.5; color: var(--verde); }
 
 /* Pix na página */
@@ -121,46 +98,22 @@
 @media (prefers-reduced-motion: reduce) { .pixPonto { animation: none; } }
 .erroPix { font-size: 14px; line-height: 1.5; color: #fecaca; }
 
-/* Seu dia de hoje */
-.dia { display: flex; flex-direction: column; gap: 24px; }
-.diaTexto { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
-.diaFrase { font-family: var(--serif); font-style: italic; font-size: 22px; line-height: 1.3; color: var(--texto); }
-.teste { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ouro-2); }
-.diaPrevia { position: relative; min-height: 330px; }
-.diaCaixa { padding: 22px 18px !important; border: 1px solid rgba(242,199,123,.22); border-radius: 18px; background: rgba(242,199,123,.025); }
-.selo { position: absolute; top: -10px; right: 16px; z-index: 1; font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); background: var(--fundo); border: 1px solid rgba(243,233,218,.22); border-radius: 999px; padding: 4px 8px; }
-
-/* O Manual do seu Mapa */
+/* A oferta (#comprar), uma só (dez/2026) */
 .manual { display: flex; flex-direction: column; gap: 28px; scroll-margin-top: 80px; }
 .manual .secaoTopo { margin-bottom: 0; }
-.manualCorpo { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-.oQueE { display: flex; flex-direction: column; gap: 18px; }
-.oQueEResumo { font-family: var(--serif); font-style: italic; font-size: 21px; line-height: 1.35; color: var(--texto); }
-.oQueELista { margin: 0; display: flex; flex-direction: column; }
-.oQueELista > div { padding: 14px 0; border-top: 1px solid var(--linha); }
-.oQueELista dt { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--ouro); }
-.oQueELista dd { margin: 6px 0 0; font-size: 16px; line-height: 1.6; color: var(--areia); }
-.secoes { list-style: none; margin: 0; padding: 0; counter-reset: s; border-bottom: 1px solid var(--linha); }
-.secaoManual { display: grid; grid-template-columns: 30px 1fr; gap: 4px 10px; padding: 16px 0; border-top: 1px solid var(--linha); }
-.secaoNum { grid-row: span 2; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--ouro); padding-top: 3px; }
-.secaoTitulo { font-family: var(--serif); font-size: 21px; line-height: 1.18; color: var(--texto); }
-.borrado { grid-column: 2; margin-top: 6px !important; font-size: 15px; line-height: 1.6; color: var(--areia); filter: blur(4.5px); user-select: none; pointer-events: none; }
-.oferta { display: flex; flex-direction: column; gap: 16px; padding: 26px 22px; border: 1px solid rgba(242,199,123,.35); border-radius: 20px; background: rgba(242,199,123,.03); }
+/* O único trecho borrado da página fora da seção "o que o Manual revela"
+   fica aqui se um dia precisar — hoje usado só por secoesReveladas. */
+.borrado { margin-top: 6px !important; font-size: 15px; line-height: 1.6; color: var(--areia); filter: blur(4.5px); user-select: none; pointer-events: none; }
+.oferta { display: flex; flex-direction: column; gap: 7px; padding: 16px 16px; border: 1px solid rgba(242,199,123,.35); border-radius: 20px; background: rgba(242,199,123,.03); max-width: 480px; }
 .precoLinha { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .precoDe { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; color: var(--apagado); text-decoration: line-through; }
-.precoPor { font-family: var(--serif); font-size: 56px; line-height: .95; color: var(--texto); }
-.contador { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ouro-2); line-height: 1.6; }
+.precoPor { font-family: var(--serif); font-size: 44px; line-height: .95; color: var(--texto); }
+.contador { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ouro-2); line-height: 1.4; }
 .contador strong { font-weight: 400; color: var(--texto); }
-.inclui { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.inclui li { padding: 10px 0 10px 22px; border-top: 1px solid var(--linha); position: relative; font-size: 15px; line-height: 1.5; color: var(--areia); }
-.inclui li::before { content: ''; position: absolute; left: 2px; top: 20px; width: 10px; height: 1px; background: var(--ouro); }
-.combo { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid rgba(243,233,218,.18); border-radius: 14px; cursor: pointer; font-size: 14px; line-height: 1.5; color: var(--areia); }
-.combo strong { font-weight: 500; color: var(--texto); }
-.comboOn { border-color: var(--ouro); background: rgba(242,199,123,.05); }
-.combo input, .presenteCheck input { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0; cursor: pointer;
+.presenteCheck input { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0; cursor: pointer;
   border: 1px solid rgba(243,233,218,.35); border-radius: 4px; background: transparent; display: grid; place-content: center; }
-.combo input:checked, .presenteCheck input:checked { background: var(--ouro); border-color: var(--ouro); }
-.combo input:checked::after, .presenteCheck input:checked::after { content: ''; width: 9px; height: 5px; border: solid #1a1020; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+.presenteCheck input:checked { background: var(--ouro); border-color: var(--ouro); }
+.presenteCheck input:checked::after { content: ''; width: 9px; height: 5px; border: solid #1a1020; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 .nota { font-size: 13px; line-height: 1.55; color: var(--apagado); }
 .garantia { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--linha); }
 .garantiaTitulo { font-family: var(--serif); font-size: 20px; color: var(--texto); }
@@ -196,8 +149,14 @@
 .faqItem summary::after { content: '+'; font-family: var(--mono); font-size: 18px; color: var(--ouro); transition: transform .25s; }
 .faqItem[open] summary::after { transform: rotate(45deg); }
 .faqItem p { padding: 0 28px 20px 0; font-size: 15px; line-height: 1.65; color: var(--areia); }
-.rodape { display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 40px 0 120px; text-align: center; font-size: 13px; color: var(--apagado); }
+.rodape { display: flex; flex-direction: column; gap: 18px; align-items: center; padding: 40px 0 120px; text-align: center; font-size: 13px; color: var(--apagado); }
 .rodape strong { font-weight: 400; color: var(--texto); }
+/* Compatibilidade, presente e refazer (dez/2026): discretos, de propósito —
+   não competem com a oferta única acima. */
+.rodapeLinks { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+@media (min-width: 700px) {
+  .rodapeLinks { flex-direction: row; gap: 20px; }
+}
 
 /* Modal (corrigir e-mail) e link de reserva do checkout */
 .modalFundo { position: fixed; inset: 0; z-index: 1100; background: rgba(7,4,13,.8); display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -216,21 +175,12 @@
   .h2 { font-size: 52px; }
   .citacao { font-size: 34px; }
   .secao { padding: 72px 0; }
-  .secaoTitulo { font-size: 24px; }
   .banner { margin: 16px 48px 0; }
 }
 @media (min-width: 960px) {
   .heroNumero { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
   .numeroGrande { font-family: var(--serif); font-size: 200px; line-height: .8; color: var(--ouro); }
-  .carta { grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
-  .dia { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; align-items: center; }
-  .manual { display: grid; grid-template-columns: 1.15fr 1fr; gap: 56px; align-items: start; }
   .pixQr { order: 0; width: 220px; height: 220px; }
-  .curta { display: grid; grid-template-columns: 1.15fr 1fr; column-gap: 56px; row-gap: 12px; align-items: end; }
-  .curta > .eyebrow, .curta > .curtaTexto { grid-column: 1; }
-  .curta > .curtaPreco, .curta > .provaReal, .curta > .btn { grid-column: 2; }
-  .manualTopo { grid-column: 1 / -1; }
-  .oferta { position: sticky; top: 88px; }
   .barra { display: none; }
   .reserva { left: auto; right: 24px; bottom: 24px; max-width: 360px; }
   .fimLinhas { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
@@ -239,6 +189,16 @@
 
 /* ── Topo: o que o mapa cruzou (SinteseMapa.js) ─────────────────────────── */
 .sintese { display: flex; flex-direction: column; gap: 26px; border-top: 0; padding-top: 36px; }
+/* Topo compacto (dez/2026, oferta única): logo depois da faixa do céu, no
+   celular, sem o card de compartilhar (que foi pro rodapé). */
+.sinteseCompacta { gap: 10px; padding-top: 10px; padding-bottom: 16px; }
+.sinteseCompacta .sinteseGrade { gap: 14px; }
+.sinteseCompacta .sinteseBloco { gap: 6px; }
+.sinteseCompacta .sinteseTema { font-size: 32px; margin: 0; }
+.sinteseCompacta .sinteseTensao { font-size: 24px; margin: 0; }
+.sinteseCompacta .sinteseFrase { font-size: 16px; }
+.sinteseCompacta .sinteseQuem li { padding: 5px 0; }
+.sinteseCompacta .sinteseQuem { margin-top: 2px; }
 .sinteseGrade { display: grid; grid-template-columns: 1fr; gap: 36px; }
 .sinteseBloco { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .sinteseTema { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 64px; line-height: .95; letter-spacing: -.01em; color: var(--ouro); margin: 2px 0 4px; }

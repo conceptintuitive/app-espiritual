@@ -20,9 +20,10 @@
 // Funil das redes por formato (migração 0031, lib/utmSocialServidor.js):
 // visitas → quiz → teste grátis → assinatura (+ Manual) e o link da bio;
 // &funil=0 pula.
-// Funil do quiz por etapa (contador anônimo, migração 0034, lib/quizEtapas.js):
-// viu a home → abriu → etapas 2–4 → concluiu, por origem; &funilquiz=0 pula,
-// &diasquiz=N muda o período (padrão 14).
+// Funil do quiz por etapa (contador anônimo, migrações 0034 e 0039,
+// lib/quizEtapas.js): viu a home → abriu → etapas 2–4 → concluiu → viu a
+// oferta do Manual → clicou em comprar → Pix gerado, por origem; &funilquiz=0
+// pula, &diasquiz=N muda o período (padrão 14).
 // Mostra o conteúdo já gerado (social_conteudos, da IA); dia ainda não gerado
 // aparece com o texto de reserva, andando as séries a partir do banco. As
 // imagens usam as mesmas URLs assinadas que as redes vão baixar.
@@ -347,10 +348,11 @@ export async function GET(request) {
       const linhaQ = (l) => {
         const e = l.etapas;
         const p = maiorPerda(e);
-        return `<tr${l.origem === 'total' ? ' class="total"' : ''}><td>${esc(nomeOrigem[l.origem] || l.origem)}</td>${celula(e[0])}${celula(e[1], e[0])}${celula(e[2], e[1])}${celula(e[3], e[2])}${celula(e[4], e[3])}${celula(e[5], e[4])}<td>${taxaQuiz(e[5], e[1])}</td><td><small>${p ? `${esc(ETAPAS[p.de].rotulo)} → ${esc(ETAPAS[p.para].rotulo)} (−${Math.round(p.perda * 100)}%)` : '–'}</small></td></tr>`;
+        const celulas = e.map((n, i) => celula(n, i > 0 ? e[i - 1] : null)).join('');
+        return `<tr${l.origem === 'total' ? ' class="total"' : ''}><td>${esc(nomeOrigem[l.origem] || l.origem)}</td>${celulas}<td>${taxaQuiz(e[5], e[1])}</td><td>${taxaQuiz(e[8], e[5])}</td><td><small>${p ? `${esc(ETAPAS[p.de].rotulo)} → ${esc(ETAPAS[p.para].rotulo)} (−${Math.round(p.perda * 100)}%)` : '–'}</small></td></tr>`;
       };
       const corpoQ = fq.linhas.length
-        ? `<table><thead><tr><th>Origem</th>${ETAPAS.map((x) => `<th>${esc(x.rotulo)}${x.n > 0 ? ' <small>/anterior</small>' : ''}</th>`).join('')}<th>Concluiu <small>/abriu</small></th><th>Maior perda</th></tr></thead><tbody>${fq.linhas.map(linhaQ).join('')}${linhaQ(fq.total)}</tbody></table>`
+        ? `<table><thead><tr><th>Origem</th>${ETAPAS.map((x) => `<th>${esc(x.rotulo)}${x.n > 0 ? ' <small>/anterior</small>' : ''}</th>`).join('')}<th>Concluiu <small>/abriu</small></th><th>Pix <small>/concluiu</small></th><th>Maior perda</th></tr></thead><tbody>${fq.linhas.map(linhaQ).join('')}${linhaQ(fq.total)}</tbody></table>`
         : '<p class="meta">Ainda sem etapas contadas no período.</p>';
       funilQuizHtml = `<section class="dia" id="funil-quiz"><h2>Funil do quiz por etapa <small>sessões desde ${dataCurta(fq.desde)} (${diasQuiz} dias) · cada sessão conta 1x por etapa · inclui quem não aceitou cookies (o GA4 não vê essas pessoas) · origem = campanha da visita, ou a última guardada no aparelho</small></h2>
       ${fq.erro ? `<p class="aviso">Contador do quiz: ${esc(fq.erro)}</p>` : ''}${corpoQ}</section>`;
