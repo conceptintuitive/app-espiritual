@@ -24,6 +24,10 @@
 // lib/quizEtapas.js): viu a home → abriu → etapas 2–4 → concluiu → viu a
 // oferta do Manual → clicou em comprar → Pix gerado, por origem; &funilquiz=0
 // pula, &diasquiz=N muda o período (padrão 14).
+// Estilo do Manual (migração 0040, lib/manualEstilo.js REGRA_VOCABULARIO):
+// quantas vezes cada seção regenerou por problema de estilo e quantas
+// resolveram na 2ª tentativa; &estilo=0 pula, &diasestilo=N muda o período
+// (padrão 14).
 // Mostra o conteúdo já gerado (social_conteudos, da IA); dia ainda não gerado
 // aparece com o texto de reserva, andando as séries a partir do banco. As
 // imagens usam as mesmas URLs assinadas que as redes vão baixar.
@@ -52,6 +56,7 @@ import { funilSocial } from '@/lib/utmSocialServidor';
 import { CAMINHO_DA_BIO, taxa } from '@/lib/utmSocial';
 import { funilQuiz } from '@/lib/quizEtapasServidor';
 import { ETAPAS, taxa as taxaQuiz, maiorPerda } from '@/lib/quizEtapas';
+import { regeneracoesEstilo } from '@/lib/manualEstiloServidor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -361,6 +366,24 @@ export async function GET(request) {
     }
   }
 
+  // Estilo do Manual: quantas seções regeneraram por problema (gênero,
+  // destino, hedge, promessa, saúde, contraste) e quantas ficaram resolvidas.
+  let estiloHtml = '';
+  if (supabase && searchParams.get('estilo') !== '0') {
+    try {
+      const diasEstilo = Math.min(90, Math.max(1, Number(searchParams.get('diasestilo')) || 14));
+      const re = await regeneracoesEstilo({ supabase, dias: diasEstilo });
+      const linhaE = (l) => `<tr${l.secao === 'total' ? ' class="total"' : ''}><td>${esc(l.secao)}</td><td>${l.total}</td><td>${l.resolvido}</td><td>${l.naoResolvido}</td></tr>`;
+      const corpoE = re.linhas.length
+        ? `<table><thead><tr><th>Seção</th><th>Regenerou</th><th>Resolveu na 2ª</th><th>Salvou com problema</th></tr></thead><tbody>${re.linhas.map(linhaE).join('')}${linhaE(re.total)}</tbody></table>`
+        : '<p class="meta">Nenhuma regeneração por estilo no período (bom sinal, ou o detector não achou nada pra regenerar).</p>';
+      estiloHtml = `<section class="dia" id="estilo-ia"><h2>Estilo do Manual (regenerações) <small>desde ${dataCurta(re.desde)} (${diasEstilo} dias) · "Salvou com problema" = a 2ª tentativa não melhorou, o Manual segue do mesmo jeito</small></h2>
+      ${re.erro ? `<p class="aviso">${esc(re.erro)}</p>` : ''}${corpoE}</section>`;
+    } catch (err) {
+      estiloHtml = `<section class="dia"><h2>Estilo do Manual (regenerações)</h2><p class="aviso">${esc(err.message)}</p></section>`;
+    }
+  }
+
   const blocos = dias.map((d) => {
     const e = energiaDoDia(d.data, d.conteudo.story);
     const c = d.conteudo;
@@ -441,6 +464,7 @@ ${avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
 ${rodizio}
 ${funil}
 ${funilQuizHtml}
+${estiloHtml}
 ${desempenho}
 ${blocoComentarios()}
 ${blocos}
