@@ -1,25 +1,30 @@
 'use client';
 
 // /resultado/[id] — o Mapa grátis (prévia) + a venda do Manual do seu Mapa.
-// Visual da Minha Área desde nov/2026 (resultado.module.css). Ordem:
-//   1. Topo: céu do nascimento, nome, arquétipo, signo · número · anjo · Kin
-//   2. Leitura grátis inteira (preview, citação do diagnóstico, carta, 1º
-//      passo) e, no fim, os 2 primeiros parágrafos reais do Diagnóstico (texto
-//      da IA do quiz) cortados com degradê no 3º + o gancho "o mesmo padrão
-//      em 3 lugares" (trechoDoDiagnostico / ganchoDoMapa, lib/resultadoManual.js)
-//   3. Oferta curta: 1 linha + preço + contador + "Desbloquear" (rola até 4)
-//   4. O Manual do seu Mapa (#comprar): as 15 seções com título da pessoa,
-//      preço + contador, prova social real (lib/provaSocial.js), combo,
-//      Pix na página (PixManual.js) e cartão pelo checkout de sempre
-//   5. Seu dia de hoje (DiaResumo, motor do Seu Dia) → /seu-dia
-//   6. Fim: compatibilidade, Você também é…, card do story, presente, FAQ
-// GA4 do funil: visualizou_resultado → resultado_leitura_fim →
-// resultado_oferta_vista (bloco: curto|completo) → clique_comprar (metodo:
-// pix|cartao) → checkout_pix_gerado → purchase (servidor).
+// Visual da Minha Área desde nov/2026 (resultado.module.css). Oferta única
+// (dez/2026, decisão: menos telas e menos coisa concorrendo com a compra
+// antes dela — ver CLAUDE.md). Ordem:
+//   1. Topo compacto: céu numa faixa pequena (não a tela toda), nome,
+//      arquétipo + convergência e tensão do mapa (SinteseMapa compacto)
+//   2. Leitura grátis: só a citação (preview_gerado)
+//   3. "O que o seu Manual revela": ponto cego, amor e dinheiro — começo
+//      real (amor já tem texto da IA desde o quiz) + resto borrado
+//      (secoesReveladas, lib/resultadoManual.js)
+//   4. A oferta (#comprar), uma só: preço + contador de 24h, Pix na página
+//      (PixManual.js, 1 toque) e cartão pelo checkout de sempre, garantia
+//   5. Compartilhar, Você também é…, FAQ
+//   Rodapé: compatibilidade, presente e refazer o mapa (discretos). O
+//   Intuitive Completo anual e o Seu Dia saíram da página — já vêm com o
+//   Manual (Complementos.js) e o Seu Dia continua em /seu-dia e nos e-mails
+//   (o checkbox do quiz não muda).
+// GA4 do funil, igual antes pra comparar conversão: visualizou_resultado →
+// resultado_leitura_fim → resultado_oferta_vista (bloco sempre 'completo'
+// agora) → clique_comprar (metodo: pix|cartao) → checkout_pix_gerado →
+// purchase (servidor).
 // Cartão: o checkout de sempre (/api/criar-checkout-mp, modal de e-mail
 // inválido, ?pagamento=recusado, ?pending=true); preço de lib/preco.js +
-// contador de 24h. Peso: nada de lib/manualgenerator.js; céu, anjo,
-// Kin, Seu Dia, ChatAssistente e VoceTambem entram via next/dynamic.
+// contador de 24h. Peso: nada de lib/manualgenerator.js; céu, anjo, Kin,
+// ChatAssistente e VoceTambem entram via next/dynamic.
 // Oráculo: só abre com ?chat=1 (link do /oraculo); sem o balão flutuante nem
 // a abertura automática no fim da página. Exit-intent: removido.
 
@@ -29,31 +34,29 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { createClient } from '@supabase/supabase-js';
 import { getTopMatches } from '@/lib/compatibilidade';
-import { TESTIMONIALS } from '@/lib/testimonials';
 import { getArquetipoPrincipal } from '@/lib/arquetipoCard';
 import BotaoCompartilharStory from '@/app/components/BotaoCompartilharStory';
-import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO, PRECO_ASSINATURA_ANUAL } from '@/lib/preco';
-import { BONUS_MANUAL, O_QUE_E_O_MANUAL, brl } from '@/lib/planos';
+import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '@/lib/preco';
+import { BONUS_MANUAL, brl } from '@/lib/planos';
 import { emailValido } from '@/lib/emailValidacao';
 import SiteNav from '@/app/components/SiteNav';
 import { salvarSeForMeu } from '@/lib/perfilLocal';
-import { salvarEmailSeuDia } from '@/lib/seuDiaRepasse';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
-import { secoesDoManual, rotuloContador, faqResultado, trechoDoDiagnostico, ganchoDoMapa } from '@/lib/resultadoManual';
-import { ARQUETIPOS } from '@/lib/arquetipoBase';
+import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import r from './resultado.module.css';
 
-// Fora do pacote inicial: o céu e a linha anjo/Kin do topo, o dia de hoje
-// (lib/seuDia.js), o Oráculo (só com ?chat=1) e o "Você também é…".
+// Fora do pacote inicial: o céu e a linha anjo/Kin do topo, o Oráculo (só com
+// ?chat=1) e o "Você também é…". O "Seu dia de hoje" (lib/seuDia.js) saiu da
+// página (dez/2026, oferta única): continua em /seu-dia e no Manual pago.
 const CeuFundo = dynamic(() => import('./TopoCeu').then((m) => m.CeuFundo), { ssr: false });
 const ExtrasTopo = dynamic(() => import('./TopoCeu').then((m) => m.ExtrasTopo), { ssr: false });
-const DiaHoje = dynamic(() => import('./DiaHoje'), { ssr: false });
 const ChatAssistente = dynamic(() => import('@/app/components/ChatAssistente'), { ssr: false });
 const VoceTambem = dynamic(() => import('@/app/components/VoceTambem'), { ssr: false });
 const PixManual = dynamic(() => import('./PixManual'), { ssr: false });
-// Altura reservada enquanto o bloco carrega, pra leitura não pular pra baixo.
-const SinteseMapa = dynamic(() => import('./SinteseMapa'), { ssr: false, loading: () => <div style={{ minHeight: 640 }} aria-hidden="true" /> });
+// Altura reservada enquanto o bloco carrega, pra leitura não pular pra baixo
+// (menor desde o topo compacto, dez/2026).
+const SinteseMapa = dynamic(() => import('./SinteseMapa'), { ssr: false, loading: () => <div style={{ minHeight: 280 }} aria-hidden="true" /> });
 
 // ── Supabase ──────────────────────────────────────────────────────────────────
 function getSupabaseClient() {
@@ -130,20 +133,6 @@ function pickFirstName(nome) {
   return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
 }
 
-function truncateAtWord(text, maxChars) {
-  if (!text || text.length <= maxChars) return text;
-  const cut = text.slice(0, maxChars);
-  const lastSpace = cut.lastIndexOf(' ');
-  return lastSpace > 0 ? cut.slice(0, lastSpace) + '…' : cut + '…';
-}
-
-function firstSentences(text, n = 2) {
-  if (!text) return '';
-  const sentences = text.match(/[^.!?]*[.!?]+/g) || [];
-  const result = sentences.slice(0, n).join(' ').trim();
-  return result || text;
-}
-
 const semAspas = (t) => String(t || '').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
 
 function parseJson(txt, montar) {
@@ -187,10 +176,7 @@ export default function ResultadoPage() {
   // Barra fixa do celular: aparece depois do topo, some com o bloco do Manual na tela.
   const [passouTopo, setPassouTopo] = useState(false);
   const [manualNaTela, setManualNaTela] = useState(false);
-  const [curtaNaTela, setCurtaNaTela] = useState(false);
-  // Marcou "Quero receber meu dia às 7h" no quiz (localStorage gravado pela home).
-  const [seuDiaDoQuiz, setSeuDiaDoQuiz] = useState(false);
-  // Prova social real (/api/prova-social): "X de cada 10…" e depoimentos autorizados.
+  // Prova social real (/api/prova-social): "X de cada 10…".
   const [prova, setProva] = useState({ texto: null, depoimentos: [] });
   // Ainda dentro dos 7 dias de preço especial de uma parceira (/api/parceira-da-analise): { nome, preco } | null.
   const [parceira, setParceira] = useState(null);
@@ -201,7 +187,6 @@ export default function ResultadoPage() {
   const [checkoutUrl, setCheckoutUrl] = useState(null);
   const topoRef = useRef(null);
   const manualRef = useRef(null);
-  const curtaRef = useRef(null);
   const fimLeituraRef = useRef(null);
   // Modal de e-mail inválido: o Pix guarda aqui como tentar de novo.
   const tentarPixRef = useRef(null);
@@ -220,7 +205,6 @@ export default function ResultadoPage() {
         setAnalise(data);
         try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
         try { window.localStorage.setItem('ic_ultima_analise_id', id); } catch {}
-        try { setSeuDiaDoQuiz(window.localStorage.getItem(`ic_sd_quiz_${id}`) === '1'); } catch {}
         salvarSeForMeu(dadosDaAnalise(data));
       } catch (e) {
         if (!mounted) return;
@@ -321,13 +305,7 @@ export default function ResultadoPage() {
     return analise.numero_vida || calcularNumeroVida(analise.data_nascimento);
   }, [analise]);
 
-  const diagnosticoParsed = useMemo(() => parseJson(analise?.diagnostico_gerado, (p) => ({ frase: p?.frase_diagnostico || null, combinacao: p?.combinacao || null })), [analise]);
-  const amorParsed = useMemo(() => parseJson(analise?.amor_gerado, (p) => ({ headline: p?.headline || null })), [analise]);
-  const dinheiroParsed = useMemo(() => parseJson(analise?.dinheiro_gerado, (p) => ({ headline: p?.headline || null })), [analise]);
-  const arquetiposParsed = useMemo(() => parseJson(analise?.arquetipos_gerado, (p) => ({ dominante: p?.dominante || null, emocional: p?.emocional || null, sombra: p?.sombra || null })), [analise]);
-  const cartaTarot = useMemo(() => parseJson(analise?.carta_tarot, (p) => p), [analise]);
-  const cartaTarotInterp = useMemo(() => parseJson(analise?.carta_tarot_interpretacao, (p) => ({ titulo: p?.titulo || null, body: p?.body || null })), [analise]);
-  const plano7Parsed = useMemo(() => parseJson(analise?.plano7_gerado, (p) => ({ headline: p?.headline || null, hook: p?.hook || null, days: Array.isArray(p?.days) ? p.days : [] })), [analise]);
+  const amorParsed = useMemo(() => parseJson(analise?.amor_gerado, (p) => ({ headline: p?.headline || null, pattern: p?.pattern || null })), [analise]);
 
   const iaCompleta = Boolean(
     analise?.diagnostico_gerado && analise?.amor_gerado && analise?.arquetipos_gerado
@@ -357,18 +335,16 @@ export default function ResultadoPage() {
     return () => clearTimeout(timer);
   }, [analise, retryCount, id, iaCompleta]);
 
-  // Barra fixa do celular: topo fora da tela e nenhum bloco do Manual na tela.
+  // Barra fixa do celular: topo fora da tela e o bloco do Manual fora da tela.
   useEffect(() => {
     if (!analise) return;
-    const topo = topoRef.current, manual = manualRef.current, curta = curtaRef.current;
+    const topo = topoRef.current, manual = manualRef.current;
     if (!topo || !manual) return;
     const obsTopo = new IntersectionObserver(([e]) => setPassouTopo(!e.isIntersecting), { threshold: 0 });
     const obsManual = new IntersectionObserver(([e]) => setManualNaTela(e.isIntersecting), { threshold: 0 });
-    const obsCurta = new IntersectionObserver(([e]) => setCurtaNaTela(e.isIntersecting), { threshold: 0 });
     obsTopo.observe(topo);
     obsManual.observe(manual);
-    if (curta) obsCurta.observe(curta);
-    return () => { obsTopo.disconnect(); obsManual.disconnect(); obsCurta.disconnect(); };
+    return () => { obsTopo.disconnect(); obsManual.disconnect(); };
   }, [analise]);
 
   // Vindo do cadeado da Minha Área (/resultado/<id>#comprar): o conteúdo só
@@ -379,10 +355,12 @@ export default function ResultadoPage() {
     return () => clearTimeout(t);
   }, [analise]);
 
-  // Funil no GA4 (1x por visita cada):
-  //   resultado_leitura_fim  — o fim da leitura grátis apareceu na tela
-  //   resultado_oferta_vista — a 1ª oferta do Manual entrou na tela (bloco:
-  //                            'curto' = a logo depois da leitura, 'completo' = #comprar)
+  // Funil no GA4 (1x por visita cada), igual antes da oferta única (dez/2026)
+  // pra comparar a conversão antes/depois sem perder o histórico:
+  //   resultado_leitura_fim  — fim da leitura grátis (agora: logo depois do
+  //                            parágrafo + "o que o Manual revela")
+  //   resultado_oferta_vista — a oferta do Manual entrou na tela (bloco
+  //                            sempre 'completo' agora — só existe uma)
   // Separa "não leu até o fim" de "leu e não viu a oferta" de "viu e não clicou".
   // (A análise é recarregada enquanto a IA termina; a ref segura o "1x por visita".)
   const funilRef = useRef({ leitura: false, oferta: false });
@@ -400,7 +378,7 @@ export default function ResultadoPage() {
       o.observe(fim);
       obs.push(o);
     }
-    const ofertas = [[curtaRef.current, 'curto'], [manualRef.current, 'completo']].filter(([el]) => el);
+    const ofertas = [[manualRef.current, 'completo']].filter(([el]) => el);
     const o2 = new IntersectionObserver((entradas) => {
       const e = entradas.find((x) => x.isIntersecting);
       if (!e || funilRef.current.oferta) return;
@@ -549,18 +527,6 @@ export default function ResultadoPage() {
     setNovoEmailInput(info?.emailAtual || '');
   };
 
-  const irPraOferta = () => {
-    try { window?.gtag?.('event', 'resultado_oferta_curta_clique', { event_category: 'conversion' }); } catch {}
-    manualRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  // "Receber meu dia todo dia às 7h": o e-mail da análise vai pro login por
-  // código do /seu-dia por localStorage (lib/seuDiaRepasse.js), nunca na URL.
-  const irProSeuDia = () => {
-    try { window?.gtag?.('event', 'resultado_teste_clique', { event_category: 'seu_dia', pago: analise?.payment_status === 'paid' }); } catch {}
-    salvarEmailSeuDia(analise?.email || '');
-  };
-
   // Previsão do Ano e Human Design não têm mais compra nenhuma (nov/2026): vêm
   // nos 30 dias do Intuitive Completo que acompanham o Manual, e depois com a
   // assinatura (lib/planos.js). Quem comprou antes continua com acesso.
@@ -635,22 +601,15 @@ export default function ResultadoPage() {
   const arquetipo = signoFinal && numeroVidaFinal
     ? getArquetipoPrincipal({ signo: signoFinal, numeroVida: numeroVidaFinal, objetivoPrincipal: analise.objetivo_principal })
     : null;
-  const secoes = secoesDoManual({
-    nome: firstName, signo: signoFinal, numero: numeroVidaFinal, anoPessoal: analise.ano_pessoal,
-    objetivo: analise.objetivo_principal, arquetipo: arquetipo?.nome,
-    diagnostico: diagnosticoParsed, amor: amorParsed, dinheiro: dinheiroParsed, arquetipos: arquetiposParsed, plano7: plano7Parsed,
-  });
-  // Fim da leitura grátis: parágrafos reais do Diagnóstico (IA do quiz) + gancho.
-  const diagnosticoCompleto = parseJson(analise.diagnostico_gerado, (x) => x);
-  const trecho = !pago ? trechoDoDiagnostico(diagnosticoCompleto) : null;
-  const gancho = !pago && arquetipo ? ganchoDoMapa({ arquetipo: ARQUETIPOS[arquetipo.chave], amorHeadline: amorParsed?.headline, objetivo: analise.objetivo_principal }) : null;
-  // Sem o trecho acima (IA sem os 3 blocos), o começo borrado continua na lista de seções.
-  const trechoBorrado = !pago && !trecho && diagnosticoParsed?.combinacao ? truncateAtWord(diagnosticoParsed.combinacao, 220) : null;
-  const depoimentos = [...TESTIMONIALS.map((t) => ({ texto: t.texto, nome: t.nome, detalhe: t.cidade })), ...prova.depoimentos.map((d) => ({ texto: d.texto, nome: d.nome, detalhe: d.signo }))].slice(0, 3);
+  // Oferta única (dez/2026): 3 seções reveladas (ponto cego, amor, dinheiro)
+  // em vez da lista das 15 — amor já tem texto real da IA desde o quiz
+  // (amor_gerado); ponto cego e dinheiro só ganham o deles depois do
+  // pagamento (gerar-manual-completo), então mostram a descrição real da
+  // seção, sem fingir ser a frase final.
+  const revela = !pago ? secoesReveladas({ signo: signoFinal, numero: numeroVidaFinal, amor: amorParsed }) : [];
   // Manual pago há menos de 30 dias = Seu Dia Completo de cortesia (Termos, seção 5).
   const cortesiaAtiva = pago && analise.paid_at && Date.now() - new Date(analise.paid_at).getTime() < 30 * 86400000;
-  const primeiroPasso = plano7Parsed?.days?.[0] || null;
-  const mostrarBarra = !pago && passouTopo && !manualNaTela && !curtaNaTela;
+  const mostrarBarra = !pago && passouTopo && !manualNaTela;
 
   return (
     <Pagina>
@@ -663,7 +622,9 @@ export default function ResultadoPage() {
         </div>
       )}
 
-      {/* ══ 1. TOPO ══ */}
+      {/* ══ 1. TOPO COMPACTO (dez/2026, oferta única) — nome + convergência +
+          tensão. O céu é só uma faixa pequena, não a tela toda; o card de
+          compartilhar do SinteseMapa foi pro rodapé (compacto). ══ */}
       <header ref={topoRef} className={r.hero}>
         {dados && <CeuFundo dados={dados} />}
         <div className={r.heroVeu} aria-hidden="true" />
@@ -687,156 +648,52 @@ export default function ResultadoPage() {
 
       <main className={r.corpo}>
 
-        {/* ══ 1b. O QUE O MAPA CRUZOU — convergência + tensão (lib/mapaSintese.js) e card do story ══ */}
-        {dados && <SinteseMapa dados={dados} id={id} pago={pago} />}
+        {dados && <SinteseMapa dados={dados} id={id} pago={pago} compacto />}
 
-        {/* ══ 2. LEITURA GRÁTIS — inteira, sem borrão ══ */}
+        {/* ══ 2. LEITURA GRÁTIS — 1 parágrafo (dez/2026, oferta única) ══ */}
         <section className={r.secao} aria-labelledby="leitura">
           <div className={r.secaoTopo}>
             <span className={r.eyebrow}>Sua leitura grátis</span>
             <h2 id="leitura" className={r.h2}>{firstName}, olha o que apareceu <em>no seu mapa</em></h2>
           </div>
-          {analise.preview_gerado && <p className={r.citacao}>“{semAspas(analise.preview_gerado)}”</p>}
-
-          <div className={r.linhas}>
-            {diagnosticoParsed?.frase && (
-              <div className={r.linhaLeitura}>
-                <span className={r.rotulo}>Seu diagnóstico</span>
-                <p className={r.linhaTitulo}><em>“{semAspas(diagnosticoParsed.frase)}”</em></p>
-              </div>
-            )}
-
-            {cartaTarot && (
-              <div className={`${r.linhaLeitura} ${r.carta}`}>
-                <div className={r.cartaImg}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={analise.imagem_ia_url || `/api/og/${id}`} alt="" />
-                  <div className={r.cartaImgVeu}>
-                    <span className={r.cartaImgNome}>{firstName}</span>
-                    <span className={r.rotulo} style={{ color: 'var(--ouro-2)' }}>{cartaTarot.nome}{cartaTarot.invertida ? ' · invertida' : ''}</span>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <span className={r.rotulo}>Sua carta do dia · {cartaTarot.nome}{cartaTarot.invertida ? ' invertida' : ''}</span>
-                  {cartaTarotInterp?.titulo && <p className={r.linhaTitulo}>{semAspas(cartaTarotInterp.titulo)}</p>}
-                  {cartaTarotInterp?.body && <p className={r.texto}>{firstSentences(cartaTarotInterp.body, 2)}</p>}
-                </div>
-              </div>
-            )}
-
-            {primeiroPasso && (
-              <div className={r.linhaLeitura}>
-                <span className={r.rotulo}>Seu primeiro passo</span>
-                <p className={r.texto}>{primeiroPasso}</p>
-              </div>
-            )}
-
-            {/* enquanto diagnóstico + amor + arquétipos não chegam */}
-            {!iaCompleta && (retrying || retryCount < 3) && (
-              <div className={r.gerando}>
-                <div className={r.spinner} />
-                <span>Gerando o resto da sua leitura… leva alguns segundos.</span>
-              </div>
-            )}
-
-            {/* Os 2 primeiros parágrafos reais do Diagnóstico do Manual; o 3º corta com degradê. */}
-            {trecho && (
-              <div className={r.linhaLeitura}>
-                <span className={r.rotulo}>Do seu Manual · Diagnóstico</span>
-                <div className={r.diag}>
-                  {trecho.visiveis.map((p, i) => (
-                    <div key={i} className={r.diagPar}>
-                      {p.rotulo && <span className={r.diagRotulo}>{p.rotulo}</span>}
-                      <p className={r.texto}>{p.texto}</p>
-                    </div>
-                  ))}
-                  <div className={`${r.diagPar} ${r.diagCorte}`} aria-hidden="true">
-                    {trecho.cortado.rotulo && <span className={r.diagRotulo}>{trecho.cortado.rotulo}</span>}
-                    <p className={r.texto}>{trecho.cortado.texto}…</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Gancho: o mesmo padrão em 3 lugares; o 3º só no Manual. */}
-            {gancho && (
-              <div className={r.linhaLeitura}>
-                <span className={r.rotulo}>Antes de você ir</span>
-                <p className={r.linhaTitulo}>{gancho.titulo}</p>
-                <ol className={r.gancho}>
-                  {gancho.itens.map((it, i) => (
-                    <li key={i} className={r.ganchoItem}>
-                      <span className={r.ganchoNum}>{i + 1}</span>
-                      <div>
-                        <span className={r.rotulo}>{it.rotulo}</span>
-                        {it.texto
-                          ? <p className={r.texto}>{it.texto}</p>
-                          : <p className={r.ganchoFechado}>Revelado no Manual</p>}
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-                <p className={r.ganchoChamada}><em>{gancho.chamada}</em></p>
-              </div>
-            )}
-          </div>
+          {analise.preview_gerado ? (
+            <p className={r.citacao}>“{semAspas(analise.preview_gerado)}”</p>
+          ) : (retrying || retryCount < 3) && (
+            <div className={r.gerando}>
+              <div className={r.spinner} />
+              <span>Gerando a sua leitura… leva alguns segundos.</span>
+            </div>
+          )}
           <div ref={fimLeituraRef} aria-hidden="true" />
         </section>
 
-        {/* ══ 3. OFERTA CURTA — logo depois da leitura ══ */}
+        {/* ══ 3. O QUE O SEU MANUAL REVELA — 3 seções, começo real + resto borrado ══ */}
         {!pago && (
-          <section ref={curtaRef} className={`${r.secao} ${r.curta}`} aria-label="O Manual do seu Mapa">
-            <span className={r.eyebrow}>O Manual do seu Mapa</span>
-            <p className={r.curtaTexto}>Uma leitura escrita só sobre {firstName || 'você'}, com pagamento único: o diagnóstico inteiro, o ponto cego, o amor, o dinheiro e um plano de 7 dias, em 15 seções.</p>
-            <div className={r.curtaPreco}>
-              <div className={r.precoLinha}>
-                {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
-                <span className={r.curtaValor}>{brl(precoAtual)}</span>
-              </div>
-              {parceira && <p className={r.contador}>preço especial da {parceira.nome}</p>}
-              {!ofertaExpirada && countdownLabel && <p className={r.contador}>Esse preço por <strong>{countdownLabel}</strong></p>}
+          <section className={r.secao} aria-labelledby="revela">
+            <div className={r.secaoTopo}>
+              <span className={r.eyebrow}>O Manual do seu Mapa</span>
+              <h2 id="revela" className={r.h2}>O que o seu Manual <em>revela</em></h2>
             </div>
-            {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
-            <button type="button" className={`${r.btn} ${r.btnLargo}`} onClick={irPraOferta}>Desbloquear · {brl(precoAtual)}</button>
+            <div className={r.linhas}>
+              {revela.map((s) => (
+                <div key={s.chave} className={r.linhaLeitura}>
+                  <span className={r.rotulo}>{s.rotulo}</span>
+                  <p className={r.linhaTitulo}>{s.titulo}</p>
+                  <p className={r.texto}>{s.texto}</p>
+                  <p className={r.borrado} aria-hidden="true">{s.borrado}</p>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
-        {/* ══ 4. O MANUAL DO SEU MAPA (#comprar) ══ */}
+        {/* ══ 4. A OFERTA (#comprar) — uma só, sem concorrência ══ */}
         <section ref={manualRef} id="comprar" className={`${r.secao} ${r.manual}`} aria-labelledby="manual">
-          <div className={`${r.secaoTopo} ${r.manualTopo}`}>
+          <div className={r.secaoTopo}>
             <span className={r.eyebrow}>{pago ? 'Liberado' : 'O Manual do seu Mapa'}</span>
             <h2 id="manual" className={r.h2}>
               {pago ? <>O seu Manual <em>já está liberado</em></> : <>15 seções escritas <em>só pra {firstName || 'você'}</em></>}
             </h2>
-          </div>
-
-          <div className={r.manualCorpo}>
-          {!pago && (
-            <div className={r.oQueE}>
-              <p className={r.oQueEResumo}>{O_QUE_E_O_MANUAL.resumo}</p>
-              <dl className={r.oQueELista}>
-                {O_QUE_E_O_MANUAL.itens.filter((it) => it.noResultado !== false).map((it) => (
-                  <div key={it.chave}>
-                    <dt>{it.titulo}</dt>
-                    <dd>{it.texto}</dd>
-                  </div>
-                ))}
-              </dl>
-              <span className={r.rotulo}>As 15 seções do seu Manual</span>
-            </div>
-          )}
-          <ol className={r.secoes}>
-            {secoes.map((s, i) => (
-              <li key={s.chave} className={r.secaoManual}>
-                <span className={r.secaoNum}>{String(i + 1).padStart(2, '0')}</span>
-                <span className={r.rotulo}>{s.rotulo}</span>
-                <p className={r.secaoTitulo}>{s.titulo}</p>
-                {/* O único trecho borrado da página: o começo do diagnóstico
-                    (o mesmo texto que a prévia antiga já mostrava legível). */}
-                {i === 0 && trechoBorrado && <p className={r.borrado} aria-hidden="true">{trechoBorrado}</p>}
-              </li>
-            ))}
-          </ol>
           </div>
 
           {pago ? (
@@ -858,18 +715,8 @@ export default function ResultadoPage() {
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>
               )}
-              <ul className={r.inclui}>
-                <li>15 seções, 30+ páginas, só sobre você</li>
-                <li>3 rituais com áudio guiado</li>
-                <li>A Compatibilidade Completa com uma pessoa</li>
-                <li>O Oráculo sem limite de perguntas</li>
-                <li>De bônus: {BONUS_MANUAL}, sem cobrança e sem renovação automática</li>
-                {/* Só o que o Manual entrega de verdade. O antigo "Ritual de
-                    Ativação Personalizado" (bônus das 24h) não existia em lugar
-                    nenhum — os 3 rituais são os mesmos a R$ 27 ou R$ 47. */}
-              </ul>
               {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
-              {/* Pix aqui mesmo (QR + copia-e-cola); cartão pelo checkout de sempre. */}
+              {/* Pix aqui mesmo (QR + copia-e-cola, 1 toque); cartão pelo checkout de sempre. */}
               <PixManual
                 analiseId={id}
                 valor={precoTotal}
@@ -886,76 +733,13 @@ export default function ResultadoPage() {
                 <p className={r.nota}>Se o Manual não trouxer clareza real sobre o seu padrão, devolvemos 100%. Sem perguntas.</p>
               </div>
               {roundedStatsCount && <p className={r.prova}>Mais de {roundedStatsCount} mapas feitos por aqui</p>}
-              {/* Assinatura como caminho secundário (o botão principal é o Manual):
-                  o anual inclui o Manual. GA4 assinar_click / planos via link. */}
-              <p className={r.nota}>
-                Quer o seu mapa todo dia?{' '}
-                <a
-                  className={r.link}
-                  href={`/assinar?a=${encodeURIComponent(id)}&plano=anual`}
-                  onClick={() => { try { window.gtag?.('event', 'assinar_click', { event_category: 'assinatura', origem: 'resultado', plano: 'anual' }); } catch {} }}
-                >
-                  O Intuitive Completo anual já inclui o Manual · {brl(PRECO_ASSINATURA_ANUAL / 12)}/mês
-                </a>
-                {' '}·{' '}
-                <a
-                  className={r.link}
-                  href="/planos"
-                  onClick={() => { try { window.gtag?.('event', 'assinar_click', { event_category: 'assinatura', origem: 'resultado', plano: 'planos' }); } catch {} }}
-                >
-                  Compare as opções
-                </a>
-              </p>
-            </div>
-          )}
-
-          {/* Depoimentos reais: lib/testimonials.js + os autorizados no e-mail de
-              avaliação (/api/prova-social: só primeiro nome + signo). Nunca inventar. */}
-          {depoimentos.length > 0 && (
-            <div className={r.fimLinhas} style={{ gridColumn: '1 / -1' }}>
-              {depoimentos.map((t, i) => (
-                <div key={i} className={r.fimLinha}>
-                  <p className={r.linhaTitulo}><em>“{t.texto}”</em></p>
-                  <span className={r.rotulo}>{t.nome}{t.detalhe ? ` · ${t.detalhe}` : ''}</span>
-                </div>
-              ))}
             </div>
           )}
         </section>
 
-        {/* ══ 5. SEU DIA DE HOJE — depois do Manual ══ */}
-        {dados && (
-          <section className={r.secao} aria-labelledby="dia-hoje">
-            <div className={r.dia}>
-              <div className={r.diaTexto}>
-                <span className={r.eyebrow}>Seu dia de hoje</span>
-                <h2 id="dia-hoje" className={r.h2}>O seu mapa, <em>lido pro dia de hoje</em></h2>
-                <p className={r.diaFrase}>O que fazer, o que evitar e as melhores horas, todo dia, a partir do seu nascimento.</p>
-                <a className={r.btn} href="/seu-dia" onClick={irProSeuDia}>{seuDiaDoQuiz ? 'Abrir meu dia de hoje' : 'Receber meu dia todo dia às 7h'}</a>
-                {cortesiaAtiva
-                  ? <p className={r.teste}>Seu Dia Completo incluso por 30 dias com o seu Manual</p>
-                  : seuDiaDoQuiz
-                    ? <p className={r.teste}>Ele chega no seu e-mail todo dia às 7h{TESTE_SEU_DIA_ATIVO ? ' · 7 dias do Seu Dia Completo grátis' : ''}</p>
-                    : TESTE_SEU_DIA_ATIVO && !pago && <p className={r.teste}>7 dias do Seu Dia Completo grátis, sem cartão</p>}
-              </div>
-              <div className={r.diaPrevia}>
-                <span className={r.selo}>hoje, pra você</span>
-                <DiaHoje dados={dados} />
-              </div>
-            </div>
-          </section>
-        )}
-
-        {/* ══ 6. FIM ══ */}
-        <section className={r.secao} aria-label="Mais do seu mapa">
+        {/* ══ 5. COMPARTILHAR — depois da oferta, não antes ══ */}
+        <section className={r.secao} aria-label="Compartilhar">
           <div className={r.fimLinhas}>
-            {compatTeaser && (
-              <div className={r.fimLinha}>
-                <span className={r.rotulo}>Compatibilidade</span>
-                <p className={r.linhaTitulo}>{signoFinal} + {compatTeaser.signo.nome}: <em>{compatTeaser.score}%</em>, o par mais forte do seu signo</p>
-                <Link className={r.link} href="/compatibilidade">Testar com outra pessoa</Link>
-              </div>
-            )}
             <div className={r.fimLinha}>
               <span className={r.rotulo}>Compartilhar</span>
               <p className={r.linhaTitulo}>O seu número, no story</p>
@@ -968,34 +752,6 @@ export default function ResultadoPage() {
         </section>
 
         {dados && <VoceTambem dados={dados} atual="resultado" visual="ma" />}
-
-        {!pago && (
-          <section className={r.secao} aria-label="Presente">
-            {!presenteAberto ? (
-              <button type="button" className={r.link} onClick={() => { setPresenteAberto(true); setEhPresente(true); }}>
-                Dar um Manual de presente
-              </button>
-            ) : (
-              <div className={r.presente}>
-                <span className={r.rotulo}>Dar um Manual de presente</span>
-                <p className={r.nota}>O Manual continua sendo sobre os dados que você preencheu; o acesso vai direto pro e-mail abaixo, com uma mensagem de presente.</p>
-                <label className={r.presenteCheck}>
-                  <input type="checkbox" checked={ehPresente} onChange={(e) => setEhPresente(e.target.checked)} />
-                  <span>É um presente pra outra pessoa</span>
-                </label>
-                {ehPresente && (
-                  <>
-                    <input type="email" className={r.campo} placeholder="E-mail de quem vai receber" value={presenteEmail} onChange={(e) => setPresenteEmail(e.target.value)} />
-                    <input type="text" className={r.campo} placeholder="Seu nome (aparece no e-mail, opcional)" value={presenteDe} onChange={(e) => setPresenteDe(e.target.value)} />
-                  </>
-                )}
-                <button type="button" className={r.btnSec} onClick={() => handleComprar()} disabled={processando}>
-                  {processando ? 'Abrindo…' : ehPresente ? `Comprar de presente · ${brl(precoTotal)}` : rotuloComprar}
-                </button>
-              </div>
-            )}
-          </section>
-        )}
 
         <section className={r.secao} aria-labelledby="faq">
           <div className={r.secaoTopo}>
@@ -1011,9 +767,41 @@ export default function ResultadoPage() {
           </div>
         </section>
 
+        {/* ══ RODAPÉ ══ (dez/2026, oferta única) — o Intuitive Completo e o
+            Seu Dia saíram da página porque já vêm com o Manual (e o Seu Dia
+            continua em /seu-dia e nos e-mails do quiz); compatibilidade,
+            presente e refazer o mapa ficam aqui, discretos, sem competir
+            com a oferta acima. */}
         <footer className={r.rodape}>
           <p>Precisa de ajuda? <strong>conceptintuitive@gmail.com</strong></p>
-          <Link href="/?refazer=1" className={r.link}>Refazer meu mapa com outros dados</Link>
+          <div className={r.rodapeLinks}>
+            {compatTeaser && <Link className={r.link} href="/compatibilidade">Testar compatibilidade com alguém</Link>}
+            {!pago && !presenteAberto && (
+              <button type="button" className={r.link} onClick={() => { setPresenteAberto(true); setEhPresente(true); }}>
+                Dar um Manual de presente
+              </button>
+            )}
+            <Link href="/?refazer=1" className={r.link}>Refazer meu mapa com outros dados</Link>
+          </div>
+          {!pago && presenteAberto && (
+            <div className={r.presente}>
+              <span className={r.rotulo}>Dar um Manual de presente</span>
+              <p className={r.nota}>O Manual continua sendo sobre os dados que você preencheu; o acesso vai direto pro e-mail abaixo, com uma mensagem de presente.</p>
+              <label className={r.presenteCheck}>
+                <input type="checkbox" checked={ehPresente} onChange={(e) => setEhPresente(e.target.checked)} />
+                <span>É um presente pra outra pessoa</span>
+              </label>
+              {ehPresente && (
+                <>
+                  <input type="email" className={r.campo} placeholder="E-mail de quem vai receber" value={presenteEmail} onChange={(e) => setPresenteEmail(e.target.value)} />
+                  <input type="text" className={r.campo} placeholder="Seu nome (aparece no e-mail, opcional)" value={presenteDe} onChange={(e) => setPresenteDe(e.target.value)} />
+                </>
+              )}
+              <button type="button" className={r.btnSec} onClick={() => handleComprar()} disabled={processando}>
+                {processando ? 'Abrindo…' : ehPresente ? `Comprar de presente · ${brl(precoTotal)}` : rotuloComprar}
+              </button>
+            </div>
+          )}
         </footer>
       </main>
 

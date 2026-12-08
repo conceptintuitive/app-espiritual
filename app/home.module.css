@@ -52,14 +52,16 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .monoLinha { font-family: var(--mono); font-weight: 400; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); }
 
 /* ── Hero ───────────────────────────────────────────────────────────────── */
-.hero { position: relative; overflow: hidden; padding: 290px 0 64px; text-align: center; }
+/* No celular (dez/2026): estrela menor e padding reduzido pro botão principal
+   caber na 1ª tela, acima do aviso de cookies (fixo no rodapé). */
+.hero { position: relative; overflow: hidden; padding: 60px 0 32px; text-align: center; }
 /* A estrela fica no centro da imagem: a caixa da imagem ocupa só o alto do
    hero, então a estrela "coroa" o título em vez de ficar atrás dele. */
-.heroCeu { position: absolute; top: 0; left: 0; right: 0; height: 400px; }
+.heroCeu { position: absolute; top: 0; left: 0; right: 0; height: 130px; }
 .heroCeu img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; }
 .heroVeu { position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(7,4,13,.35) 0%, rgba(7,4,13,0) 30%, rgba(7,4,13,0) 58%, rgba(7,4,13,.85) 86%, #07040d 100%); }
-.heroConteudo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.heroConteudo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .titulo { font-family: var(--serif); font-weight: 400; font-size: 44px; line-height: 1.02; letter-spacing: -.015em; margin: 0; max-width: 860px; text-wrap: balance; }
 .titulo em, .h2 em, .ctaTitulo em { font-style: italic; color: var(--ouro); }
 .sub { font-size: 17px; line-height: 1.6; color: var(--areia); max-width: 580px; }
@@ -116,11 +118,11 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 /* Tela de espera: aparece só com CSS quando alguém toca num botão antes do
    JavaScript carregar (o link vai pra #quiz). O quiz de verdade (z-index 1000)
    abre por cima assim que a página fica pronta e tira o #quiz da URL. */
-.quizEspera { display: none; position: fixed; inset: 0; z-index: 999; background: rgba(7,4,13,.97);
+.quizEspera { display: none; position: fixed; inset: 0; z-index: 999; background: var(--fundo);
   flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .quizEspera:target { display: flex; }
 .quizEsperaTexto { margin: 0; font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--apagado); }
-.quiz { position: fixed; inset: 0; z-index: 1000; background: rgba(7,4,13,.97); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+.quiz { position: fixed; inset: 0; z-index: 1000; background: var(--fundo); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   display: flex; align-items: flex-start; justify-content: center; padding: 72px 20px 32px; overflow-y: auto; box-sizing: border-box; }
 .fechar { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%;
   border: 1px solid rgba(243,233,218,.22); background: transparent; color: var(--apagado);
@@ -137,7 +139,6 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .etapa { font-family: var(--mono); font-size: 11px; letter-spacing: .26em; text-transform: uppercase; color: var(--ouro); margin-bottom: 12px !important; }
 .pergunta { font-family: var(--serif); font-weight: 400; font-size: 32px; line-height: 1.08; margin: 0 0 10px; }
 .apoio { font-size: 15px; line-height: 1.6; color: var(--areia); margin-bottom: 16px !important; }
-.apoioMudo { font-size: 13px; line-height: 1.55; color: var(--apagado); margin-bottom: 24px !important; }
 
 .opcoes { display: flex; flex-direction: column; gap: 10px; }
 .opcao { width: 100%; min-height: 56px; padding: 14px 20px; border-radius: 14px; cursor: pointer; text-align: left;

@@ -63,7 +63,7 @@ test('previaDoManual: títulos com os temas da pessoa (sem IA)', async () => {
   const p = previaDoManual(s);
   assert.deepEqual(p.map((x) => x.titulo), [
     'Por que você se divide entre Liberdade e Construir, e como parar de escolher',
-    'Seu jeito de amar como alguém que veio pra Construir',
+    'Seu jeito de amar como alguém que constrói',
     'Onde a Intuição te faz ganhar (e perder) dinheiro',
   ]);
   // sem tensão: o tema que mais se repete; "Verdade e ordem" vira "Ordem"
