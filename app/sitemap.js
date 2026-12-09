@@ -5,6 +5,7 @@ import { SELOS } from '@/lib/kin';
 import { RAMOS } from '@/lib/bazi';
 import { DEUSES } from '@/lib/seoChines';
 import { ARCANOS_SEO } from '@/lib/seoTarot';
+import { ANOS_PESSOAIS_2027 } from '@/lib/anoPessoal2027';
 
 const BASE_URL = 'https://intuitiveconcept.com.br';
 
@@ -20,6 +21,7 @@ export default function sitemap() {
     { url: `${BASE_URL}/compatibilidade-completa`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.6 },
     { url: `${BASE_URL}/numerologia`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.6 },
     { url: `${BASE_URL}/tarot`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${BASE_URL}/ano-pessoal-2027`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.7 },
     { url: `${BASE_URL}/cor-do-reveillon-2027`, lastModified: new Date(), changeFrequency: 'weekly', priority: 0.6 },
     { url: `${BASE_URL}/assinar`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.7 },
     { url: `${BASE_URL}/planos`, lastModified: new Date(), changeFrequency: 'monthly', priority: 0.7 },
@@ -58,5 +60,12 @@ export default function sitemap() {
     priority: 0.5,
   }));
 
-  return [...estaticas, ...posts, ...signos, ...numeros];
+  const anosPessoais2027 = ANOS_PESSOAIS_2027.map((numero) => ({
+    url: `${BASE_URL}/ano-pessoal-2027/${numero}`,
+    lastModified: new Date(),
+    changeFrequency: 'monthly',
+    priority: 0.6,
+  }));
+
+  return [...estaticas, ...posts, ...signos, ...numeros, ...anosPessoais2027];
 }
