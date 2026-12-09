@@ -6,6 +6,8 @@ import {
 } from '../lib/psicomatrizTextos.js';
 import { LINHAS } from '../lib/psicomatriz.js';
 import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 test('CASAS: as 9 casas, cada uma com os 6 textos (0 a 5)', () => {
   assert.deepEqual(Object.keys(CASAS).map(Number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -84,6 +86,14 @@ test('metaPsicomatriz: title/description pra "quadrado de Pitágoras numerologia
   assert.match(title, /Psicomatriz/i);
   assert.match(description, /Psicomatriz|Quadrado de Pit[áa]goras/i);
   assert.equal(url, 'https://intuitiveconcept.com.br/quadrado-de-pitagoras');
+});
+
+test('lib/psicomatrizTextos.js: sem travessão e sem contraste invertido ", não " (pedido da Bianca, dez/2026)', () => {
+  const caminho = fileURLToPath(new URL('../lib/psicomatrizTextos.js', import.meta.url));
+  const conteudo = readFileSync(caminho, 'utf8');
+  assert.ok(!conteudo.includes('—'), 'o arquivo não pode ter travessão (—) — reescreve como afirmação direta');
+  assert.ok(!conteudo.includes(', não '), 'o arquivo não pode ter o contraste invertido ", não " (ex.: "agendado, não esperado")');
+  assert.ok(!conteudo.includes('costumam'), 'o arquivo não pode usar "costumam"');
 });
 
 test('EXEMPLO_DATA: bate com o exemplo de referência (21/12/1994)', () => {
