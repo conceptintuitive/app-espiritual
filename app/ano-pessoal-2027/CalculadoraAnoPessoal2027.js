@@ -1,10 +1,10 @@
 'use client';
 
 // Calculadora do Ano Pessoal 2027 — só dia e mês de nascimento (o ano
-// digitado no campo de data não entra na conta: lib/numerologia.js soma
-// sempre com 2027). Cálculo e conteúdo (lib/numerologia.js,
-// lib/anoPessoal2027.js) importados na hora do clique, como os outros
-// blocos interativos do site: nada disso pesa no JS inicial da página.
+// digitado no campo de data não entra na conta: a soma é sempre com 2027,
+// calcularAnoPessoal de lib/calculos.js). Conteúdo (lib/anoPessoal2027.js)
+// importado na hora do clique, como os outros blocos interativos do site:
+// nada disso pesa no JS inicial da página.
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -78,7 +78,6 @@ export default function CalculadoraAnoPessoal2027() {
         <div className={a.resultado}>
           <span className={a.resultadoNumero} aria-hidden="true">{res.numero}</span>
           <h2 className={a.resultadoTitulo}>{res.titulo}</h2>
-          {res.mestreFrase && <p className={a.mestreNota}>{res.mestreFrase}</p>}
           <p className={a.resultadoTema}>{res.tema}</p>
 
           <ul className={a.blocos}>

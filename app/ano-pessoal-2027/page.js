@@ -3,7 +3,7 @@
 // + app/components/seo/seo.module.css, como /tarot, /numerologia/numero-N e
 // /cor-do-reveillon-2027). Sem IA: tabela fixa de lib/anoPessoal2027.js. A
 // calculadora (data de nascimento → Ano Pessoal 2027) é a única parte
-// interativa, via next/dynamic ssr:false.
+// interativa.
 
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
@@ -18,7 +18,7 @@ import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
 
 // CalculadoraAnoPessoal2027 é Client Component ('use client'); Next já faz o
-// code-split sozinho ao importá-la de um Server Component — lib/numerologia.js
+// code-split sozinho ao importá-la de um Server Component — lib/calculos.js
 // e lib/anoPessoal2027.js só entram no JS de quem clicar em "Ver meu Ano
 // Pessoal 2027" (import() dentro do onSubmit, não aqui no topo).
 
@@ -86,7 +86,7 @@ export default function AnoPessoal2027Page() {
           <CalculadoraAnoPessoal2027 />
 
           <h2>Como se calcula o Ano Pessoal de 2027</h2>
-          <p>Some os dígitos do dia e do mês do seu nascimento com os dígitos de 2027. Some o resultado de novo até sobrar um número só, de 1 a 9.</p>
+          <p>Some os dígitos do dia e do mês do seu nascimento com os dígitos de 2027. Some o resultado de novo até sobrar um número só, de 1 a 9. A exceção é quando a soma passa por 11 ou 22: a numerologia trata esses dois números como mestres, e eles não se reduzem mais.</p>
           <p className={s.conta}>
             {EXEMPLO_DATA.rotulo} em 2027: {conta.digitos.join(' + ')} = {conta.soma} → {conta.resultado}
           </p>
@@ -94,7 +94,7 @@ export default function AnoPessoal2027Page() {
             O <strong>Mês Pessoal</strong> é o Ano Pessoal somado ao número do mês, reduzido do mesmo jeito. É ele que muda o tema de cada um dos 12 meses do ano.
           </p>
 
-          <h2>Os 9 Anos Pessoais em 2027</h2>
+          <h2>Os 11 Anos Pessoais em 2027</h2>
           <ul className={s.chips}>
             {ANOS_PESSOAIS_2027.map((n) => (
               <Link key={n} href={`/ano-pessoal-2027/${n}`} className={s.chip}>{ANO_PESSOAL_2027[n].titulo}</Link>

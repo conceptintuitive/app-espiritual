@@ -1,7 +1,7 @@
-// /ano-pessoal-2027/[numero] — um Ano Pessoal de 2027 por página (1 a 9).
-// Server Component estático, sem IA: conteúdo fixo de lib/anoPessoal2027.js.
-// Rota irmã de /ano-pessoal-2027 (a calculadora). Client só o menu e o CTA
-// pro quiz (CtaMapa).
+// /ano-pessoal-2027/[numero] — um Ano Pessoal de 2027 por página (1 a 9,
+// mais os números mestres 11 e 22). Server Component estático, sem IA:
+// conteúdo fixo de lib/anoPessoal2027.js. Rota irmã de /ano-pessoal-2027 (a
+// calculadora). Client só o menu e o CTA pro quiz (CtaMapa).
 
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -85,6 +85,7 @@ export default async function AnoPessoalNumeroPage({ params }) {
             <>
               <h2>{dados.secaoMestre.titulo}</h2>
               <p>{dados.secaoMestre.texto}</p>
+              <p><Link href={dados.secaoMestre.href} className={s.link}>{dados.secaoMestre.label}</Link></p>
             </>
           )}
 
@@ -113,12 +114,19 @@ export default async function AnoPessoalNumeroPage({ params }) {
           </ul>
 
           <h2>Como saber se o seu Ano Pessoal em 2027 é o {numero}</h2>
-          <p>Some os dígitos do dia e do mês do seu nascimento com os dígitos de 2027, e reduza o resultado até sobrar um número de 1 a 9.</p>
+          <p>
+            Some os dígitos do dia e do mês do seu nascimento com os dígitos de 2027, e reduza o resultado até sobrar um número de 1 a 9.
+            A exceção é quando a soma passa por 11 ou 22: a numerologia trata esses dois números como mestres, e eles não se reduzem mais.
+          </p>
           <p className={s.conta}>
             {EXEMPLO_DATA.rotulo} em 2027: {conta.digitos.join(' + ')} = {conta.soma} → {conta.resultado}
           </p>
           <p>
             Quer calcular o seu com a sua própria data de nascimento? Use a <Link href="/ano-pessoal-2027" className={s.link}>calculadora grátis do Ano Pessoal 2027</Link>.
+          </p>
+
+          <p>
+            Já sabe o seu número? Veja também <Link href="/cor-do-reveillon-2027" className={s.link}>qual a sua cor pro Réveillon 2027</Link>.
           </p>
 
           <div className={b.ctaFim}>

@@ -1,11 +1,14 @@
 // Testes de lib/anoPessoal2027.js — npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
-  ANOS_PESSOAIS_2027, ANO_PESSOAL_2027, FRASE_MES_PESSOAL_2027, FAQ_ANO_PESSOAL_2027, MESTRE_ANO_PESSOAL_2027,
+  ANOS_PESSOAIS_2027, ANO_PESSOAL_2027, FRASE_MES_PESSOAL_2027, FAQ_ANO_PESSOAL_2027,
   mesesDoAno, resultadoAnoPessoal2027, metaPrincipal2027, metaDoAnoPessoal2027, exemploConta, EXEMPLO_DATA,
 } from '../lib/anoPessoal2027.js';
 import { problemasDoTexto } from '../lib/socialEditorial.js';
+import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
 
 // Regra própria desta página (pedido da Bianca), além do PROIBIDOS geral:
 // nunca "pra" (sempre "para") e nada de hedge "tende a" / "pode levar a" /
@@ -17,8 +20,9 @@ function camposDeTexto(obj) {
   return Object.values(obj).filter((v) => typeof v === 'string');
 }
 
-test('ANO_PESSOAL_2027: os 9 números, cada um com todos os campos', () => {
+test('ANO_PESSOAL_2027: os 11 números (1-9, 11, 22), cada um com todos os campos', () => {
   assert.deepEqual(Object.keys(ANO_PESSOAL_2027).map(Number).sort((a, b) => a - b), ANOS_PESSOAIS_2027);
+  assert.deepEqual(ANOS_PESSOAIS_2027, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22]);
   for (const n of ANOS_PESSOAIS_2027) {
     const d = ANO_PESSOAL_2027[n];
     for (const campo of ['titulo', 'tema', 'significado', 'amor', 'trabalho', 'dinheiro', 'autocuidado']) {
@@ -51,13 +55,21 @@ test('ANO_PESSOAL_2027: nenhum campo cai nos proibidos gerais do site (promessa,
   }
 });
 
-test('FRASE_MES_PESSOAL_2027: 9 frases (1–9), sem "pra", hedge ou proibidos gerais', () => {
-  assert.deepEqual(Object.keys(FRASE_MES_PESSOAL_2027).map(Number).sort((a, b) => a - b), ANOS_PESSOAIS_2027);
+test('ANO_PESSOAL_2027: nenhum campo cai nas regras da marca (gênero, contraste, hedge, saúde)', () => {
   for (const n of ANOS_PESSOAIS_2027) {
-    const texto = FRASE_MES_PESSOAL_2027[n];
-    assert.doesNotMatch(texto, PRA_SOLTO, `Mês Pessoal ${n}`);
-    assert.doesNotMatch(texto, HEDGE_PROIBIDO, `Mês Pessoal ${n}`);
-    assert.deepEqual(problemasDoTexto(texto), [], `Mês Pessoal ${n}`);
+    for (const campo of ['tema', 'significado', 'amor', 'trabalho', 'dinheiro', 'autocuidado']) {
+      assert.deepEqual(problemasDeEstiloManual(ANO_PESSOAL_2027[n][campo]), [], `Ano ${n}.${campo}`);
+    }
+  }
+});
+
+test('FRASE_MES_PESSOAL_2027: 1-9, 11, 22 e 33 (o Mês Pessoal pode ser mestre mesmo num Ano comum), sem "pra", hedge ou proibidos', () => {
+  assert.deepEqual(Object.keys(FRASE_MES_PESSOAL_2027).map(Number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33]);
+  for (const texto of Object.values(FRASE_MES_PESSOAL_2027)) {
+    assert.doesNotMatch(texto, PRA_SOLTO, texto);
+    assert.doesNotMatch(texto, HEDGE_PROIBIDO, texto);
+    assert.deepEqual(problemasDoTexto(texto), [], texto);
+    assert.deepEqual(problemasDeEstiloManual(texto), [], texto);
   }
 });
 
@@ -72,66 +84,64 @@ test('FAQ_ANO_PESSOAL_2027: exatamente 3 perguntas, sem "pra", hedge ou proibido
   }
 });
 
-test('ANO_PESSOAL_2027: só o Ano 2 e o Ano 4 têm a seção de número mestre (11 e 22)', () => {
-  assert.deepEqual(Object.keys(ANO_PESSOAL_2027).filter((n) => ANO_PESSOAL_2027[n].secaoMestre).map(Number).sort(), [2, 4]);
-  for (const [n, texto] of [[2, ANO_PESSOAL_2027[2].secaoMestre], [4, ANO_PESSOAL_2027[4].secaoMestre]]) {
-    assert.ok(texto.titulo && texto.texto, `Ano ${n}.secaoMestre`);
-    for (const campo of [texto.titulo, texto.texto]) {
+test('FAQ_ANO_PESSOAL_2027: "como calcular" explica a exceção dos números mestres (11 e 22 não reduzem)', () => {
+  const r = FAQ_ANO_PESSOAL_2027.find((f) => /como calcular/i.test(f.p)).r;
+  assert.match(r, /11 ou 22/);
+  assert.match(r, /mestres/i);
+});
+
+test('ANO_PESSOAL_2027: só o Ano 2 e o Ano 4 têm a seção de número mestre, linkando pro Ano 11/22', () => {
+  assert.deepEqual(Object.keys(ANO_PESSOAL_2027).filter((n) => ANO_PESSOAL_2027[n].secaoMestre).map(Number).sort((a, b) => a - b), [2, 4]);
+  for (const [n, href] of [[2, '/ano-pessoal-2027/11'], [4, '/ano-pessoal-2027/22']]) {
+    const sec = ANO_PESSOAL_2027[n].secaoMestre;
+    assert.ok(sec.titulo && sec.texto && sec.label, `Ano ${n}.secaoMestre`);
+    assert.equal(sec.href, href);
+    for (const campo of [sec.titulo, sec.texto, sec.label]) {
       assert.doesNotMatch(campo, PRA_SOLTO, `Ano ${n}.secaoMestre: "pra" em "${campo}"`);
       assert.doesNotMatch(campo, HEDGE_PROIBIDO, `Ano ${n}.secaoMestre: hedge em "${campo}"`);
       assert.deepEqual(problemasDoTexto(campo), [], `Ano ${n}.secaoMestre: "${campo}"`);
     }
   }
-  assert.match(ANO_PESSOAL_2027[2].secaoMestre.titulo, /11/);
-  assert.match(ANO_PESSOAL_2027[4].secaoMestre.titulo, /22/);
 });
 
-test('MESTRE_ANO_PESSOAL_2027: 11 -> base 2, 22 -> base 4, frases sem "pra", hedge ou proibidos', () => {
-  assert.equal(MESTRE_ANO_PESSOAL_2027[11].base, 2);
-  assert.equal(MESTRE_ANO_PESSOAL_2027[22].base, 4);
-  for (const n of [11, 22]) {
-    const { frase } = MESTRE_ANO_PESSOAL_2027[n];
-    assert.match(frase, new RegExp(`Seu ano é ${n}`));
-    assert.doesNotMatch(frase, PRA_SOLTO);
-    assert.doesNotMatch(frase, HEDGE_PROIBIDO);
-    assert.deepEqual(problemasDoTexto(frase), []);
-  }
-});
-
-test('mesesDoAno: 12 meses com nome, número (1–9) e frase correspondente', () => {
+test('mesesDoAno: 12 meses com nome, número e frase correspondente, a partir só do Ano Pessoal', () => {
   const meses = mesesDoAno(5);
   assert.equal(meses.length, 12);
   assert.equal(meses[0].nome, 'Janeiro');
   assert.equal(meses[11].nome, 'Dezembro');
   for (const m of meses) {
-    assert.ok(m.numero >= 1 && m.numero <= 9);
+    assert.ok([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33].includes(m.numero), `mes ${m.mes} -> ${m.numero}`);
     assert.equal(m.frase, FRASE_MES_PESSOAL_2027[m.numero]);
+  }
+});
+
+test('mesesDoAno: funciona pros 11 Anos Pessoais, inclusive 11 e 22 (mestres)', () => {
+  for (const n of ANOS_PESSOAIS_2027) {
+    const meses = mesesDoAno(n);
+    assert.equal(meses.length, 12, `Ano ${n}`);
+    for (const m of meses) assert.ok(m.numero, `Ano ${n}, mes ${m.mes} sem número`);
   }
 });
 
 test('resultadoAnoPessoal2027: junta número + conteúdo + meses a partir de uma data', () => {
   const r = resultadoAnoPessoal2027(EXEMPLO_DATA.iso);
   assert.equal(r.numero, 3);
-  assert.equal(r.mestre, null);
-  assert.equal(r.mestreFrase, null);
   assert.equal(r.titulo, ANO_PESSOAL_2027[3].titulo);
   assert.equal(r.meses.length, 12);
 });
 
-test('resultadoAnoPessoal2027: quando passa por 22, devolve mestre 22 e a frase (numero final 4)', () => {
+test('resultadoAnoPessoal2027: quando a soma passa por 22, o resultado final É 22 (não reduz a 4)', () => {
+  // 09/02 + 2027: "922027" -> 9+2+2+0+2+7 = 22 (mestre, não reduz mais)
   const r = resultadoAnoPessoal2027('1990-02-09');
-  assert.equal(r.numero, 4);
-  assert.equal(r.mestre, 22);
-  assert.equal(r.mestreFrase, MESTRE_ANO_PESSOAL_2027[22].frase);
-  assert.equal(r.titulo, ANO_PESSOAL_2027[4].titulo);
+  assert.equal(r.numero, 22);
+  assert.equal(r.titulo, ANO_PESSOAL_2027[22].titulo);
 });
 
-test('resultadoAnoPessoal2027: quando passa por 11, devolve mestre 11 e a frase (numero final 2)', () => {
+test('resultadoAnoPessoal2027: quando a soma passa por 11, o resultado final É 11 (não reduz a 2)', () => {
+  // 29/07 + 2027: "2972027" -> 2+9+7+2+0+2+7 = 29 -> 2+9 = 11 (mestre, não reduz mais)
   const r = resultadoAnoPessoal2027('1990-07-29');
-  assert.equal(r.numero, 2);
-  assert.equal(r.mestre, 11);
-  assert.equal(r.mestreFrase, MESTRE_ANO_PESSOAL_2027[11].frase);
-  assert.equal(r.titulo, ANO_PESSOAL_2027[2].titulo);
+  assert.equal(r.numero, 11);
+  assert.equal(r.titulo, ANO_PESSOAL_2027[11].titulo);
 });
 
 test('resultadoAnoPessoal2027: data inválida devolve null', () => {
@@ -139,7 +149,7 @@ test('resultadoAnoPessoal2027: data inválida devolve null', () => {
   assert.equal(resultadoAnoPessoal2027('xyz'), null);
 });
 
-test('metaPrincipal2027 e metaDoAnoPessoal2027: title/description sem "pra"', () => {
+test('metaPrincipal2027 e metaDoAnoPessoal2027: title/description sem "pra", inclusive pro 11 e 22', () => {
   const principal = metaPrincipal2027();
   assert.match(principal.title, /^Ano Pessoal 2027: calcule o seu grátis/);
   assert.doesNotMatch(principal.title, PRA_SOLTO);
@@ -153,10 +163,19 @@ test('metaPrincipal2027 e metaDoAnoPessoal2027: title/description sem "pra"', ()
     assert.equal(m.url, `https://intuitiveconcept.com.br/ano-pessoal-2027/${n}`);
   }
   assert.equal(metaDoAnoPessoal2027(10), null);
+  assert.equal(metaDoAnoPessoal2027(33), null);
 });
 
 test('exemploConta: bate com a data de exemplo fixa (25/12 + 2027 -> 3)', () => {
   const c = exemploConta();
   assert.equal(c.soma, 21);
   assert.equal(c.resultado, 3);
+});
+
+test('lib/anoPessoal2027.js: sem travessão e sem contraste invertido ", não " (mesmo teste de tests/psicomatrizTextos.test.js, dez/2026)', () => {
+  const caminho = fileURLToPath(new URL('../lib/anoPessoal2027.js', import.meta.url));
+  const conteudo = readFileSync(caminho, 'utf8');
+  assert.ok(!conteudo.includes('—'), 'o arquivo não pode ter travessão (reescreve como afirmação direta)');
+  assert.ok(!conteudo.includes(', não '), 'o arquivo não pode ter o contraste invertido ", não "');
+  assert.ok(!conteudo.includes('costuma'), 'o arquivo não pode usar "costuma"/"costumam"');
 });
