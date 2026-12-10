@@ -1,0 +1,518 @@
+// Testes do conteúdo da automação social (lib/social.js, lib/socialEditorial.js) — `npm test`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  temaDoDia, serieDoTema, itemDaSerie, planoDosDias, SERIES, TEMAS, dadosDoDia, reservaDoDia, normalizarConteudo,
+  validarConteudo, energiaDoDia, montarLegenda, nomeDaFase, luaDoDia, contaNumeroVida, universais, tituloCurto,
+  assinarImagem, conferirAssinatura, caminhoImagem, versaoConteudo, redesLigadas, chaveLigada, proximaSegunda,
+  CTA_FEED, HASHTAGS_BASE, diaDaSemana, slugHashtag,
+} from '../lib/social.js';
+import {
+  GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS,
+  problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial,
+  acharContrasteSocial,
+} from '../lib/socialEditorial.js';
+import { calcularNumeroVida } from '../lib/calculos.js';
+import { getCompatibilidade } from '../lib/compatibilidade.js';
+
+// Semana de referência: 30/11/2026 (segunda) a 06/12/2026 (domingo).
+const SEG = '2026-11-30';
+const SEMANA = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+const DIA_DO_TEMA = { numero: SEMANA[0], ponto_cego: SEMANA[1], mente: SEMANA[2], compat: SEMANA[3], pensador: SEMANA[4] };
+
+test('rotação por dia da semana: todo dia tem tema', () => {
+  assert.equal(diaDaSemana(SEG), 1);
+  assert.deepEqual(SEMANA.map(temaDoDia), ['numero', 'ponto_cego', 'mente', 'compat', 'pensador', 'comenta', 'semana']);
+  for (const t of Object.keys(TEMAS)) assert.ok(TEMAS[t].rotulo && TEMAS[t].hashtags.length === 2);
+  assert.equal(proximaSegunda('2026-11-29'), '2026-11-30'); // domingo → amanhã
+  assert.equal(proximaSegunda('2026-11-30'), '2026-12-07'); // segunda → a próxima
+});
+
+test('séries: tamanhos, sem repetir antes da volta', () => {
+  assert.deepEqual(SERIES.numero, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33]);
+  assert.equal(SERIES.ponto_cego.length, 12);
+  assert.equal(SERIES.mente.length, MECANISMOS.length);
+  assert.equal(SERIES.pensador.length, PENSADORES.length);
+  assert.equal(SERIES.compat.length, 78);
+  assert.equal(new Set(SERIES.compat).size, 78, '78 pares diferentes');
+  for (const [serie, lista] of Object.entries(SERIES)) {
+    const vistos = new Set();
+    for (let i = 0; i < lista.length; i++) vistos.add(itemDaSerie(serie, i).item);
+    assert.equal(vistos.size, lista.length, `${serie} repetiu antes da volta`);
+    assert.equal(itemDaSerie(serie, lista.length).item, lista[0]);
+    assert.equal(itemDaSerie(serie, lista.length).volta, 2);
+  }
+  assert.equal(new Set(PENSADORES.map((p) => p.autor)).size, 8, 'os 8 pensadores no rodízio');
+  assert.equal(new Set(PARES_SIGNOS.slice(0, 12).map((p) => p[0])).size > 4, true, 'pares embaralhados');
+  assert.equal(serieDoTema('comenta'), null);
+  assert.equal(serieDoTema('semana'), null);
+});
+
+test('plano: cada série anda só no dia dela e não mexe no estado', () => {
+  const estado = { numero: 11, compat: 77 };
+  const plano = planoDosDias(SEG, 14, estado);
+  assert.deepEqual(estado, { numero: 11, compat: 77 });
+  assert.deepEqual(plano.filter((d) => d.tema === 'numero').map((d) => itemDaSerie('numero', d.indice).item), [33, 1]);
+  assert.deepEqual(plano.filter((d) => d.tema === 'compat').map((d) => d.indice), [77, 78]);
+  assert.deepEqual(plano.filter((d) => d.tema === 'mente').map((d) => d.indice), [0, 1]);
+  for (const d of plano.filter((x) => ['comenta', 'semana'].includes(x.tema))) assert.equal(d.indice, null);
+});
+
+test('fase da Lua e números universais', () => {
+  assert.equal(nomeDaFase(89), 'Lua Nova');
+  assert.equal(nomeDaFase(179), 'Lua Crescente');
+  assert.equal(nomeDaFase(185), 'Lua Cheia');
+  assert.equal(nomeDaFase(300), 'Lua Minguante');
+  assert.equal(luaDoDia('2026-11-24').fase, 'Lua Cheia');
+  assert.equal(luaDoDia('2026-11-23').fase, 'Lua Crescente');
+  // Fase + signo só no dia da fase; o signo é o do momento exato.
+  assert.equal(luaDoDia('2026-11-24').rotulo, 'Lua Cheia em Gêmeos');
+  assert.equal(luaDoDia('2026-11-26').rotulo, 'Lua em Câncer'); // não "Lua Cheia em Câncer"
+  assert.deepEqual(luaDoDia('2026-11-26').desde, { data: '2026-11-24', signo: 'Gêmeos' });
+  assert.equal(luaDoDia('2026-12-23').rotulo, 'Lua Cheia em Câncer'); // Cheia às 22h, ao meio-dia ainda em Gêmeos
+  // Fases perto da meia-noite (a conta da capa, de ~0,2°, errava o dia):
+  // Crescente 23/04/2026 23h31 e Nova 14/06/2026 23h54 de Brasília.
+  assert.equal(luaDoDia('2026-04-23').rotulo, 'Lua Crescente em Leão');
+  assert.equal(luaDoDia('2026-04-24').rotulo, 'Lua em Leão');
+  assert.equal(luaDoDia('2026-06-14').rotulo, 'Lua Nova em Gêmeos');
+  assert.equal(luaDoDia('2026-06-15').rotulo, 'Lua em Câncer');
+  assert.equal(energiaDoDia('2026-11-26').linhas[0].valor, 'Lua em Câncer');
+  assert.match(energiaDoDia('2026-11-26').fatos.fase_da_lua, /desde 24\/11, em Gêmeos/);
+  assert.deepEqual(universais('2026-11-30'), { ano: 1, mes: 3, dia: 6 });
+  assert.equal(universais('2029-02-09').ano, 4); // 2+0+2+9 = 13 → 4
+  assert.equal(universais('2027-03-01').ano, 11); // 2+0+2+7 = 11, mestre
+});
+
+test('dados do dia: cada tema traz os fatos certos (nada inventado)', () => {
+  const n = dadosDoDia(DIA_DO_TEMA.numero, 6);
+  assert.equal(n.fatos.numero_de_vida, 7);
+  assert.equal(n.grande, '7');
+  assert.equal(dadosDoDia(DIA_DO_TEMA.ponto_cego, 7).fatos.signo, 'Escorpião');
+  const c = dadosDoDia(DIA_DO_TEMA.compat, 0);
+  const [a, b] = PARES_SIGNOS[0];
+  assert.equal(c.fatos.compatibilidade_pct, getCompatibilidade(a, b).score);
+  assert.equal(c.fatos.cta_extra, `É de ${a}? Marca quem é de ${b}.`);
+  const j = dadosDoDia(DIA_DO_TEMA.pensador, 0);
+  assert.equal(j.fatos.autor, 'Carl Jung');
+  assert.ok(j.fatos.citacao.fonte.includes('Jung'));
+  assert.ok(dadosDoDia(DIA_DO_TEMA.mente, 0).fatos.o_que_a_pesquisa_sustenta.length > 30);
+  const s = dadosDoDia(SEMANA[5]);
+  assert.equal(s.fatos.numero_do_exemplo, calcularNumeroVida(s.fatos.exemplo_de_data.split('/').reverse().join('-')));
+  const d = dadosDoDia(SEMANA[6]);
+  assert.equal(d.dias.length, 7);
+  assert.equal(d.dias[0].data, '2026-12-07');
+  for (const x of [n, c, j, s, d]) assert.ok(x.energia.kin && x.energia.anjo_destes_dias && x.energia.lua);
+});
+
+test('reserva: todo item de toda série passa na checagem automática', () => {
+  for (const [serie, lista] of Object.entries(SERIES)) {
+    for (let i = 0; i < lista.length; i++) {
+      const dados = dadosDoDia(DIA_DO_TEMA[serie], i);
+      const v = validarConteudo(reservaDoDia(dados), dados);
+      assert.ok(v.ok, `${serie} ${dados.item}: ${v.problemas.join('; ')}`);
+    }
+  }
+  for (const dia of SEMANA.slice(5)) {
+    const dados = dadosDoDia(dia);
+    const c = reservaDoDia(dados);
+    assert.ok(validarConteudo(c, dados).ok);
+    assert.equal(c.fonte, 'reserva');
+  }
+});
+
+test('carrossel: 6 telas, a última é a chamada; domingo tem as telas dos dias', () => {
+  const c = reservaDoDia(dadosDoDia(SEG, 0));
+  assert.equal(c.telas.length, 6);
+  assert.equal(c.telas[5].titulo, 'Faz o seu mapa grátis');
+  assert.equal(c.telas[0].rotulo, '');
+  assert.equal(c.telas[1].rotulo, 'O mecanismo');
+  const dom = reservaDoDia(dadosDoDia(SEMANA[6]));
+  assert.equal(dom.telas.length, 6);
+  assert.equal(dom.telas[1].rotulo, 'O ciclo');
+  assert.deepEqual(dom.telas.slice(2, 5).map((t) => t.dias.length), [2, 2, 3]);
+  assert.ok(dom.dias.every((d) => d.conselho));
+});
+
+// Um rascunho "da IA" bom, pra testar normalização e validação.
+function rascunhoBom(n) {
+  return {
+    telas: [
+      { titulo: `Se você é ${n}, você provavelmente começa tudo sozinha`, texto: 'E termina cansada de carregar.' },
+      { titulo: 'Por que', texto: 'A mesma decisão que te faz começar te impede de pedir apoio.' },
+      { titulo: 'Na vida real', texto: 'O projeto nasce com você e morre com você, porque ninguém mais sabe onde está.' },
+      { titulo: 'A virada', texto: 'Liderar bem é fazer o outro conseguir fazer, não fazer tudo sozinha.' },
+      { titulo: 'Hoje', texto: 'Delegue uma tarefa pequena e não refaça.' },
+    ],
+    legenda: { gancho: `Se você é ${n}, isso é sobre você.`, texto: ['Linha um.', 'Linha dois.'], hashtags: ['#numerodevida'] },
+    story: { titulo: 'Dia de soltar', frase: 'A Lua pede menos controle e mais escuta hoje.' },
+    reels: { gancho: `Se você é ${n}, para de carregar tudo.`, virada: 'Liderar é fazer o outro conseguir.' },
+  };
+}
+
+test('validação: pega número errado, hedge, promessa, emoji, citação inventada, texto longo', () => {
+  const dados = dadosDoDia(SEG, 6); // número 7
+  const ok = normalizarConteudo(rascunhoBom(7), dados);
+  assert.ok(validarConteudo(ok, dados).ok, validarConteudo(ok, dados).problemas.join('; '));
+  assert.equal(ok.telas.length, 6, 'a tela da chamada entra sozinha');
+
+  assert.ok(validarConteudo(normalizarConteudo(rascunhoBom(8), dados), dados).problemas.some((p) => p.includes('número 7')));
+
+  const muda = (f) => { const r = rascunhoBom(7); f(r); return validarConteudo(normalizarConteudo(r, dados), dados).problemas; };
+  assert.ok(muda((r) => { r.telas[3].texto = 'Talvez você precise delegar.'; }).includes('proibido: hedge'));
+  assert.ok(muda((r) => { r.telas[4].texto = 'Isso garante que o dinheiro vem.'; }).includes('proibido: promessa de resultado'));
+  assert.ok(muda((r) => { r.story.frase = 'Dia lindo ✨'; }).includes('proibido: emoji'));
+  assert.ok(muda((r) => { r.telas[2].texto = 'Você nunca vai mudar isso.'; }).includes('proibido: fatalismo'));
+  assert.ok(muda((r) => { r.telas[3].texto = 'Como disse Jung, "a vida começa onde termina a zona de conforto de verdade".'; }).some((p) => p.startsWith('citação')));
+  assert.ok(muda((r) => { r.telas[1].texto = 'x'.repeat(400); }).some((p) => p.includes('longo')));
+  assert.ok(muda((r) => { r.legenda.texto = ['só uma']; }).some((p) => p.includes('legenda')));
+});
+
+test('compatibilidade: a 1ª tela nomeia os dois signos; porcentagem tem que ser a do site, nunca "X de Y"; legenda leva o "marca quem é"', () => {
+  const dados = dadosDoDia(DIA_DO_TEMA.compat, 5);
+  const { signo_a: a, signo_b: b, compatibilidade_pct: pct } = dados.fatos;
+  const base = () => ({
+    telas: [
+      { titulo: `${a} e ${b}: ${pct}% de compatibilidade`, texto: 'Ninguém te conta por que essa dupla briga pelo mesmo motivo.' },
+      { titulo: 'Por que', texto: 'Os elementos pedem ritmos diferentes.' },
+      { titulo: 'Na vida real', texto: 'Um quer resolver agora, o outro quer pensar.' },
+      { titulo: 'A virada', texto: 'O problema de verdade é cada um achar que o seu ritmo é o único certo.' },
+      { titulo: 'Hoje', texto: 'Pergunte do que o outro precisa antes de responder.' },
+    ],
+    legenda: { gancho: `${a} e ${b}: ${pct}% de compatibilidade.`, texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia de ouvir', frase: 'Hoje a escuta resolve mais que a pressa.' },
+    reels: { gancho: `${a} e ${b}`, virada: 'Ritmo diferente não é defeito.' },
+  });
+  const c = normalizarConteudo(base(), dados);
+  assert.equal(c.legenda.texto.at(-1), `É de ${a}? Marca quem é de ${b}.`);
+  assert.ok(validarConteudo(c, dados).ok, validarConteudo(c, dados).problemas.join('; '));
+
+  // Porcentagem errada.
+  const errada = base();
+  errada.telas[0].titulo = `${a} e ${b}: ${pct === 90 ? 91 : 90}% de compatibilidade`;
+  assert.ok(validarConteudo(normalizarConteudo(errada, dados), dados).problemas.some((p) => p.startsWith('porcentagem errada')));
+
+  // Formato banido "nota X de Y", mesmo com o número certo.
+  const formatoBanido = base();
+  formatoBanido.telas[0].titulo = `${a} e ${b}: nota ${pct} de 94`;
+  assert.ok(validarConteudo(normalizarConteudo(formatoBanido, dados), dados).problemas.some((p) => p.includes('"X de Y"')));
+
+  // Sem mostrar nenhuma porcentagem também é válido (a regra permite não mostrar).
+  const semNota = base();
+  semNota.telas[0].titulo = `${a} e ${b}: o que muda entre vocês`;
+  assert.ok(validarConteudo(normalizarConteudo(semNota, dados), dados).ok);
+});
+
+test('editorial: guia tem as regras pedidas; textos fixos não tropeçam nos proibidos', () => {
+  for (const t of ['Faz o seu mapa grátis: link na bio', 'Manual do seu Mapa', 'talvez', 'cura', 'separe com clareza', 'Citação: só a que vier nos dados', 'recomenda o site']) {
+    assert.ok(GUIA_EDITORIAL.toLowerCase().includes(t.toLowerCase()), t);
+  }
+  // Clareza (dez/2026): a 1ª tela tem que se entender sozinha, sem jargão, sem afirmação mística absoluta.
+  for (const t of ['CLAREZA', 'eixo', 'modalidade', 'Gêmeos e Sagitário', 'não é coincidência', 'você atrai']) {
+    assert.ok(GUIA_EDITORIAL.includes(t), t);
+  }
+  assert.ok(CHECKLIST_REVISAO.includes('Genérico'));
+  assert.ok(CHECKLIST_REVISAO.includes('Clareza'));
+  for (const m of MECANISMOS) for (const k of ['gancho', 'mecanismo', 'exemplo', 'virada', 'pratica']) assert.deepEqual(problemasDoTexto(m[k]), [], `${m.id}.${k}`);
+  for (const p of PENSADORES) {
+    for (const k of ['resumo', 'aplicar']) assert.deepEqual(problemasDoTexto(p[k]), [], `${p.id}.${k}`);
+    assert.ok(p.cuidado.length > 40, `${p.id} sem o cuidado (crença x pesquisa)`);
+    if (p.citacao) assert.ok(p.citacao.fonte.includes(p.autor.split(' ').at(-1)), `${p.id}: fonte da citação`);
+  }
+});
+
+test('jargão social: pega "eixo"/"modalidade"/"patina na execução" só quando a IA escreve, não quando é dado do site', () => {
+  assert.deepEqual(problemasDeClarezaSocial('Os dois signos ficam no mesmo eixo do zodíaco.'), ['jargão (eixo)']);
+  assert.deepEqual(problemasDeClarezaSocial('A modalidade de cada um pesa na conta.'), ['jargão (modalidade)']);
+  assert.deepEqual(problemasDeClarezaSocial('O projeto patina na execução.'), ['jargão (patina na execução)']);
+  assert.deepEqual(problemasDeClarezaSocial('Texto qualquer sem jargão.'), []);
+
+  // Dentro de validarConteudo, jargão vindo dos dados (ex.: "eixo" no sentido
+  // comum de "centro", num campo do número) não conta — só quando a IA mesmo escreve.
+  const dados = { tema: 'numero', fatos: { numero_de_vida: 2, essencia: 'sensibilidade', forca: 'empatia', sombra: 'se sacrificar demais', caminho: 'mais eixo próprio e limites' } };
+  const boa = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 2, você sente tudo com muita intensidade', texto: 'Isso te deixa perto das pessoas.' },
+      { titulo: 'Por que', texto: 'Você sente primeiro, pensa depois.' },
+      { titulo: 'Na vida real', texto: 'Um comentário atravessado estraga o seu dia inteiro.' },
+      { titulo: 'A virada', texto: 'Sentir fundo é profundidade, não fraqueza.' },
+      { titulo: 'Hoje', texto: `Escolha uma situação de hoje e responda a ela pelo caminho do 2: ${dados.fatos.caminho}.` },
+    ],
+    legenda: { gancho: 'Se você é 2, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia sensível', frase: 'Hoje pede mais escuta do que pressa.' },
+    reels: { gancho: 'Se você é 2, para de se culpar por sentir demais.', virada: 'Sentir fundo é profundidade.' },
+  }, dados);
+  assert.ok(validarConteudo(boa, dados).ok, validarConteudo(boa, dados).problemas.join('; '));
+
+  // Mas se a IA escreve "modalidade" (que não está nos dados deste tema), pega.
+  const ruim = normalizarConteudo({
+    ...boa, telas: boa.telas.map((t, i) => (i === 1 ? { ...t, texto: 'Isso tem a ver com a sua modalidade de agir.' } : t)),
+  }, dados);
+  assert.ok(validarConteudo(ruim, dados).problemas.some((p) => p.includes('jargão (modalidade)')));
+});
+
+test('proibidos: pega afirmação mística absoluta, mas não a versão qualificada ("às vezes")', () => {
+  assert.deepEqual(problemasDoTexto('Você atrai Sagitário o tempo todo. Não é coincidência.'), ['afirmação mística absoluta']);
+  assert.deepEqual(problemasDoTexto('Isso estava escrito desde sempre.'), ['afirmação mística absoluta']);
+  assert.deepEqual(problemasDoTexto('Você sempre atrai o mesmo tipo de parceiro.'), ['afirmação mística absoluta']);
+  // Qualificado ("às vezes"), não é uma afirmação absoluta: não pega.
+  assert.deepEqual(problemasDoTexto('O tipo que você atrai às vezes é só o tipo que te é familiar.'), []);
+});
+
+// Correções de dez/2026, a partir da auditoria dos posts já publicados.
+
+test('Lua: a fase citada na legenda/nas telas tem que bater com os dias reais da semana', () => {
+  const dados = dadosDoDia(SEMANA[6]); // domingo, tema 'semana'
+  const reais = dados.dias.map((d) => d.fase);
+  const faseReal1 = reais[0];
+  const faseInventada = ['Lua Nova', 'Lua Crescente', 'Lua Cheia', 'Lua Minguante'].find((f) => f !== faseReal1);
+  const outraPresente = reais.find((f) => f !== faseReal1) || faseReal1;
+
+  const conteudo = (ganchoLegenda, textoTela0) => normalizarConteudo({
+    telas: [
+      { titulo: 'A energia da sua semana', texto: textoTela0 },
+      { titulo: 'O ciclo', texto: 'Pano de fundo coletivo da semana.' },
+    ],
+    legenda: { gancho: ganchoLegenda, texto: ['Lua, Kin e número de cada dia.', 'Salva pra consultar.'] },
+    story: { titulo: 'Dia de pausa', frase: 'Hoje pede um passo de cada vez.' },
+    reels: { gancho: ganchoLegenda.slice(0, 80), virada: 'Cada dia tem o seu próprio ritmo.' },
+    dias: dados.dias.map((d) => ({ data: d.data, conselho: `${d.lua}: um passo por vez.` })),
+  }, dados);
+
+  // Diz a fase certa do 1º dia: passa.
+  const bom = conteudo(`A semana começa com ${faseReal1}.`, 'Lua, Kin e número de cada dia.');
+  assert.ok(validarConteudo(bom, dados).ok, validarConteudo(bom, dados).problemas.join('; '));
+
+  // "Começa com" uma fase que não é a do 1º dia real: pega (o bug que a Bianca achou).
+  const errado = conteudo(`A semana começa com ${faseInventada}.`, 'Lua, Kin e número de cada dia.');
+  assert.ok(validarConteudo(errado, dados).problemas.some((p) => p.includes('fase da Lua errada') && p.includes('começa')));
+
+  // "A semana inteira X" quando nem todo dia está em X: pega.
+  if (outraPresente !== faseReal1) {
+    const inteira = conteudo('A energia da sua semana.', `A Lua passa a semana inteira ${faseReal1.replace('Lua ', '')}.`);
+    assert.ok(validarConteudo(inteira, dados).problemas.some((p) => p.includes('semana inteira')));
+  }
+});
+
+test('contraste por negação ("não é X, é Y"): pega quando a IA escreve, não quando já vem dos dados', () => {
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 1); // número 2
+  const comContraste = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 2, isso é sobre você', texto: 'Sente tudo com intensidade.' },
+      { titulo: 'Por que', texto: 'Sente primeiro, pensa depois.' },
+      { titulo: 'Na vida real', texto: 'Um comentário atravessado estraga o seu dia.' },
+      { titulo: 'A virada', texto: 'Não é orgulho. É medo de se expor.' },
+      { titulo: 'Hoje', texto: 'Nomeie o que sente antes de reagir.' },
+    ],
+    legenda: { gancho: 'Se você é 2, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia sensível', frase: 'Hoje pede mais escuta.' },
+    reels: { gancho: 'Se você é 2, para de se culpar.', virada: 'Não é orgulho, é medo de se expor.' },
+  }, dados);
+  const problemas = validarConteudo(comContraste, dados).problemas;
+  assert.ok(problemas.some((p) => p.startsWith('contraste por negação')), problemas.join('; '));
+
+  // O mesmo detector não reprova a reserva (que usa "virada" dos próprios MECANISMOS/dados).
+  assert.ok(validarConteudo(reservaDoDia(dados), dados).ok);
+});
+
+test('contraste por negação: libera negação factual comum ("não se reduzem", "não some", "não mente")', () => {
+  // O detector do Manual (acharContrastes) pegaria essas pelo padrão "não X: Y"
+  // com dois-pontos, mas aqui é regra de numerologia/astrologia, não o cacoete
+  // de IA — o detector dos posts sociais é mais estreito de propósito.
+  for (const t of [
+    '11, 22 e 33 não se reduzem: são números mestres.',
+    'A sombra não some: ela aparece projetada nos outros.',
+    'A intuição não mente, ela sente primeiro.',
+  ]) assert.deepEqual(acharContrasteSocial(t), [], t);
+
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 9); // número 11
+  const semContrasteReal = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 11, isso é sobre você', texto: 'Sente demais e capta o clima da sala.' },
+      { titulo: 'Por que', texto: 'Sente primeiro, processa depois.' },
+      { titulo: 'Na vida real', texto: 'Sai de uma reunião e já sabe quem estava tenso.' },
+      { titulo: 'A virada', texto: '11, 22 e 33 não se reduzem: carregam a força do número mestre.' },
+      { titulo: 'Hoje', texto: 'Separe o que é seu do que é do ambiente antes de reagir.' },
+    ],
+    legenda: { gancho: 'Se você é 11, isso é sobre você.', texto: ['A sombra não some: ela aparece projetada.', 'Outra linha.'] },
+    story: { titulo: 'Dia sensível', frase: 'A intuição não mente, ela sente primeiro.' },
+    reels: { gancho: 'Se você é 11, para de absorver tudo.', virada: 'Separe o que é seu do que é do ambiente.' },
+  }, dados);
+  assert.ok(validarConteudo(semContrasteReal, dados).ok, validarConteudo(semContrasteReal, dados).problemas.join('; '));
+});
+
+test('gênero: adjetivo marcado sobre "você"/"quem" pega; outro uso da mesma palavra não', () => {
+  assert.deepEqual(problemasDeGeneroSocial('Hoje você está esgotada e não percebeu.'), ['gênero (esgotado/esgotada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Quem já foi rejeitado some de vez.'), ['gênero (rejeitado/rejeitada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Você acha que está certo, mas duvida.'), ['gênero (certo/certa)']);
+  assert.deepEqual(problemasDeGeneroSocial('Quem se acha azarada desiste antes.'), ['gênero (azarado/azarada)']);
+  assert.deepEqual(problemasDeGeneroSocial('Você é rápido demais pra tudo.'), ['gênero (rápido/rápida)']);
+  // "certa"/"certo" fora do contexto de "você"/"quem": não pega.
+  assert.deepEqual(problemasDeGeneroSocial('A resposta certa chega na hora certa.'), []);
+
+  const dados = dadosDoDia(DIA_DO_TEMA.numero, 0); // número 1
+  const ruim = normalizarConteudo({
+    telas: [
+      { titulo: 'Se você é 1, isso é sobre você', texto: 'Você começa tudo.' },
+      { titulo: 'Por que', texto: 'Decide rápido.' },
+      { titulo: 'Na vida real', texto: 'Hoje você está esgotada de tanto carregar.' },
+      { titulo: 'A virada', texto: 'Peça apoio antes de continuar.' },
+      { titulo: 'Hoje', texto: 'Delegue uma tarefa pequena.' },
+    ],
+    legenda: { gancho: 'Se você é 1, isso é sobre você.', texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia de pedir ajuda', frase: 'Hoje pede apoio.' },
+    reels: { gancho: 'Se você é 1, pare de carregar tudo.', virada: 'Peça apoio antes de continuar.' },
+  }, dados);
+  assert.ok(validarConteudo(ruim, dados).problemas.some((p) => p.includes('gênero (esgotado/esgotada)')));
+});
+
+test('jargão social: cardinal/fixo/mutável pegam até nos temas em que a modalidade é dado (compat, sombra)', () => {
+  assert.deepEqual(problemasDeClarezaSocial('Os dois são do mesmo grupo cardinal.'), ['jargão (cardinal)']);
+  assert.deepEqual(problemasDeClarezaSocial('Ela é de um signo fixo, ele é mutável.'), ['jargão (fixo/fixa)', 'jargão (mutável)']);
+  assert.deepEqual(problemasDeClarezaSocial('Terra Fixa pede constância.'), ['jargão (fixo/fixa)']);
+
+  // Compat: a MODALIDADE em si é dado (modalidade_a/modalidade_b = "Fixo"/"Cardinal"/…),
+  // mas isso não pode perdoar a IA escrevendo esse jargão no post: sem a correção
+  // de validarConteudo (tirar modalidade* antes da exceção), isso passaria batido.
+  const dados = dadosDoDia(DIA_DO_TEMA.compat, 0);
+  const comJargao = normalizarConteudo({
+    telas: [
+      { titulo: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}: ${dados.fatos.compatibilidade_pct}% de compatibilidade`, texto: 'Ninguém te conta por que brigam.' },
+      { titulo: 'Por que', texto: `A modalidade ${dados.fatos.modalidade_a} pesa mais do que parece.` },
+      { titulo: 'Na vida real', texto: 'Um quer resolver agora, o outro quer pensar.' },
+      { titulo: 'A virada', texto: 'Ritmo diferente não precisa ser visto como defeito.' },
+      { titulo: 'Hoje', texto: 'Pergunte do que o outro precisa.' },
+    ],
+    legenda: { gancho: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}.`, texto: ['Linha.', 'Outra.'] },
+    story: { titulo: 'Dia de ouvir', frase: 'A escuta resolve mais que a pressa.' },
+    reels: { gancho: `${dados.fatos.signo_a} e ${dados.fatos.signo_b}`, virada: 'Ritmo diferente não é defeito.' },
+  }, dados);
+  assert.ok(validarConteudo(comJargao, dados).problemas.some((p) => p.includes('jargão (modalidade)')));
+});
+
+test('certeza absoluta: "você veio pra"/"você está aqui pra"/"quanto mais longe…" pegam só nos posts sociais', () => {
+  assert.deepEqual(problemasDeCertezaSocial('Você veio pra construir isso com as próprias mãos.'), ['certeza absoluta (você veio pra)']);
+  assert.deepEqual(problemasDeCertezaSocial('Você está aqui pra aprender essa lição.'), ['certeza absoluta (você está aqui pra)']);
+  assert.deepEqual(problemasDeCertezaSocial('Quanto mais longe você está do seu número, mais perdida se sente.'), ['certeza absoluta (quanto mais longe você está…, mais…)']);
+  assert.deepEqual(problemasDeCertezaSocial('Você veio de São Paulo pra construir isso.'), []); // "veio de", não "veio pra"
+
+  // Essa frase já existe de propósito na seção dos outros sistemas do Manual
+  // (lib/mapaSintese.js): fora dos posts sociais ela não é proibida.
+  assert.deepEqual(problemasDoTexto('Você veio pra construir coisas que duram.'), []);
+});
+
+test('travessão: proibido só nos posts sociais; a compatibilidade não carrega mais travessão nos DADOS', () => {
+  assert.deepEqual(problemasDeTravessaoSocial('Isso aqui — veja bem — muda tudo.'), ['travessão (troque por dois-pontos ou ponto)']);
+  assert.deepEqual(problemasDeTravessaoSocial('Frase sem travessão nenhum.'), []);
+
+  // lib/compatibilidade.js (usado também em /compatibilidade, fora do escopo
+  // desta correção) tem travessão em vários pares — dadosDoDia sanitiza só
+  // pro social (semTravessao), então o post nunca carrega esse travessão.
+  for (let i = 0; i < PARES_SIGNOS.length; i++) {
+    const dados = dadosDoDia(SEG, i, 'compat');
+    for (const campo of ['texto_do_site', 'leitura_do_par', 'traco_a', 'traco_b']) {
+      assert.ok(!/[—–]/.test(dados.fatos[campo]), `${dados.item} ${campo}: ${dados.fatos[campo]}`);
+    }
+  }
+});
+
+test('story: dados calculados sempre; título e frase da IA quando há', () => {
+  const e = energiaDoDia('2026-11-24');
+  assert.deepEqual(e.linhas.map((l) => l.rotulo), ['Lua', 'Kin do dia', 'Anjo destes dias']);
+  assert.ok(e.titulo.startsWith('Dia '));
+  const ia = energiaDoDia('2026-11-24', { titulo: 'Fala menos', frase: 'Hoje quem escuta decide.' });
+  assert.equal(ia.titulo, 'Fala menos');
+  assert.deepEqual(ia.linhas, e.linhas);
+});
+
+test('legenda: gancho, texto, chamada e 5–8 hashtags', () => {
+  const leg = montarLegenda({ gancho: 'Gancho.', texto: ['A.', 'B.'], hashtags: ['#tema'] });
+  const linhas = leg.split('\n');
+  assert.equal(linhas[0], 'Gancho.');
+  assert.ok(leg.includes(`\n\n${CTA_FEED}\n\n`));
+  const tags = linhas.at(-1).split(' ');
+  assert.ok(tags.length >= 5 && tags.length <= 8);
+  for (const h of HASHTAGS_BASE) assert.ok(tags.includes(h));
+  assert.ok(tituloCurto('a '.repeat(80)).length <= 90);
+});
+
+test('sábado: a conta do exemplo bate com calcularNumeroVida', () => {
+  for (const dataBR of ['28/11/1994', '29/11/1999', '09/09/1989', '11/02/1990']) {
+    const [d, m, y] = dataBR.split('/');
+    assert.equal(contaNumeroVida(dataBR).numero, calcularNumeroVida(`${y}-${m}-${d}`), dataBR);
+  }
+});
+
+test('URL da imagem assinada: data, formato, item e versão', () => {
+  const seg = 'segredo-teste';
+  const t = assinarImagem({ data: SEG, formato: 'c2', indice: 3, v: 'abc123' }, seg);
+  assert.ok(conferirAssinatura({ data: SEG, formato: 'c2', indice: 3, v: 'abc123', t }, seg));
+  assert.ok(!conferirAssinatura({ data: SEG, formato: 'c2', indice: 3, v: 'outra', t }, seg));
+  assert.ok(!conferirAssinatura({ data: SEG, formato: 'c3', indice: 3, v: 'abc123', t }, seg));
+  assert.ok(!conferirAssinatura({ data: SEG, formato: 'c2', indice: 3, v: 'abc123', t }, 'outro'));
+  assert.match(caminhoImagem({ data: SEG, formato: 'r1', indice: 0, v: 'abc' }, seg), /^\/api\/social\/imagem\/2026-11-30\/r1\.png\?i=0&v=abc&t=[0-9a-f]{32}$/);
+  assert.match(caminhoImagem({ data: SEG, formato: 'story' }, seg), /story\.jpg\?t=/);
+  assert.notEqual(versaoConteudo({ a: 1 }), versaoConteudo({ a: 2 }));
+});
+
+test('chaves liga/desliga', () => {
+  assert.deepEqual(redesLigadas(undefined), []);
+  assert.deepEqual(redesLigadas('on'), ['instagram', 'tiktok']);
+  assert.deepEqual(redesLigadas('instagram'), ['instagram']);
+  assert.ok(chaveLigada('on'));
+  assert.ok(!chaveLigada('off'));
+  assert.ok(!chaveLigada(undefined));
+});
+
+// ── leitura do JSON da IA ─────────────────────────────────────────────────
+import { _parseJSON } from '../lib/ia.js';
+
+test('JSON da IA: aceita cerca de código e texto antes/depois', () => {
+  assert.deepEqual(_parseJSON('```json\n{"a":1}\n```'), { a: 1 });
+  assert.deepEqual(_parseJSON('Aqui está a revisão:\n{"aprovado": true, "problemas": []}\nQualquer coisa, me avise.'), { aprovado: true, problemas: [] });
+  assert.deepEqual(_parseJSON('{"t": "linha 1\nlinha 2"}'), { t: 'linha 1\nlinha 2' });
+  assert.throws(() => _parseJSON('sem json nenhum'));
+});
+
+test('validação: conselho do dia longo demais (domingo) vai pra revisão', () => {
+  const dados = dadosDoDia('2026-11-29', null);
+  assert.equal(dados.tema, 'semana');
+  const ok = reservaDoDia(dados);
+  assert.ok(validarConteudo(ok, dados).ok, JSON.stringify(validarConteudo(ok, dados).problemas));
+  const longo = { ...ok, dias: ok.dias.map((d, k) => (k === 2 ? { ...d, conselho: 'Um conselho comprido demais pra caber na arte. '.repeat(4).trim() } : d)) };
+  const p = validarConteudo(longo, dados).problemas;
+  assert.ok(p.some((x) => /^conselho de 2026-12-02 longo \(\d+ caracteres; máximo 130/.test(x)), JSON.stringify(p));
+});
+
+test('hashtags: sexta leva a do autor, nunca #leidaatracao; a IA não decide', () => {
+  assert.equal(slugHashtag('Florence Scovel Shinn'), 'florencescovelshinn');
+  assert.equal(slugHashtag('Carl Jung'), 'carljung');
+  const sexta = '2026-11-27';
+  assert.equal(temaDoDia(sexta), 'pensador');
+  for (let i = 0; i < PENSADORES.length; i++) {
+    const dados = dadosDoDia(sexta, i);
+    const c = normalizarConteudo({ ...reservaDoDia(dados), legenda: { gancho: 'G.', texto: ['A.', 'B.'], hashtags: ['#leidaatracao', '#outra'] } }, dados, 'ia');
+    assert.deepEqual(c.legenda.hashtags, [`#${slugHashtag(PENSADORES[i].autor)}`, '#desenvolvimentopessoal']);
+    assert.ok(!montarLegenda(c.legenda).includes('#leidaatracao'));
+  }
+});
+
+// ── Reels narrado com assunto próprio (nov/2026) ───────────────────────────
+import { temaDoNarrado, indiceDoNarrado, SERIES as SERIES_NARRADO, temaDoDia as temaDoDiaNarrado, dadosDoDia as dadosDoDiaNarrado } from '../lib/social.js';
+
+test('narrado: o tema nunca é o do carrossel do dia, e sempre tem série', () => {
+  for (let k = 0; k < 7; k++) {
+    const data = `2026-11-${String(23 + k).padStart(2, '0')}`; // seg 23 … dom 29
+    assert.notEqual(temaDoNarrado(data), temaDoDiaNarrado(data), data);
+    assert.ok(SERIES_NARRADO[temaDoNarrado(data)], `${data}: tema do narrado sem série`);
+  }
+  assert.equal(temaDoNarrado('2026-11-26'), 'ponto_cego', 'quinta (relações) → sombra');
+});
+
+test('narrado: o item fica longe do carrossel e muda entre dias de mesmo tema', () => {
+  // ponto_cego tem 12 signos: com o carrossel no 3, o narrado de quinta vai pra 3 + 6 + 4
+  assert.equal(indiceDoNarrado('2026-11-26', 'ponto_cego', 3), 13);
+  const seg = dadosDoDiaNarrado('2026-11-23', indiceDoNarrado('2026-11-23', 'mente', 0), 'mente');
+  const ter = dadosDoDiaNarrado('2026-11-24', indiceDoNarrado('2026-11-24', 'mente', 0), 'mente');
+  assert.equal(seg.tema, 'mente');
+  assert.notEqual(seg.item, ter.item);
+});

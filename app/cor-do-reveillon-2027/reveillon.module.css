@@ -1,0 +1,38 @@
+/* /cor-do-reveillon-2027 — só o que é desta página; a base (tokens, coluna,
+   título, corpo, botão) vem de app/blog/blog.module.css e o resto de
+   app/components/seo/seo.module.css, como as outras páginas de SEO. */
+
+.anoDoAno { display: flex; align-items: center; gap: 18px; padding: 22px 0; margin: 0 0 24px; border-top: 1px solid var(--linha); border-bottom: 1px solid var(--linha); }
+.anoDoAnoTexto { flex: 1; }
+.anoDoAnoTitulo { font-family: var(--serif); font-size: 24px; line-height: 1.15; margin: 0 0 6px; color: var(--texto); }
+.anoDoAnoTema { font-family: var(--serif); font-style: italic; font-size: 16px; color: var(--areia); margin: 0; }
+
+.swatch { flex-shrink: 0; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(243,233,218,.25); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.swatchP { width: 18px; height: 18px; }
+
+.calculadora { padding: 24px 0 28px; margin: 0 0 24px; border-bottom: 1px solid var(--linha); }
+.calcCampos { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-bottom: 14px; }
+.calcCampo { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 180px; }
+.calcRotulo { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--apagado); }
+.calcErro { font-size: 14px; color: #e8a0a0; margin: 0 0 12px; }
+
+.resultado { display: flex; align-items: center; gap: 16px; padding: 18px 0 4px; }
+.resultadoNumero { font-family: var(--serif); font-size: 44px; line-height: 1; color: var(--ouro); }
+.resultadoTexto { flex: 1; }
+.resultadoCor { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--apagado); margin: 0 0 4px; }
+.resultadoTema { font-family: var(--serif); font-size: 19px; line-height: 1.3; color: var(--texto); margin: 0; }
+.resultadoNota { font-size: 12px; line-height: 1.5; color: var(--apagado); margin: 10px 0 0; }
+
+.tabela { list-style: none; margin: 0 0 24px; padding: 0; }
+.tabela .linha::before { content: none; } /* cancela o traço de .corpo li::before (blog.module.css): aqui o próprio swatch já marca a linha */
+.linha { display: grid; grid-template-columns: 22px 44px 1fr; align-items: baseline; gap: 14px; padding: 14px 0; border-top: 1px solid var(--linha); }
+.linha:last-child { border-bottom: 1px solid var(--linha); }
+.linhaNumero { font-family: var(--serif); font-size: 20px; color: var(--texto); }
+.linhaTexto { display: flex; flex-direction: column; gap: 2px; }
+.linhaCor { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--ouro-2); }
+.linhaTema { font-size: 14px; line-height: 1.4; color: var(--areia); }
+
+@media (min-width: 700px) {
+  .anoDoAnoTitulo { font-size: 28px; }
+  .resultadoTema { font-size: 21px; }
+}

@@ -1,11 +1,80 @@
-
 'use client';
+
+// /resultado/[id] — o Mapa grátis (prévia) + a venda do Manual do seu Mapa.
+// Visual da Minha Área desde nov/2026 (resultado.module.css). Oferta única
+// (dez/2026, decisão: menos telas e menos coisa concorrendo com a compra
+// antes dela — ver CLAUDE.md). Ordem:
+//   1. Topo compacto: céu numa faixa pequena (não a tela toda), nome,
+//      arquétipo + convergência e tensão do mapa (SinteseMapa compacto)
+//   2. Leitura grátis: só a citação (preview_gerado)
+//   3. "O que o seu Manual revela": ponto cego, amor e dinheiro — começo
+//      real (amor já tem texto da IA desde o quiz) + resto borrado
+//      (secoesReveladas, lib/resultadoManual.js)
+//   4. A oferta (#comprar), uma só: preço + contador de 24h, Pix na página
+//      (PixManual.js, 1 toque) e cartão pelo checkout de sempre, garantia
+//   5. Compartilhar, Você também é…, FAQ
+//   Rodapé: compatibilidade, presente e refazer o mapa (discretos). O
+//   Intuitive Completo anual e o Seu Dia saíram da página — já vêm com o
+//   Manual (Complementos.js) e o Seu Dia continua em /seu-dia e nos e-mails
+//   (o checkbox do quiz não muda).
+// GA4 do funil, igual antes pra comparar conversão: visualizou_resultado →
+// resultado_leitura_fim → resultado_oferta_vista (bloco sempre 'completo'
+// agora) → clique_comprar (metodo: pix|cartao) → checkout_pix_gerado →
+// purchase (servidor). Continua no contador anônimo do quiz (migração 0039,
+// lib/quizEtapas.js, contarEtapa): 6 = viu a oferta, 7 = clicou em comprar
+// (cartão aqui, Pix em PixManual.js), 8 = Pix gerado (PixManual.js).
+// Cartão: o checkout de sempre (/api/criar-checkout-mp, modal de e-mail
+// inválido, ?pagamento=recusado, ?pending=true); preço de lib/preco.js +
+// contador de 24h. Peso: nada de lib/manualgenerator.js; céu, anjo, Kin,
+// ChatAssistente e VoceTambem entram via next/dynamic.
+// Oráculo: só abre com ?chat=1 (link do /oraculo); sem o balão flutuante nem
+// a abertura automática no fim da página. Exit-intent: removido.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { buscarAnalise } from '@/lib/buscarAnalise';
+import { getTopMatches } from '@/lib/compatibilidade';
+import { getArquetipoPrincipal } from '@/lib/arquetipoCard';
+import BotaoCompartilharStory from '@/app/components/BotaoCompartilharStory';
+import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '@/lib/preco';
+import { BONUS_MANUAL, brl } from '@/lib/planos';
+import { emailValido } from '@/lib/emailValidacao';
+import SiteNav from '@/app/components/SiteNav';
+import { salvarSeForMeu } from '@/lib/perfilLocal';
+import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
+import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
+import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
+import { contarEtapa } from '@/app/components/home/contarEtapa';
+import r from './resultado.module.css';
+
+// Fora do pacote inicial: o céu e a linha anjo/Kin do topo, o Oráculo (só com
+// ?chat=1) e o "Você também é…". O "Seu dia de hoje" (lib/seuDia.js) saiu da
+// página (dez/2026, oferta única): continua em /seu-dia e no Manual pago.
+const CeuFundo = dynamic(() => import('./TopoCeu').then((m) => m.CeuFundo), { ssr: false });
+const ExtrasTopo = dynamic(() => import('./TopoCeu').then((m) => m.ExtrasTopo), { ssr: false });
+const ChatAssistente = dynamic(() => import('@/app/components/ChatAssistente'), { ssr: false });
+const VoceTambem = dynamic(() => import('@/app/components/VoceTambem'), { ssr: false });
+const PixManual = dynamic(() => import('./PixManual'), { ssr: false });
+// Altura reservada enquanto o bloco carrega, pra leitura não pular pra baixo
+// (menor desde o topo compacto, dez/2026).
+const SinteseMapa = dynamic(() => import('./SinteseMapa'), { ssr: false, loading: () => <div style={{ minHeight: 280 }} aria-hidden="true" /> });
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+/** Nascimento da análise no formato do perfil local (lib/perfilLocal.js). */
+function dadosDaAnalise(a) {
+  if (!a?.data_nascimento) return null;
+  const temCidade = a.fuso_iana && typeof a.latitude === 'number' && typeof a.longitude === 'number';
+  const [cidadeNome, uf] = String(a.local_nascimento || '').split(',').map((x) => x.trim());
+  return {
+    nome: String(a.nome || '').trim().split(' ')[0],
+    dataNascimento: a.data_nascimento,
+    hora: /^\d{2}:\d{2}/.test(a.hora_nascimento || '') ? a.hora_nascimento.slice(0, 5) : null,
+    cidade: temCidade ? { ibge: a.municipio_ibge ?? null, nome: cidadeNome || '', uf: uf || '', lat: a.latitude, lon: a.longitude, tz: a.fuso_iana } : null,
+  };
+}
+
 function parseISODate(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return null;
   const [y, m, d] = dateStr.split('-').map((x) => parseInt(x, 10));
@@ -59,18 +128,20 @@ function pickFirstName(nome) {
   return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
 }
 
-function truncateAtWord(text, maxChars) {
-  if (!text || text.length <= maxChars) return text;
-  const cut = text.slice(0, maxChars);
-  const lastSpace = cut.lastIndexOf(' ');
-  return lastSpace > 0 ? cut.slice(0, lastSpace) + '…' : cut + '…';
+const semAspas = (t) => String(t || '').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
+
+function parseJson(txt, montar) {
+  if (!txt) return null;
+  try { return montar(JSON.parse(txt)); } catch { return null; }
 }
 
-function firstSentences(text, n = 2) {
-  if (!text) return '';
-  const sentences = text.match(/[^.!?]*[.!?]+/g) || [];
-  const result = sentences.slice(0, n).join(' ').trim();
-  return result || text;
+function Pagina({ children }) {
+  return (
+    <div className={r.pagina}>
+      <style jsx global>{`html, body { background: #07040d; max-width: 100%; overflow-x: hidden; }`}</style>
+      {children}
+    </div>
+  );
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────────
@@ -79,37 +150,41 @@ export default function ResultadoPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isPending = searchParams.get('pending') === 'true';
+  const pagamentoRecusado = searchParams.get('pagamento') === 'recusado';
+  const abrirChat = searchParams.get('chat') === '1';
 
   const [analise, setAnalise] = useState(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
   const [processando, setProcessando] = useState(false);
-  const [showSticky, setShowSticky]   = useState(false);
   const [retryCount, setRetryCount]   = useState(0);
   const [retrying,   setRetrying]     = useState(false);
   const [pendingTimedOut, setPendingTimedOut] = useState(false);
-
-  // estrelas
-  const starsBuiltRef = useRef(false);
-  useEffect(() => {
-    if (starsBuiltRef.current) return;
-    starsBuiltRef.current = true;
-    const stars = document.getElementById('stars');
-    if (!stars) return;
-    stars.innerHTML = '';
-    const count = window.innerWidth < 768 ? 55 : 120;
-    for (let i = 0; i < count; i++) {
-      const s = document.createElement('div');
-      s.className = 'star';
-      s.style.left = Math.random() * 100 + '%';
-      s.style.top = Math.random() * 100 + '%';
-      s.style.opacity = String(0.25 + Math.random() * 0.75);
-      s.style.transform = `scale(${0.7 + Math.random() * 1.6})`;
-      s.style.animationDelay = Math.random() * 3 + 's';
-      stars.appendChild(s);
-    }
-    return () => { stars.innerHTML = ''; starsBuiltRef.current = false; };
-  }, []);
+  const [pendingRetryKey, setPendingRetryKey] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(null);
+  const [statsCount, setStatsCount] = useState(null);
+  const [ofertaExpirada, setOfertaExpirada] = useState(false);
+  const [presenteAberto, setPresenteAberto] = useState(false);
+  const [ehPresente, setEhPresente] = useState(false);
+  const [presenteEmail, setPresenteEmail] = useState('');
+  const [presenteDe, setPresenteDe] = useState('');
+  // Barra fixa do celular: aparece depois do topo, some com o bloco do Manual na tela.
+  const [passouTopo, setPassouTopo] = useState(false);
+  const [manualNaTela, setManualNaTela] = useState(false);
+  // Prova social real (/api/prova-social): "X de cada 10…".
+  const [prova, setProva] = useState({ texto: null, depoimentos: [] });
+  // Ainda dentro dos 7 dias de preço especial de uma parceira (/api/parceira-da-analise): { nome, preco } | null.
+  const [parceira, setParceira] = useState(null);
+  // Link manual de reserva: alguns navegadores internos (Instagram/Facebook)
+  // bloqueiam o redirecionamento automático pro Mercado Pago sem gerar erro
+  // de JS nenhum — a pessoa só fica parada na mesma página. Guardando a URL
+  // aqui garante que sempre exista um link real e clicável como alternativa.
+  const [checkoutUrl, setCheckoutUrl] = useState(null);
+  const topoRef = useRef(null);
+  const manualRef = useRef(null);
+  const fimLeituraRef = useRef(null);
+  // Modal de e-mail inválido: o Pix guarda aqui como tentar de novo.
+  const tentarPixRef = useRef(null);
 
   // fetch
   useEffect(() => {
@@ -122,6 +197,8 @@ export default function ResultadoPage() {
         if (!mounted) return;
         setAnalise(data);
         try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
+        try { window.localStorage.setItem('ic_ultima_analise_id', id); } catch {}
+        salvarSeForMeu(dadosDaAnalise(data));
       } catch (e) {
         if (!mounted) return;
         setErro(e?.message || 'Erro ao carregar');
@@ -134,9 +211,43 @@ export default function ResultadoPage() {
     return () => { mounted = false; };
   }, [id]);
 
+  // contador real de análises geradas (prova social) — arredondado pra baixo, sem inventar número
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/stats')
+      .then((res) => res.json())
+      .then((data) => { if (mounted) setStatsCount(data?.count ?? null); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
+  // Preço especial de parceira (7 dias de R$27), se esta análise veio de um
+  // link /p/<codigo> e ainda está dentro do prazo. Mesmo cálculo dos 3
+  // checkouts (lib/parceiras.js) — nunca mostra um preço diferente do que
+  // será cobrado.
+  useEffect(() => {
+    let mounted = true;
+    if (!id) return;
+    fetch(`/api/parceira-da-analise?id=${id}`)
+      .then((res) => res.json())
+      .then((data) => { if (mounted) setParceira(data?.parceira || null); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [id]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetch('/api/prova-social')
+      .then((res) => res.json())
+      .then((d) => { if (mounted && d) setProva({ texto: d.texto || null, depoimentos: Array.isArray(d.depoimentos) ? d.depoimentos : [] }); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
+
   // polling de confirmação de pagamento — só ativa com ?pending=true (retorno do PIX/MP)
   useEffect(() => {
     if (!isPending || !id) return;
+    setPendingTimedOut(false);
     let mounted = true;
     let timer = null;
     let attempts = 0;
@@ -167,7 +278,7 @@ export default function ResultadoPage() {
       mounted = false;
       if (timer) clearTimeout(timer);
     };
-  }, [isPending, id, router]);
+  }, [isPending, id, router, pendingRetryKey]);
 
   // derived
   const signoFinal = useMemo(() => {
@@ -180,58 +291,29 @@ export default function ResultadoPage() {
     return analise.numero_vida || calcularNumeroVida(analise.data_nascimento);
   }, [analise]);
 
-  const diagnosticoParsed = useMemo(() => {
-    if (!analise?.diagnostico_gerado) return null;
-    try {
-      const p = JSON.parse(analise.diagnostico_gerado);
-      return { frase: p?.frase_diagnostico || null, combinacao: p?.combinacao || null };
-    } catch { return null; }
-  }, [analise]);
+  const amorParsed = useMemo(() => parseJson(analise?.amor_gerado, (p) => ({ headline: p?.headline || null, pattern: p?.pattern || null })), [analise]);
 
-  const amorParsed = useMemo(() => {
-    if (!analise?.amor_gerado) return null;
-    try {
-      const p = JSON.parse(analise.amor_gerado);
-      return { headline: p?.headline || null, pattern: p?.pattern || null };
-    } catch { return null; }
-  }, [analise]);
+  // "O que o seu Manual revela" (abaixo) só usa amor_gerado de verdade — ponto
+  // cego e dinheiro nunca têm texto da IA antes do pagamento (secoesReveladas,
+  // lib/resultadoManual.js). diagnostico_gerado/arquetipos_gerado não entram
+  // mais nesta página desde a oferta única (dez/2026): não faz sentido esperar
+  // por eles aqui.
+  const amorPronto = Boolean(analise?.amor_gerado);
 
-  const arquetiposParsed = useMemo(() => {
-    if (!analise?.arquetipos_gerado) return null;
-    try {
-      const p = JSON.parse(analise.arquetipos_gerado);
-      return { dominante: p?.dominante || null, emocional: p?.emocional || null, sombra: p?.sombra || null };
-    } catch { return null; }
-  }, [analise]);
+  const compatTeaser = useMemo(() => {
+    if (!signoFinal) return null;
+    const matches = getTopMatches(signoFinal, 1);
+    return matches[0] || null;
+  }, [signoFinal]);
 
-  const cartaTarot = useMemo(() => {
-    if (!analise?.carta_tarot) return null;
-    try { return JSON.parse(analise.carta_tarot); } catch { return null; }
-  }, [analise]);
+  const dados = useMemo(() => dadosDaAnalise(analise), [analise]);
 
-  const cartaTarotInterp = useMemo(() => {
-    if (!analise?.carta_tarot_interpretacao) return null;
-    try {
-      const p = JSON.parse(analise.carta_tarot_interpretacao);
-      return { titulo: p?.titulo || null, body: p?.body || null };
-    } catch { return null; }
-  }, [analise]);
-
-  const plano7Parsed = useMemo(() => {
-    if (!analise?.plano7_gerado) return null;
-    try {
-      const p = JSON.parse(analise.plano7_gerado);
-      return { headline: p?.headline || null, hook: p?.hook || null, days: Array.isArray(p?.days) ? p.days : [] };
-    } catch { return null; }
-  }, [analise]);
-
-  const iaCompleta = Boolean(
-    analise?.diagnostico_gerado && analise?.amor_gerado && analise?.arquetipos_gerado
-  );
-
-  // polling — refetch até diagnostico + amor + arquetipos chegarem (até 10 tentativas × 4s = 40s)
+  // polling — refetch até amor_gerado chegar (até 22 tentativas × 4s ≈ 90s;
+  // dez/2026: chamarClaude pode regenerar 1x quando acha problema de estilo,
+  // quase dobrando o tempo da seção mais lenta — ver REGRA_VOCABULARIO).
+  const MAX_RETRIES_IA = 22;
   useEffect(() => {
-    if (!analise || iaCompleta || retryCount >= 10) return;
+    if (!analise || amorPronto || retryCount >= MAX_RETRIES_IA) return;
     setRetrying(true);
     const timer = setTimeout(async () => {
       try {
@@ -242,945 +324,539 @@ export default function ResultadoPage() {
       setRetrying(false);
     }, 4000);
     return () => clearTimeout(timer);
-  }, [analise, retryCount, id]);
+  }, [analise, retryCount, id, amorPronto]);
 
-  // sticky CTA observer
+  // Barra fixa do celular: topo fora da tela e o bloco do Manual fora da tela.
   useEffect(() => {
     if (!analise) return;
-    const previewEl = document.querySelector('.preview-card');
-    const offerEl   = document.querySelector('.offer-card');
-    if (!previewEl || !offerEl) return;
-
-    const previewObs = new IntersectionObserver(
-      ([e]) => setShowSticky(!e.isIntersecting),
-      { threshold: 0 }
-    );
-    const offerObs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) setShowSticky(false); },
-      { threshold: 0.1 }
-    );
-    previewObs.observe(previewEl);
-    offerObs.observe(offerEl);
-    return () => { previewObs.disconnect(); offerObs.disconnect(); };
+    const topo = topoRef.current, manual = manualRef.current;
+    if (!topo || !manual) return;
+    const obsTopo = new IntersectionObserver(([e]) => setPassouTopo(!e.isIntersecting), { threshold: 0 });
+    const obsManual = new IntersectionObserver(([e]) => setManualNaTela(e.isIntersecting), { threshold: 0 });
+    obsTopo.observe(topo);
+    obsManual.observe(manual);
+    return () => { obsTopo.disconnect(); obsManual.disconnect(); };
   }, [analise]);
 
+  // Vindo do cadeado da Minha Área (/resultado/<id>#comprar): o conteúdo só
+  // aparece depois do fetch, então o navegador não acha a âncora sozinho.
+  useEffect(() => {
+    if (!analise || typeof window === 'undefined' || window.location.hash !== '#comprar') return;
+    const t = setTimeout(() => manualRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    return () => clearTimeout(t);
+  }, [analise]);
+
+  // Funil no GA4 (1x por visita cada), igual antes da oferta única (dez/2026)
+  // pra comparar a conversão antes/depois sem perder o histórico:
+  //   resultado_leitura_fim  — fim da leitura grátis (agora: logo depois do
+  //                            parágrafo + "o que o Manual revela")
+  //   resultado_oferta_vista — a oferta do Manual entrou na tela (bloco
+  //                            sempre 'completo' agora — só existe uma)
+  // Separa "não leu até o fim" de "leu e não viu a oferta" de "viu e não clicou".
+  // (A análise é recarregada enquanto a IA termina; a ref segura o "1x por visita".)
+  const funilRef = useRef({ leitura: false, oferta: false });
+  useEffect(() => {
+    if (!analise) return;
+    const obs = [];
+    const fim = fimLeituraRef.current;
+    if (fim && !funilRef.current.leitura) {
+      const o = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting || funilRef.current.leitura) return;
+        funilRef.current.leitura = true;
+        try { window?.gtag?.('event', 'resultado_leitura_fim', { event_category: 'engagement' }); } catch {}
+        o.disconnect();
+      });
+      o.observe(fim);
+      obs.push(o);
+    }
+    const ofertas = [[manualRef.current, 'completo']].filter(([el]) => el);
+    const o2 = new IntersectionObserver((entradas) => {
+      const e = entradas.find((x) => x.isIntersecting);
+      if (!e || funilRef.current.oferta) return;
+      funilRef.current.oferta = true;
+      const bloco = ofertas.find(([el]) => el === e.target)?.[1] || 'completo';
+      const pago = analise.payment_status === 'paid';
+      try { window?.gtag?.('event', 'resultado_oferta_vista', { event_category: 'engagement', bloco, pago }); } catch {}
+      if (!pago) contarEtapa(6); // viu a oferta do Manual (funil do quiz, migração 0039)
+      o2.disconnect();
+    }, { threshold: 0.2 });
+    ofertas.forEach(([el]) => o2.observe(el));
+    obs.push(o2);
+    return () => obs.forEach((o) => o.disconnect());
+  }, [analise]);
+
+  // Instrumentação: profundidade de rolagem — pra saber até onde a pessoa lê
+  // antes de desistir. Cada marco dispara só 1x por visita.
+  const firedDepthRef = useRef(new Set());
+  useEffect(() => {
+    if (!analise) return;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const doc = document.documentElement;
+        const scrollable = (doc.scrollHeight || 0) - doc.clientHeight;
+        const percent = scrollable > 0 ? Math.min(100, Math.round((window.scrollY / scrollable) * 100)) : 0;
+        [25, 50, 75, 100].forEach((marco) => {
+          if (percent >= marco && !firedDepthRef.current.has(marco)) {
+            firedDepthRef.current.add(marco);
+            try {
+              window?.gtag?.('event', 'resultado_scroll_depth', { event_category: 'engagement', percent: marco });
+            } catch {}
+          }
+        });
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [analise]);
+
+  // contador de urgência — ancorado no created_at real da análise (igual em
+  // qualquer aparelho/sessão) em vez de "15min a partir de quando abriu a
+  // página", que resetava sozinho e nunca mudava o preço de verdade.
+  useEffect(() => {
+    if (!analise?.created_at || typeof window === 'undefined') return;
+    const DURACAO_MS = 24 * 60 * 60 * 1000; // 24 horas — preço vale só no dia em que a análise foi gerada
+    const deadline = new Date(analise.created_at).getTime() + DURACAO_MS;
+    const tick = () => {
+      const rest = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+      setSecondsLeft(rest);
+      if (rest <= 0) setOfertaExpirada(true);
+    };
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [analise?.created_at]);
+
+  const countdownLabel = useMemo(() => rotuloContador(secondsLeft), [secondsLeft]);
+
   // compra
-  const handleComprar = async () => {
+  const handleShareWhatsapp = () => {
+    try { window?.gtag?.('event', 'compartilhar_whatsapp', { event_category: 'engagement' }); } catch {}
+    const shareUrl = `${window.location.origin}/?utm_source=whatsapp_share&utm_medium=referral`;
+    const text = `Acabei de fazer meu mapa (numerologia + astrologia) e o resultado foi certeiro ✨🔮 Faz o seu grátis aqui: ${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // Quando criar-checkout-mp recusa por e-mail inválido salvo na análise
+  // (ver app/api/criar-checkout-mp/route.js), guarda a mensagem aqui em vez
+  // do alert() genérico — o modal abaixo deixa corrigir sem refazer o quiz.
+  const [emailCorrecaoInfo, setEmailCorrecaoInfo] = useState(null);
+  const [novoEmailInput, setNovoEmailInput] = useState('');
+
+  const handleComprar = async (emailCorrigido) => {
+    if (ehPresente && !emailValido(presenteEmail)) {
+      alert('Digite um email válido pra quem vai receber o presente.');
+      return;
+    }
     setProcessando(true);
+    // Antes era hardcoded (47/97) — divergia do preço real fora da janela.
+    // precoAtual já é a fonte de verdade (lib/preco.js) usada no botão/CTA.
+    const valorTotal = precoAtual;
     try {
-      try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', value: 47, currency: 'BRL' }); } catch {}
+      try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', metodo: 'cartao', value: valorTotal, currency: 'BRL' }); } catch {}
+      try { window?.fbq?.('track', 'InitiateCheckout', { value: valorTotal, currency: 'BRL' }); } catch {}
+      contarEtapa(7); // clicou em comprar (funil do quiz, migração 0039)
       const response = await fetch('/api/criar-checkout-mp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ analiseId: id }),
+        body: JSON.stringify({
+          analiseId: id,
+          ...(ehPresente && { presenteEmail: presenteEmail.trim(), presenteDe: presenteDe.trim() }),
+          ...(emailCorrigido && { emailCorrigido }),
+          // client_id + session_id desta sessão e gclid (só com aceite de cookies)
+          atribuicao: await coletarAtribuicao(),
+        }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data?.details || data?.error || 'Erro ao abrir checkout');
-      const checkoutUrl = data?.url || data?.sandbox_url;
-      if (checkoutUrl) { window.location.href = checkoutUrl; return; }
-      throw new Error('Checkout sem URL');
+      if (!response.ok) {
+        if (data?.error === 'email_invalido') {
+          setEmailCorrecaoInfo({ mensagem: data?.mensagem || 'O e-mail salvo parece inválido.' });
+          setNovoEmailInput(emailCorrigido || data?.emailAtual || '');
+          return;
+        }
+        throw new Error(data?.details || data?.error || 'Erro ao abrir checkout');
+      }
+      const url = data?.url || data?.sandbox_url;
+      if (!url) throw new Error('Checkout sem URL');
+      setEmailCorrecaoInfo(null);
+      // Guarda a URL antes de tentar redirecionar: se o redirecionamento
+      // automático for bloqueado silenciosamente (sem lançar erro nenhum),
+      // o link manual abaixo continua disponível pra pessoa tocar.
+      setCheckoutUrl(url);
+      window.location.href = url;
+      return;
     } catch (e) {
       console.error('Erro no checkout:', e);
+      // 10 pessoas clicaram em comprar nos últimos 30 dias e nenhuma gerou
+      // mp_preference_id no banco — sem acesso a log de produção, esse evento
+      // é o único jeito de ver a mensagem de erro real na próxima vez que
+      // isso acontecer.
+      try { window?.gtag?.('event', 'erro_checkout', { event_category: 'error', erro: String(e?.message || e).slice(0, 100) }); } catch {}
       alert(e?.message || 'Erro. Tente novamente.');
     } finally { setProcessando(false); }
   };
 
+  const handleConfirmarNovoEmail = () => {
+    const trimmed = novoEmailInput.trim();
+    if (!emailValido(trimmed)) {
+      alert('Digite um e-mail válido.');
+      return;
+    }
+    if (emailCorrecaoInfo?.metodo === 'pix' && tentarPixRef.current) {
+      setEmailCorrecaoInfo(null);
+      tentarPixRef.current(trimmed);
+      return;
+    }
+    handleComprar(trimmed);
+  };
+
+  // PixManual: e-mail salvo inválido → mesmo modal; confirmar gera o Pix de novo.
+  const pixEmailInvalido = (info, tentarDeNovo) => {
+    tentarPixRef.current = tentarDeNovo;
+    setEmailCorrecaoInfo({ mensagem: info?.mensagem || 'O e-mail salvo parece inválido.', metodo: 'pix' });
+    setNovoEmailInput(info?.emailAtual || '');
+  };
+
+  // Previsão do Ano e Human Design não têm mais compra nenhuma (nov/2026): vêm
+  // nos 30 dias do Intuitive Completo que acompanham o Manual, e depois com a
+  // assinatura (lib/planos.js). Quem comprou antes continua com acesso.
+
   // loading / erro
   if (loading) {
     return (
-      <div className="wrap">
-        <style jsx global>{globalCss}</style>
-        <div id="stars" className="stars" />
-        <div className="center">
-          <div className="spinner" />
-          <p className="muted">Carregando seu resultado…</p>
+      <Pagina>
+        <div className={r.centro}>
+          <div className={r.spinner} />
+          <p className={r.texto}>Carregando seu Mapa…</p>
         </div>
-      </div>
+      </Pagina>
     );
   }
 
   if (erro || !analise) {
     return (
-      <div className="wrap">
-        <style jsx global>{globalCss}</style>
-        <div id="stars" className="stars" />
-        <div className="center">
-          <h1 style={{ marginBottom: 10 }}>Ops…</h1>
-          <p className="muted">{erro || 'Erro ao carregar'}</p>
-          <button className="btn" onClick={() => router.push('/')}>Voltar</button>
+      <Pagina>
+        <div className={r.centro}>
+          <h1 className={r.centroTitulo}>Ops…</h1>
+          <p className={r.texto}>{erro || 'Erro ao carregar'}</p>
+          <button className={r.btn} onClick={() => router.push('/')}>Voltar</button>
         </div>
-      </div>
+      </Pagina>
     );
   }
 
   if (isPending && !pendingTimedOut) {
     return (
-      <div className="wrap">
-        <style jsx global>{globalCss}</style>
-        <div id="stars" className="stars" />
-        <div className="center">
-          <div className="spinner" />
-          <p className="muted">Confirmando seu pagamento…</p>
-          <p className="muted" style={{ fontSize: 14 }}>Isso pode levar alguns instantes.</p>
+      <Pagina>
+        <div className={r.centro}>
+          <div className={r.spinner} />
+          <p className={r.texto}>Confirmando seu pagamento…</p>
+          <p className={r.rotulo}>Isso pode levar alguns instantes.</p>
         </div>
-      </div>
+      </Pagina>
     );
   }
 
   if (isPending && pendingTimedOut) {
     return (
-      <div className="wrap">
-        <style jsx global>{globalCss}</style>
-        <div id="stars" className="stars" />
-        <div className="center">
-          <h1 style={{ marginBottom: 10 }}>Quase lá…</h1>
-          <p className="muted">
+      <Pagina>
+        <div className={r.centro}>
+          <h1 className={r.centroTitulo}>Quase lá…</h1>
+          <p className={r.texto} style={{ maxWidth: 460 }}>
             Ainda estamos confirmando seu pagamento — isso pode levar alguns minutos.
-            Você também vai receber o link do seu manual por e-mail assim que for confirmado.
+            Você também vai receber o link do seu Manual por e-mail assim que for confirmado.
           </p>
+          <button className={r.btn} onClick={() => setPendingRetryKey((k) => k + 1)}>
+            Verificar de novo
+          </button>
+          <Link href={`/resultado/${id}`} className={r.link}>Voltar para a oferta</Link>
         </div>
-      </div>
+      </Pagina>
     );
   }
 
   const firstName = pickFirstName(analise.nome);
+  const pago = analise.payment_status === 'paid';
+  // "mais de X" sempre arredondado pra baixo (nunca infla o número real); só mostra a partir de um mínimo plausível
+  const roundedStatsCount = statsCount && statsCount >= 15 ? Math.floor(statsCount / 10) * 10 : null;
+  // Preço de verdade, não só visual: depois que a janela de 24h expira, o
+  // preço de lançamento acaba de fato — lib/preco.js é a fonte única dessa
+  // regra, usada aqui e nos dois checkouts (MP e Stripe), então nunca fica
+  // um valor exibido diferente do que é cobrado.
+  // Com preço especial de parceira (7 dias de R$27 em vez de 24h), o preço
+  // vem pronto do servidor — nunca mostra algo diferente do cobrado.
+  const precoAtual = parceira ? parceira.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA);
+  const precoTotal = precoAtual;
+  const rotuloComprar = `Desbloquear o Manual do seu Mapa · ${brl(precoAtual)}`;
+  const arquetipo = signoFinal && numeroVidaFinal
+    ? getArquetipoPrincipal({ signo: signoFinal, numeroVida: numeroVidaFinal, objetivoPrincipal: analise.objetivo_principal })
+    : null;
+  // Oferta única (dez/2026): 3 seções reveladas (ponto cego, amor, dinheiro)
+  // em vez da lista das 15 — amor já tem texto real da IA desde o quiz
+  // (amor_gerado); ponto cego e dinheiro só ganham o deles depois do
+  // pagamento (gerar-manual-completo), então mostram a descrição real da
+  // seção, sem fingir ser a frase final.
+  const revela = !pago ? secoesReveladas({ signo: signoFinal, numero: numeroVidaFinal, amor: amorParsed }) : [];
+  // Manual pago há menos de 30 dias = Seu Dia Completo de cortesia (Termos, seção 5).
+  const cortesiaAtiva = pago && analise.paid_at && Date.now() - new Date(analise.paid_at).getTime() < 30 * 86400000;
+  const mostrarBarra = !pago && passouTopo && !manualNaTela;
 
   return (
-    <div className="wrap">
-      <style jsx global>{globalCss}</style>
-      <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:wght@300;400;500&display=swap" rel="stylesheet" />
-      <div id="stars" className="stars" />
+    <Pagina>
+      <SiteNav active="meu-mapa" />
 
-      <div className="container">
-
-        {/* ══ BLOCO 1 — HERO ══ */}
-        <div className="hero">
-          <h1 className="hero-title">{firstName}, olha o que apareceu no seu mapa.</h1>
-
-          {/* Pills de signos */}
-          <div className="pills pills-signos">
-            {signoFinal        && <span className="pill pill-signo">☀️ {signoFinal} (Sol)</span>}
-            {analise.signo_lua        && <span className="pill pill-signo">🌙 Lua em {analise.signo_lua}</span>}
-            {analise.signo_ascendente && <span className="pill pill-signo">⬆️ Asc. em {analise.signo_ascendente}</span>}
-            {analise.signo_venus      && <span className="pill pill-signo">💞 Vênus em {analise.signo_venus}</span>}
-            {analise.signo_marte      && <span className="pill pill-signo">⚔️ Marte em {analise.signo_marte}</span>}
-          </div>
-
-          {/* Pills de números */}
-          <div className="pills pills-numeros">
-            {numeroVidaFinal           && <span className="pill pill-numero">🔢 Vida: {numeroVidaFinal}</span>}
-            {analise.numero_alma       && <span className="pill pill-numero">🔢 Alma: {analise.numero_alma}</span>}
-            {analise.numero_expressao  && <span className="pill pill-numero">🔢 Expressão: {analise.numero_expressao}</span>}
-            {analise.ano_pessoal       && <span className="pill pill-numero">📅 Ano Pessoal: {analise.ano_pessoal}</span>}
-          </div>
+      {/* Pagamento recusado no MP — volta aqui via back_urls.failure */}
+      {pagamentoRecusado && (
+        <div className={r.banner} role="alert">
+          <strong>Seu pagamento não foi aprovado.</strong> Tente outro cartão ou pague com Pix — costuma ser mais rápido e sem recusa.
         </div>
+      )}
 
-        {/* ══ BLOCO 2 — PREVIEW ══ */}
-        {analise.preview_gerado && (
-          <div className="preview-card">
-            <p className="preview-quote">"{analise.preview_gerado}"</p>
-            <hr className="preview-divider" />
-            <p className="micro-pergunta">Isso te descreveu?</p>
-          <button
-            className="mini-cta-link"
-            onClick={() => document.querySelector('.offer-card')?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            Ver meu diagnóstico completo →
-          </button>
+      {/* ══ 1. TOPO COMPACTO (dez/2026, oferta única) — nome + convergência +
+          tensão. O céu é só uma faixa pequena, não a tela toda; o card de
+          compartilhar do SinteseMapa foi pro rodapé (compacto). ══ */}
+      <header ref={topoRef} className={r.hero}>
+        {dados && <CeuFundo dados={dados} />}
+        <div className={r.heroVeu} aria-hidden="true" />
+        <div className={r.heroConteudo}>
+          <div className={r.heroTexto}>
+            <span className={r.eyebrow}>Seu Mapa</span>
+            <h1 className={`${r.nome} ${firstName.length > 7 ? r.nomeLongo : ''}`}>{firstName || 'Você'}</h1>
+            {arquetipo && <p className={r.arquetipo}>{arquetipo.nome}</p>}
+            {dados
+              ? <ExtrasTopo dados={dados} signo={signoFinal} numero={numeroVidaFinal} />
+              : <p className={r.chips}>{[signoFinal, numeroVidaFinal].filter(Boolean).join(' · ')}</p>}
+          </div>
+          {numeroVidaFinal ? (
+            <div className={r.heroNumero} aria-hidden="true">
+              <span className={r.numeroGrande}>{numeroVidaFinal}</span>
+              <span className={r.rotulo}>Número de vida</span>
+            </div>
+          ) : null}
         </div>
-        )}
+      </header>
 
-        {/* spinner de polling enquanto diagnóstico + amor + arquétipos não chegarem */}
-        {!iaCompleta && (retrying || retryCount < 3) && (
-          <div className="gerando-card">
-            <div className="gerando-spinner" />
-            <p className="gerando-text">Gerando seu diagnóstico…</p>
-            <p className="gerando-sub">Isso leva alguns segundos.</p>
+      <main className={r.corpo}>
+
+        {dados && <SinteseMapa dados={dados} id={id} pago={pago} compacto />}
+
+        {/* ══ 2. LEITURA GRÁTIS — 1 parágrafo (dez/2026, oferta única) ══ */}
+        <section className={r.secao} aria-labelledby="leitura">
+          <div className={r.secaoTopo}>
+            <span className={r.eyebrow}>Sua leitura grátis</span>
+            <h2 id="leitura" className={r.h2}>{firstName}, olha o que apareceu <em>no seu mapa</em></h2>
           </div>
-        )}
-
-        {/* ══ BLOCO 3 — DIAGNÓSTICO (parcial) ══ */}
-        {diagnosticoParsed && (
-          <div className="section-card">
-            <div className="section-label">Seu Diagnóstico Profundo</div>
-            {diagnosticoParsed.frase && (
-              <p className="frase-destaque">"{diagnosticoParsed.frase}"</p>
-            )}
-            {diagnosticoParsed.combinacao && (
-              <div className="content-fade" style={{ maxHeight: '140px' }}>
-                <p className="body-text">{truncateAtWord(diagnosticoParsed.combinacao, 260)}</p>
-              </div>
-            )}
-            <div className="locked-card">
-              <div className="locked-icon">🔒</div>
-              <p className="locked-text">
-                O mecanismo que mantém esse ciclo rodando e o ajuste que muda o resultado estão no diagnóstico completo.
-              </p>
-              <button className="btn-cta" onClick={handleComprar} disabled={processando}>
-                {processando ? '⏳ Abrindo…' : 'DESBLOQUEAR MEU MANUAL — R$ 47'}
-              </button>
-              <p className="pos-compra" style={{ marginTop: 10 }}>
-                Após o pagamento, você receberá o link do seu manual por email em poucos minutos. Verifique também a caixa de spam.
-              </p>
+          {analise.preview_gerado ? (
+            <p className={r.citacao}>“{semAspas(analise.preview_gerado)}”</p>
+          ) : (retrying || retryCount < MAX_RETRIES_IA) && (
+            <div className={r.gerando}>
+              <div className={r.spinner} />
+              <span>Gerando a sua leitura… leva alguns segundos.</span>
             </div>
-          </div>
-        )}
-
-        {/* ══ IMAGEM IA (Pollinations) + fallback SVG ══ */}
-        {cartaTarot && (
-          <div style={{ position: 'relative', marginTop: 28, borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(212,168,83,0.2)', aspectRatio: '1200/630', background: 'linear-gradient(135deg, #0a0118 0%, #2d0a4e 50%, #0d0125 100%)' }}>
-            {/* Imagem real ou fallback SVG enquanto gera */}
-            <img
-              src={analise.imagem_ia_url || `/api/og/${id}`}
-              alt=""
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            />
-            {/* Overlay com nome + carta via HTML/CSS */}
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(5,0,15,0.85) 0%, rgba(5,0,15,0.05) 55%, rgba(5,0,15,0.4) 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', padding: 28, gap: 8 }}>
-              <p style={{ fontFamily: 'Georgia, serif', fontSize: 22, fontWeight: 700, color: '#f0eff4', margin: 0, textAlign: 'center', textShadow: '0 2px 14px rgba(0,0,0,0.9)' }}>{firstName}</p>
-              <p style={{ fontSize: 13, color: 'rgba(240,200,112,0.85)', letterSpacing: '0.08em', textTransform: 'uppercase', margin: 0 }}>
-                {cartaTarot.simbolo} {cartaTarot.nome}{cartaTarot.invertida ? ' — Invertida' : ''}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ══ BLOCO 4 — AMOR (parcial) ══ */}
-        {amorParsed && (
-          <div className="section-card">
-            <div className="section-label">Seu Padrão no Amor</div>
-            {amorParsed.headline && (
-              <p className="amor-headline">"{amorParsed.headline}"</p>
-            )}
-            {amorParsed.pattern && (
-              <div className="content-fade content-fade-sm" style={{ maxHeight: '120px' }}>
-                <p className="body-text">{truncateAtWord(amorParsed.pattern, 200)}</p>
-              </div>
-            )}
-            <div className="locked-card locked-card-quiet">
-              <p className="locked-text">
-                O que parar de fazer e o que começar no amor está no manual completo.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* ══ BLOCO A — MAPA DO DINHEIRO ══ */}
-        {analise.dinheiro_gerado ? (() => {
-          let dinheiroParsed = null;
-          try { dinheiroParsed = JSON.parse(analise.dinheiro_gerado); } catch {}
-          return dinheiroParsed ? (
-            <div className="section-card">
-              <div className="section-label">Seu Mapa do Dinheiro</div>
-              {dinheiroParsed.headline && (
-                <p className="amor-headline">"{dinheiroParsed.headline}"</p>
-              )}
-              {dinheiroParsed.pattern && (
-                <div className="content-fade content-fade-sm" style={{ maxHeight: '120px' }}>
-                  <p className="body-text">{truncateAtWord(dinheiroParsed.pattern, 200)}</p>
-                </div>
-              )}
-              <div className="locked-card locked-card-quiet">
-                <p className="locked-text">
-                  Seus bloqueios financeiros e o caminho para destravar estão no manual completo.
-                </p>
-              </div>
-            </div>
-          ) : null;
-        })() : (
-          <div className="section-card">
-            <div className="section-label">Seu Mapa do Dinheiro</div>
-            <p className="amor-headline">"Seus bloqueios financeiros ocultos"</p>
-            <div className="locked-card">
-              <div className="locked-icon">🔒</div>
-              <p className="locked-text">
-                Seus bloqueios financeiros e o caminho para destravar estão no manual completo.
-              </p>
-              <button className="btn-cta" onClick={handleComprar} disabled={processando}>
-                {processando ? '⏳ Abrindo…' : 'DESBLOQUEAR MEU MANUAL — R$ 47'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ══ BLOCO B — RITUAIS ══ */}
-        <div className="section-card">
-          <div className="section-label">3 Rituais Para Seu Perfil</div>
-          <div className="arq-grid">
-            {[
-              { emoji: '🕯️', label: 'Ritual de Clareza' },
-              { emoji: '🌊', label: 'Ritual de Limpeza' },
-              { emoji: '🔮', label: 'Ritual de Ativação' },
-            ].map(({ emoji, label }) => (
-              <div key={label} className="arq-card">
-                <div className="arq-emoji">{emoji}</div>
-                <div className="arq-label">{label}</div>
-                <div className="arq-desc-wrap">
-                  <p className="arq-desc blur-content">ritual personalizado para o seu perfil</p>
-                  <div className="arq-overlay">Desbloqueie no manual</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ══ BLOCO 5 — ARQUÉTIPOS ══ */}
-        {arquetiposParsed && (
-          <div className="section-card">
-            <div className="section-label">Seus 3 Arquétipos</div>
-            <div className="arq-grid">
-              {[
-                { emoji: '🔥', label: 'Dominante', data: arquetiposParsed.dominante },
-                { emoji: '💧', label: 'Emocional',  data: arquetiposParsed.emocional },
-                { emoji: '🌑', label: 'Sombra',     data: arquetiposParsed.sombra },
-              ].map(({ emoji, label, data }) => data && (
-                <div key={label} className="arq-card">
-                  <div className="arq-emoji">{emoji}</div>
-                  <div className="arq-label">{label}</div>
-                  <div className="arq-nome">{data.nome}</div>
-                  <div className="arq-desc-wrap">
-                    <p className="arq-desc blur-content">{data.descricao}</p>
-                    <div className="arq-overlay">Desbloqueie no manual</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ══ BLOCO TAROT — teaser carta ══ */}
-        {cartaTarot && (
-          <div className="section-card" style={{ background: 'linear-gradient(135deg, rgba(17,7,32,0.85) 0%, rgba(55,15,90,0.3) 100%)', borderColor: 'rgba(212,168,83,0.25)' }}>
-            <div className="section-label" style={{ color: '#f0c870' }}>Sua Carta do Dia</div>
-            {cartaTarotInterp?.titulo && (
-              <p className="amor-headline">"{cartaTarotInterp.titulo}"</p>
-            )}
-            {cartaTarotInterp?.body && (
-              <div className="content-fade content-fade-sm" style={{ maxHeight: '120px' }}>
-                <p className="body-text">{firstSentences(cartaTarotInterp.body, 2)}</p>
-              </div>
-            )}
-            <div className="locked-card" style={{ borderColor: 'rgba(212,168,83,0.25)' }}>
-              <div className="locked-icon">🔒</div>
-              <p className="locked-text">
-                A interpretação completa de como {cartaTarot.nome}{cartaTarot.invertida ? ' Invertida' : ''} se conecta ao seu perfil e objetivo está no manual completo.
-              </p>
-              <button className="btn-cta" onClick={handleComprar} disabled={processando}>
-                {processando ? '⏳ Abrindo…' : 'DESBLOQUEAR MEU MANUAL — R$ 47'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ══ BLOCO 6 — PLANO 7 DIAS (parcial) ══ */}
-        {plano7Parsed && plano7Parsed.days.length > 0 && (
-          <div className="section-card">
-            <div className="section-label">Seu Plano de 7 Dias</div>
-            {plano7Parsed.hook && <p className="plano-hook">{plano7Parsed.hook}</p>}
-            <ul className="days-list">
-              {plano7Parsed.days.map((day, i) => (
-                <li key={i} className={i >= 1 ? 'day-item day-blurred' : 'day-item'}>
-                  {day}
-                </li>
-              ))}
-            </ul>
-            <p className="plano-lock-note">Os 6 dias restantes estão no manual completo.</p>
-          </div>
-        )}
-
-        {/* ══ SOCIAL PROOF ══ */}
-        <div className="section-card social-proof-card">
-          <p className="social-proof-text">✨ Mais de 25 análises geradas este mês</p>
-        </div>
-
-        {/* ══ BLOCO C — O QUE TEM NO MANUAL ══ */}
-        <div className="section-card">
-          <div className="section-label">O Que Tem no Seu Manual</div>
-          <ul className="manual-index-list">
-            {[
-              { check: true,  label: 'Seu Mapa Completo' },
-              { check: true,  label: 'Diagnóstico Profundo' },
-              { check: false, label: 'Tipo de Pessoa (quem você é quando está no eixo — e fora dele)' },
-              { check: true,  label: '3 Arquétipos' },
-              { check: false, label: 'Objetivo do Ciclo Atual' },
-              { check: false, label: 'Leitura Integrada (o que te potencializa vs. o que te sabota)' },
-              { check: false, label: 'Seu Ponto Cego' },
-              { check: false, label: 'Bloqueios Invisíveis (com passos de destravamento)' },
-              { check: true,  label: 'Plano de 7 Dias' },
-              { check: true,  label: '3 Rituais Personalizados' },
-              { check: true,  label: 'Padrão no Amor (com "pare de fazer" e "comece a fazer")' },
-              { check: true,  label: 'Mapa do Dinheiro (bloqueios e ações práticas)' },
-              { check: false, label: 'Calendário de 30 Dias (dia a dia detalhado)' },
-              { check: false, label: 'Fechamento e Mantra Pessoal' },
-            ].map(({ check, label }) => (
-              <li key={label} className={`manual-index-item ${check ? 'manual-index-seen' : 'manual-index-locked'}`}>
-                <span className="manual-index-icon">{check ? '👁️' : '🔒'}</span>
-                {label}
-                {check && <span className="manual-index-tag"> — prévia liberada</span>}
-              </li>
-            ))}
-          </ul>
-          <p className="manual-index-footer">Você viu fragmentos de 7 seções. Seu manual completo tem 14 seções e 30+ páginas escritas só pra você.</p>
-        </div>
-
-        {/* ══ BLOCO 7 — OFERTA FINAL ══ */}
-        <div className="card offer-card">
-          <div className="offer-badge-sm">Seu plano completo</div>
-          <p className="ancora-valor">14 seções personalizadas · 30+ páginas · feito só pra você</p>
-          <div className="offer-price-row">
-            <span className="price-old-sm">de R$ 97,00</span>
-            <span className="price-now-sm">por R$ 47,00</span>
-          </div>
-          <ul className="list-check compact offer-list">
-            <li>✓ Diagnóstico profundo do seu padrão</li>
-            <li>✓ Mapa do amor (seu padrão afetivo real)</li>
-            <li>✓ Mapa do dinheiro (bloqueios e direção)</li>
-            <li>✓ Plano de 7 dias personalizado</li>
-            <li>✓ Calendário de 30 dias</li>
-            <li>✓ 3 rituais específicos pro seu perfil</li>
-          </ul>
-          <div className="manual-preview-note">
-            📖 Seu manual tem 14 seções escritas exclusivamente para {firstName}. Nenhum outro manual é igual ao seu.
-          </div>
-          <button className="btn-cta" onClick={handleComprar} disabled={processando}>
-            {processando ? '⏳ Abrindo…' : 'DESBLOQUEAR MEU MANUAL — R$ 47'}
-          </button>
-          <p className="pos-compra">
-            Após o pagamento, você receberá o link do seu manual por email em poucos minutos. Verifique também a caixa de spam.
-          </p>
-          <div className="garantia-nova">
-            <div className="garantia-icon">🛡️</div>
-            <div className="garantia-titulo">Garantia de 7 dias sem risco</div>
-            <p className="garantia-desc">Se o manual não trouxer clareza real sobre seu padrão, devolvemos 100%. Sem perguntas, sem burocracia.</p>
-          </div>
-          {analise.ano_pessoal && (
-            <p className="countdown-real">
-              ⏳ Seu Ano Pessoal é {analise.ano_pessoal}. Essa análise reflete seu ciclo atual — quanto antes aplicar, mais resultado no tempo certo.
-            </p>
           )}
-          <p className="pos-compra">Após o pagamento, seu manual aparece na tela e você recebe o link por email. Verifique também sua caixa de spam.</p>
-        </div>
+          <div ref={fimLeituraRef} aria-hidden="true" />
+        </section>
 
-        {/* ══ AUTORIDADE ══ */}
-        <p className="autoridade-text">
-          Análise gerada combinando astrologia clássica, numerologia pitagórica e padrões comportamentais. Cada manual é único — gerado exclusivamente para o seu perfil.
-        </p>
+        {/* ══ 3. O QUE O SEU MANUAL REVELA — 3 seções, começo real + resto borrado ══ */}
+        {/* Espera o amor_gerado de verdade (até ~90s de polling) em vez de
+            mostrar a descrição genérica da seção e trocar depois sem aviso —
+            ninguém vê essa seção "errada" enquanto a IA ainda está terminando. */}
+        {!pago && (
+          <section className={r.secao} aria-labelledby="revela">
+            <div className={r.secaoTopo}>
+              <span className={r.eyebrow}>O Manual do seu Mapa</span>
+              <h2 id="revela" className={r.h2}>O que o seu Manual <em>revela</em></h2>
+            </div>
+            {amorPronto || retryCount >= MAX_RETRIES_IA ? (
+              <div className={r.linhas}>
+                {revela.map((s) => (
+                  <div key={s.chave} className={r.linhaLeitura}>
+                    <span className={r.rotulo}>{s.rotulo}</span>
+                    <p className={r.linhaTitulo}>{s.titulo}</p>
+                    <p className={r.texto}>{s.texto}</p>
+                    <p className={r.borrado} aria-hidden="true">{s.borrado}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className={r.gerando}>
+                <div className={r.spinner} />
+                <span>Terminando a sua leitura… leva alguns segundos.</span>
+              </div>
+            )}
+          </section>
+        )}
 
-        {/* ══ BLOCO 8 — REFORÇO ══ */}
-        <div className="reforco-block">
-          <p className="reforco-text">Se as 3 primeiras frases já te descreveram, imagina o diagnóstico completo.</p>
-          <button className="btn-cta btn-cta-sm" onClick={handleComprar} disabled={processando}>
-            {processando ? '⏳ Abrindo…' : 'DESBLOQUEAR MEU MANUAL — R$ 47'}
-          </button>
-          <p className="pos-compra" style={{ marginTop: 10 }}>
-            Após o pagamento, você receberá o link do seu manual por email em poucos minutos. Verifique também a caixa de spam.
-          </p>
-        </div>
+        {/* ══ 4. A OFERTA (#comprar) — uma só, sem concorrência ══ */}
+        <section ref={manualRef} id="comprar" className={`${r.secao} ${r.manual}`} aria-labelledby="manual">
+          <div className={r.secaoTopo}>
+            <span className={r.eyebrow}>{pago ? 'Liberado' : 'O Manual do seu Mapa'}</span>
+            <h2 id="manual" className={r.h2}>
+              {pago ? <>O seu Manual <em>já está liberado</em></> : <>15 seções escritas <em>só pra {firstName || 'você'}</em></>}
+            </h2>
+          </div>
 
-        <div className="footer-note">
-          <div className="muted">Precisa de ajuda? Email: <strong>conceptintuitive@gmail.com</strong></div>
-        </div>
+          {pago ? (
+            <div className={r.oferta}>
+              <span className={r.liberado}>Pago · acesso liberado</span>
+              <p className={r.texto}>As 15 seções estão prontas pra você ler, quantas vezes quiser.</p>
+              <Link className={`${r.btn} ${r.btnLargo}`} href={`/manual/${id}`}>Abrir meu Manual</Link>
+              {cortesiaAtiva && <p className={r.nota}>Com ele vêm {BONUS_MANUAL}, sem cobrança e sem renovação automática.</p>}
+            </div>
+          ) : (
+            <div className={r.oferta}>
+              <div className={r.precoLinha}>
+                {!ofertaExpirada && <span className={r.precoDe}>de R$ {PRECO_MANUAL_PADRAO},00</span>}
+                <span className={r.precoPor}>{brl(precoAtual)}</span>
+              </div>
+              {parceira && <p className={r.contador}>preço especial da {parceira.nome}</p>}
+              {!ofertaExpirada && countdownLabel && (
+                <p className={r.contador}>
+                  R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
+                </p>
+              )}
+              {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
+              {/* Pix aqui mesmo (QR + copia-e-cola, 1 toque); cartão pelo checkout de sempre. */}
+              <PixManual
+                analiseId={id}
+                valor={precoTotal}
+                incluirTier2={false}
+                presente={ehPresente && presenteEmail ? { email: presenteEmail, de: presenteDe } : null}
+                onEmailInvalido={pixEmailInvalido}
+              />
+              <button type="button" className={`${r.btnSec} ${r.btnLargo}`} onClick={() => handleComprar()} disabled={processando}>
+                {processando ? 'Abrindo…' : `Pagar com cartão · ${brl(precoTotal)}`}
+              </button>
+              <p className={r.nota}>Pix: o Manual abre aqui mesmo assim que o pagamento cair. Cartão: o link chega por e-mail em poucos minutos (confira o spam).</p>
+              <div className={r.garantia}>
+                <span className={r.garantiaTitulo}>Garantia de 7 dias</span>
+                <p className={r.nota}>Se o Manual não trouxer clareza real sobre o seu padrão, devolvemos 100%. Sem perguntas.</p>
+              </div>
+              {roundedStatsCount && <p className={r.prova}>Mais de {roundedStatsCount} mapas feitos por aqui</p>}
+            </div>
+          )}
+        </section>
 
-      </div>
+        {/* ══ 5. COMPARTILHAR — depois da oferta, não antes ══ */}
+        <section className={r.secao} aria-label="Compartilhar">
+          <div className={r.fimLinhas}>
+            <div className={r.fimLinha}>
+              <span className={r.rotulo}>Compartilhar</span>
+              <p className={r.linhaTitulo}>O seu número, no story</p>
+              <div className={r.compartilhar}>
+                <BotaoCompartilharStory analiseId={id} pago={pago} numero={numeroVidaFinal} origem="resultado" className={r.btnSec} />
+                <button type="button" className={r.btnSec} onClick={handleShareWhatsapp}>Mandar pra uma amiga</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      {/* ══ STICKY CTA — mobile only ══ */}
-      {showSticky && (
-        <div className="sticky-bar">
-          <button
-            className="sticky-btn"
-            onClick={() => document.querySelector('.offer-card')?.scrollIntoView({ behavior: 'smooth' })}
-          >
-            VER DIAGNÓSTICO COMPLETO →
+        {dados && <VoceTambem dados={dados} atual="resultado" visual="ma" />}
+
+        <section className={r.secao} aria-labelledby="faq">
+          <div className={r.secaoTopo}>
+            <h2 id="faq" className={r.h2}>Perguntas frequentes</h2>
+          </div>
+          <div className={r.faq}>
+            {faqResultado({ testeAtivo: TESTE_SEU_DIA_ATIVO }).map((f) => (
+              <details key={f.q} className={r.faqItem}>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* ══ RODAPÉ ══ (dez/2026, oferta única) — o Intuitive Completo e o
+            Seu Dia saíram da página porque já vêm com o Manual (e o Seu Dia
+            continua em /seu-dia e nos e-mails do quiz); compatibilidade,
+            presente e refazer o mapa ficam aqui, discretos, sem competir
+            com a oferta acima. */}
+        <footer className={r.rodape}>
+          <p>Precisa de ajuda? <strong>conceptintuitive@gmail.com</strong></p>
+          <div className={r.rodapeLinks}>
+            {compatTeaser && <Link className={r.link} href="/compatibilidade">Testar compatibilidade com alguém</Link>}
+            {!pago && !presenteAberto && (
+              <button type="button" className={r.link} onClick={() => { setPresenteAberto(true); setEhPresente(true); }}>
+                Dar um Manual de presente
+              </button>
+            )}
+            <Link href="/?refazer=1" className={r.link}>Refazer meu mapa com outros dados</Link>
+          </div>
+          {!pago && presenteAberto && (
+            <div className={r.presente}>
+              <span className={r.rotulo}>Dar um Manual de presente</span>
+              <p className={r.nota}>O Manual continua sendo sobre os dados que você preencheu; o acesso vai direto pro e-mail abaixo, com uma mensagem de presente.</p>
+              <label className={r.presenteCheck}>
+                <input type="checkbox" checked={ehPresente} onChange={(e) => setEhPresente(e.target.checked)} />
+                <span>É um presente pra outra pessoa</span>
+              </label>
+              {ehPresente && (
+                <>
+                  <input type="email" className={r.campo} placeholder="E-mail de quem vai receber" value={presenteEmail} onChange={(e) => setPresenteEmail(e.target.value)} />
+                  <input type="text" className={r.campo} placeholder="Seu nome (aparece no e-mail, opcional)" value={presenteDe} onChange={(e) => setPresenteDe(e.target.value)} />
+                </>
+              )}
+              <button type="button" className={r.btnSec} onClick={() => handleComprar()} disabled={processando}>
+                {processando ? 'Abrindo…' : ehPresente ? `Comprar de presente · ${brl(precoTotal)}` : rotuloComprar}
+              </button>
+            </div>
+          )}
+        </footer>
+      </main>
+
+      {/* Oráculo: só com ?chat=1 (link do /oraculo) */}
+      {abrirChat && (
+        <ChatAssistente analiseId={id} isPaid={false} firstName={firstName} autoOpen nudge={false} precoManual={precoAtual} />
+      )}
+
+      {/* Barra fixa do celular */}
+      {mostrarBarra && (
+        <div className={r.barra}>
+          <div className={r.barraPreco}>
+            <span className={r.barraValor}>{brl(precoAtual)}</span>
+            {!ofertaExpirada && countdownLabel && <span className={r.barraContador}>Esse preço por {countdownLabel}</span>}
+          </div>
+          <button type="button" className={r.btn} onClick={() => manualRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            Ver o Manual
           </button>
         </div>
       )}
 
-    </div>
+      {/* LINK MANUAL DE CHECKOUT — reserva pra quando o redirecionamento
+          automático é bloqueado silenciosamente (comum em navegadores
+          internos do Instagram/Facebook), sem gerar nenhum erro de JS. */}
+      {checkoutUrl && (
+        <div className={r.reserva}>
+          <span>A tela de pagamento não abriu sozinha?</span>
+          <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className={r.link}>Abrir pagamento →</a>
+        </div>
+      )}
+
+      {/* CORRIGIR E-MAIL — criar-checkout-mp recusou por e-mail inválido salvo */}
+      {emailCorrecaoInfo && (
+        <div className={r.modalFundo} onClick={() => setEmailCorrecaoInfo(null)}>
+          <div className={r.modal} role="dialog" aria-modal="true" aria-labelledby="corrigir-email" onClick={(e) => e.stopPropagation()}>
+            <button className={r.fechar} aria-label="Fechar" onClick={() => setEmailCorrecaoInfo(null)}>✕</button>
+            <h2 id="corrigir-email" className={r.modalTitulo}>Confere seu e-mail?</h2>
+            <p className={r.texto}>{emailCorrecaoInfo.mensagem}</p>
+            <input
+              type="email"
+              className={r.campo}
+              value={novoEmailInput}
+              onChange={(e) => setNovoEmailInput(e.target.value.trim())}
+              placeholder="seu@email.com"
+            />
+            <button className={`${r.btn} ${r.btnLargo}`} onClick={handleConfirmarNovoEmail} disabled={processando}>
+              {processando ? 'Abrindo…' : 'Confirmar e continuar'}
+            </button>
+          </div>
+        </div>
+      )}
+    </Pagina>
   );
 }
-
-// ── CSS ───────────────────────────────────────────────────────────────────────
-const globalCss = `
-  :root {
-    --bg1: #0a0118;
-    --bg2: #130828;
-    --primary: #ec4899;
-    --secondary: #8b5cf6;
-    --success: #10b981;
-    --warning: #f59e0b;
-    --text: #faf5ff;
-    --muted: rgba(233, 213, 255, 0.75);
-    --card: rgba(17, 7, 32, 0.65);
-    --border: rgba(216, 180, 254, 0.14);
-    --fade-bg: #0e0420;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { max-width: 100%; overflow-x: hidden; }
-
-  body {
-    font-family: 'Cormorant Garamond', serif;
-    color: var(--text);
-    background: linear-gradient(160deg, var(--bg1) 0%, var(--bg2) 60%, var(--bg1) 100%);
-    min-height: 100vh;
-    line-height: 1.65;
-  }
-
-  .wrap { min-height: 100vh; position: relative; }
-
-  .container {
-    max-width: 660px;
-    margin: 0 auto;
-    padding: 28px 16px 80px;
-    position: relative;
-    z-index: 5;
-  }
-
-  /* Stars */
-  .stars { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-  .star {
-    position: absolute; width: 2px; height: 2px;
-    background: rgba(255,255,255,0.9); border-radius: 50%;
-    animation: twinkle 3s infinite;
-  }
-  @keyframes twinkle { 0%,100%{opacity:0.3} 50%{opacity:1} }
-
-  /* ── Hero ── */
-  .hero { padding: 16px 0 12px; text-align: center; }
-
-  .hero-title {
-    font-family: 'Cinzel', serif;
-    font-size: clamp(20px, 4.5vw, 32px);
-    line-height: 1.25;
-    background: linear-gradient(90deg, #fb7185, #a855f7, #fbbf24);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-    margin-bottom: 4px;
-  }
-
-  .pills {
-    display: flex; gap: 8px; justify-content: center;
-    flex-wrap: wrap; margin-top: 10px;
-  }
-  .pills-signos { margin-top: 14px; }
-  .pills-numeros { margin-top: 8px; }
-
-  .pill {
-    padding: 7px 13px; border-radius: 999px;
-    background: rgba(17,7,32,0.4);
-    color: rgba(216,180,254,0.9); font-size: 13px;
-  }
-  .pill-signo {
-    border: 1px solid rgba(139,92,246,0.3);
-  }
-  .pill-numero {
-    border: 1px solid rgba(245,158,11,0.3);
-    color: rgba(253,230,138,0.85);
-  }
-
-  /* ── Preview card ── */
-  .preview-card {
-    margin-top: 28px; border-radius: 20px; padding: 28px 28px 20px;
-    background: rgba(245,158,11,0.06);
-    border-left: 3px solid var(--warning);
-    border-top: 1px solid rgba(245,158,11,0.2);
-    border-right: 1px solid rgba(245,158,11,0.1);
-    border-bottom: 1px solid rgba(245,158,11,0.1);
-  }
-  .preview-quote {
-    font-size: clamp(17px, 2.5vw, 20px); line-height: 1.8;
-    color: var(--text); font-style: italic;
-  }
-  .preview-divider {
-    border: none; border-top: 1px solid rgba(216,180,254,0.15);
-    margin: 18px 0 14px;
-  }
-  .micro-pergunta { font-size: 14px; color: var(--muted); text-align: center; letter-spacing: 0.04em; }
-
-  /* ── Section cards (blocos com conteúdo parcial) ── */
-  .section-card {
-    margin-top: 28px; border-radius: 22px; padding: 26px 22px;
-    background: var(--card); border: 1px solid var(--border);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 16px 50px rgba(0,0,0,0.3);
-  }
-
-  .section-label {
-    font-family: 'Cinzel', serif;
-    font-size: clamp(16px, 2.5vw, 19px);
-    color: var(--warning);
-    margin-bottom: 16px;
-    letter-spacing: 0.04em;
-  }
-
-  .frase-destaque {
-    font-size: clamp(16px, 2.5vw, 20px);
-    font-style: italic;
-    color: rgba(253,230,138,0.95);
-    line-height: 1.7;
-    margin-bottom: 18px;
-    padding: 14px 16px;
-    border-radius: 12px;
-    background: rgba(245,158,11,0.07);
-    border-left: 2px solid rgba(245,158,11,0.4);
-  }
-
-  .body-text {
-    font-size: clamp(15px, 2vw, 17px);
-    line-height: 1.85;
-    color: rgba(250,245,255,0.92);
-  }
-
-  /* ── Fade effect ── */
-  .content-fade {
-    position: relative;
-    overflow: hidden;
-    max-height: 380px;
-  }
-  .content-fade::after {
-    content: '';
-    position: absolute; bottom: 0; left: 0; right: 0;
-    height: 130px;
-    background: linear-gradient(to bottom, transparent, var(--fade-bg));
-    pointer-events: none;
-  }
-  .content-fade-sm { max-height: 200px; }
-  .content-fade-sm::after { height: 90px; }
-
-  /* ── Locked card ── */
-  .locked-card {
-    margin-top: 16px; position: relative; z-index: 2;
-    text-align: center; padding: 22px 20px; border-radius: 16px;
-    background: rgba(17,7,32,0.92);
-    border: 1px solid rgba(139,92,246,0.3);
-    backdrop-filter: blur(8px);
-  }
-  .locked-card-quiet {
-    background: rgba(17,7,32,0.6);
-    border-color: rgba(139,92,246,0.15);
-    padding: 14px 16px;
-  }
-  .locked-icon { font-size: 26px; margin-bottom: 10px; }
-  .locked-text {
-    font-size: 15px; color: var(--muted);
-    line-height: 1.65; margin-bottom: 18px;
-  }
-  .locked-card-quiet .locked-text { margin-bottom: 0; font-size: 15px; }
-
-  /* ── Amor headline ── */
-  .amor-headline {
-    font-size: clamp(16px, 2.5vw, 19px);
-    font-family: 'Cinzel', serif;
-    color: rgba(216,180,254,0.95);
-    margin-bottom: 14px;
-    line-height: 1.4;
-  }
-
-  /* ── Arquétipos ── */
-  .arq-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 14px;
-    margin-top: 4px;
-  }
-  @media (min-width: 560px) {
-    .arq-grid { grid-template-columns: repeat(3, 1fr); }
-  }
-
-  .arq-card {
-    border-radius: 18px; padding: 18px 16px;
-    background: rgba(10,1,24,0.6);
-    border: 1px solid rgba(139,92,246,0.2);
-    display: flex; flex-direction: column; gap: 6px;
-  }
-  .arq-emoji { font-size: 20px; }
-  .arq-label { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-  .arq-nome {
-    font-family: 'Cinzel', serif; font-size: 13px;
-    color: rgba(216,180,254,0.95); line-height: 1.35;
-  }
-  .arq-desc-wrap { position: relative; margin-top: 6px; }
-  .arq-desc {
-    font-size: 13px; color: var(--muted); line-height: 1.55;
-    filter: blur(5px); user-select: none; pointer-events: none;
-  }
-  .arq-overlay {
-    position: absolute; inset: 0;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase;
-    color: rgba(139,92,246,0.8);
-    background: rgba(10,1,24,0.25);
-    border-radius: 8px;
-  }
-
-  /* ── Plano 7 dias ── */
-  .plano-hook {
-    font-size: 15px; color: var(--muted); line-height: 1.7;
-    margin-bottom: 16px; font-style: italic;
-  }
-  .days-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-  .day-item {
-    font-size: 15px; color: var(--text); line-height: 1.6;
-    padding: 10px 14px; border-radius: 12px;
-    background: rgba(139,92,246,0.07);
-    border: 1px solid rgba(139,92,246,0.15);
-  }
-  .day-blurred {
-    filter: blur(4px); user-select: none; pointer-events: none;
-    color: var(--muted);
-  }
-  .plano-lock-note {
-    margin-top: 14px; font-size: 13px; color: var(--muted);
-    text-align: center; letter-spacing: 0.03em;
-  }
-
-  /* ── Offer card ── */
-  .card {
-    margin-top: 28px; border-radius: 24px; padding: 28px 22px;
-    background: var(--card); border: 1px solid var(--border);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-  }
-  .offer-card {
-    margin-top: 40px;
-    border-color: rgba(168,85,247,0.35);
-    background: linear-gradient(135deg, rgba(17,7,32,0.75), rgba(88,28,135,0.15));
-    display: flex; flex-direction: column; align-items: center;
-    text-align: center; gap: 18px;
-  }
-  .offer-badge-sm {
-    display: inline-block; padding: 6px 18px; border-radius: 999px;
-    background: rgba(139,92,246,0.2); border: 1px solid rgba(139,92,246,0.4);
-    color: #c4b5fd; font-size: 12px; letter-spacing: 0.08em;
-    text-transform: uppercase; font-family: 'Cinzel', serif;
-  }
-  .offer-price-row { display: flex; align-items: center; gap: 16px; justify-content: center; }
-  .price-old-sm { font-size: 16px; color: var(--muted); text-decoration: line-through; }
-  .price-now-sm {
-    font-size: 32px; font-family: 'Cinzel', serif;
-    color: var(--warning); font-weight: 700;
-  }
-  .offer-list { text-align: left; width: 100%; max-width: 340px; }
-  .list-check { list-style: none; padding: 0; margin: 8px 0; }
-  .list-check li {
-    padding: 9px 0; color: var(--text); font-size: 17px;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-  }
-  .list-check li:last-child { border-bottom: none; }
-  .list-check.compact li { padding: 7px 0; font-size: 16px; }
-  .offer-trust { font-size: 14px; color: var(--muted); margin-top: -4px; }
-
-  /* ── CTA button ── */
-  @keyframes cta-pulse {
-    0%, 100% { box-shadow: 0 8px 32px rgba(168,85,247,0.5); }
-    50%       { box-shadow: 0 10px 40px rgba(168,85,247,0.7); }
-  }
-
-  .btn-cta {
-    width: 100%; max-width: 420px; padding: 18px 24px;
-    border-radius: 16px; border: none;
-    background: linear-gradient(135deg, #9333ea, #c026d3);
-    color: white; font-family: 'Cinzel', serif;
-    font-size: 15px; font-weight: 700; letter-spacing: 0.05em;
-    cursor: pointer; box-shadow: 0 8px 32px rgba(168,85,247,0.6);
-    transition: transform 0.15s, box-shadow 0.15s;
-    animation: cta-pulse 2.5s ease-in-out infinite;
-  }
-  .btn-cta:hover:not(:disabled) {
-    transform: translateY(-2px); box-shadow: 0 14px 44px rgba(168,85,247,0.75);
-    animation: none;
-  }
-  .btn-cta:disabled { opacity: 0.65; cursor: not-allowed; animation: none; }
-
-  .btn-cta-sm {
-    max-width: 340px; padding: 14px 20px; font-size: 13px;
-    background: transparent; border: 1px solid rgba(139,92,246,0.5);
-    box-shadow: none; color: #c4b5fd;
-  }
-  .btn-cta-sm:hover:not(:disabled) { background: rgba(139,92,246,0.1); transform: none; box-shadow: none; }
-
-  /* ── Reforço ── */
-  .reforco-block {
-    margin-top: 48px; padding: 28px 16px;
-    display: flex; flex-direction: column; align-items: center; gap: 20px;
-    text-align: center;
-  }
-  .reforco-text { font-size: 17px; color: var(--muted); max-width: 420px; line-height: 1.7; font-style: italic; }
-
-  /* ── Loading / erro ── */
-  .center {
-    min-height: 70vh; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 14px;
-    position: relative; z-index: 5; padding: 0 20px; text-align: center;
-  }
-  .spinner {
-    width: 48px; height: 48px; border-radius: 50%;
-    border: 3px solid rgba(255,255,255,0.2);
-    border-top-color: white; animation: spin 0.8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  .btn {
-    padding: 12px 20px; border-radius: 14px;
-    border: 1px solid var(--border); background: rgba(17,7,32,0.6);
-    color: var(--text); cursor: pointer; font-family: 'Cinzel', serif;
-    font-weight: 700; font-size: 15px; transition: all 0.2s;
-  }
-  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(139,92,246,0.3); }
-
-  .muted { color: var(--muted); }
-  .footer-note { margin-top: 32px; text-align: center; font-size: 14px; }
-
-  /* Spinner de polling */
-  .gerando-card {
-    margin-top: 24px; border-radius: 20px; padding: 32px 24px;
-    background: var(--card); border: 1px solid var(--border);
-    display: flex; flex-direction: column; align-items: center; gap: 12px;
-    text-align: center;
-  }
-  .gerando-spinner {
-    width: 36px; height: 36px; border-radius: 50%;
-    border: 3px solid rgba(139,92,246,0.2);
-    border-top-color: rgba(139,92,246,0.8);
-    animation: spin 0.9s linear infinite;
-  }
-  .gerando-text { font-size: 16px; color: rgba(216,180,254,0.9); }
-  .gerando-sub  { font-size: 13px; color: var(--muted); }
-
-  /* Âncora de valor */
-  .ancora-valor {
-    font-size: 14px; color: var(--muted);
-    letter-spacing: 0.04em; margin-bottom: 4px; margin-top: -4px;
-  }
-
-  /* Preview do manual */
-  .manual-preview-note {
-    width: 100%; max-width: 380px;
-    font-size: 14px; padding: 12px 16px; border-radius: 12px;
-    background: rgba(139,92,246,0.08);
-    border: 1px solid rgba(139,92,246,0.2);
-    text-align: center; color: rgba(216,180,254,0.9);
-    line-height: 1.6; margin: 4px 0;
-  }
-
-  /* Garantia melhorada */
-  .garantia-nova {
-    width: 100%; max-width: 380px;
-    padding: 16px; border-radius: 14px;
-    border: 1px solid rgba(16,185,129,0.25);
-    background: rgba(16,185,129,0.05);
-    text-align: center; margin-top: 4px;
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-  }
-  .garantia-icon { font-size: 24px; }
-  .garantia-titulo { font-size: 15px; font-weight: 700; color: rgba(167,243,208,0.95); }
-  .garantia-desc { font-size: 14px; color: var(--muted); line-height: 1.6; }
-
-  /* Countdown real */
-  .countdown-real {
-    font-size: 14px; color: var(--muted);
-    text-align: center; line-height: 1.6; max-width: 380px;
-  }
-
-  /* Pós-compra */
-  .pos-compra {
-    font-size: 13px; color: var(--muted);
-    text-align: center; margin-top: -4px;
-  }
-
-  /* Frase de transição */
-  .transicao-text {
-    text-align: center; font-size: 16px; color: var(--muted);
-    margin: 24px 0; font-style: italic;
-  }
-
-  /* Sticky CTA — mobile only */
-  .sticky-bar {
-    display: none;
-    position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
-    height: 64px;
-    background: rgba(10,1,24,0.95);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(139,92,246,0.3);
-    align-items: center; justify-content: center;
-    padding: 0 16px;
-  }
-  @media (max-width: 767px) {
-    .sticky-bar { display: flex; }
-  }
-  .sticky-btn {
-    width: 100%; max-width: 300px; padding: 12px 20px;
-    border-radius: 12px; border: none;
-    background: linear-gradient(135deg, #7c3aed, #a855f7);
-    color: white; font-family: 'Cinzel', serif;
-    font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
-    cursor: pointer; box-shadow: 0 4px 20px rgba(139,92,246,0.4);
-  }
-
-  /* Mini-CTA link */
-  .mini-cta-link {
-    display: block; margin-top: 14px;
-    background: none; border: none; cursor: pointer;
-    color: rgba(139,92,246,0.9); font-size: 14px;
-    font-family: 'Cormorant Garamond', serif;
-    letter-spacing: 0.03em; text-decoration: none;
-    transition: color 0.15s;
-  }
-  .mini-cta-link:hover { color: rgba(168,85,247,1); }
-
-  /* Social proof */
-  .social-block { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
-  .testimonial-item {
-    padding: 14px 18px; border-radius: 14px;
-    background: transparent;
-    border-left: 2px solid rgba(139,92,246,0.35);
-  }
-  .testimonial-text {
-    font-size: 16px; font-style: italic;
-    color: var(--text); line-height: 1.65; margin-bottom: 6px;
-  }
-  .testimonial-author { font-size: 13px; color: var(--muted); font-weight: 600; }
-
-  /* Garantia */
-  .garantia-card {
-    width: 100%; max-width: 420px;
-    padding: 14px 16px; border-radius: 12px;
-    border: 1px solid rgba(16,185,129,0.3);
-    background: transparent;
-    color: rgba(167,243,208,0.85); font-size: 14px;
-    line-height: 1.6; text-align: center;
-  }
-
-  /* ── Social proof ── */
-  .social-proof-card {
-    background: transparent; border-color: rgba(216,180,254,0.08);
-    padding: 16px 22px; text-align: center;
-  }
-  .social-proof-text { font-size: 14px; color: var(--muted); letter-spacing: 0.04em; }
-
-  /* ── Índice do manual ── */
-  .manual-index-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
-  .manual-index-item {
-    display: flex; align-items: center; gap: 10px;
-    font-size: 15px; line-height: 1.5;
-    padding: 9px 0;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
-  }
-  .manual-index-item:last-child { border-bottom: none; }
-  .manual-index-seen { color: rgba(250,245,255,0.95); }
-  .manual-index-locked { color: var(--muted); opacity: 0.7; }
-  .manual-index-icon { font-size: 14px; width: 18px; text-align: center; flex-shrink: 0; }
-  .manual-index-seen .manual-index-icon { color: #f0c870; font-weight: 700; }
-  .manual-index-tag { color: #f0c870; font-size: 12px; font-style: italic; opacity: 0.85; }
-  .manual-index-footer {
-    margin-top: 18px; font-size: 14px; font-style: italic;
-    color: var(--muted); text-align: center; line-height: 1.65;
-  }
-
-  /* Autoridade */
-  .autoridade-text {
-    margin-top: 40px;
-    font-size: 14px; color: var(--muted);
-    text-align: center; line-height: 1.7;
-    max-width: 480px; margin-left: auto; margin-right: auto;
-  }
-`;

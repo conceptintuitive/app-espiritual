@@ -6,17 +6,23 @@ export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Allowlist: só estes campos saem do servidor. E-mail, IDs de pagamento etc. nunca.
+// Allowlist: só estes campos saem do servidor (o que as páginas resultado e manual usam).
+// Coluna nova que a página precisar tem que entrar aqui.
 const PUBLICOS = [
-  'id', 'nome', 'data_nascimento', 'local_nascimento', 'objetivo_principal',
-  'relacao_status', 'trabalho_status', 'signo', 'numero_vida', 'ano_pessoal',
-  'numero_alma', 'numero_expressao', 'signo_lua', 'signo_venus', 'signo_marte',
-  'signo_nodo', 'signo_mercurio', 'signo_ascendente', 'carta_tarot',
+  'id', 'nome', 'created_at', 'data_nascimento', 'hora_nascimento', 'local_nascimento',
+  'latitude', 'longitude', 'fuso_iana', 'municipio_ibge', 'utc_offset_nascimento',
+  'objetivo_principal', 'relacao_status', 'trabalho_status', 'signo', 'numero_vida',
+  'ano_pessoal', 'numero_alma', 'numero_expressao', 'signo_lua', 'signo_venus',
+  'signo_marte', 'signo_nodo', 'signo_mercurio', 'signo_ascendente', 'carta_tarot',
   'imagem_ia_url', 'preview_gerado', 'payment_status',
+  'compat_pessoa2_nome', 'compat_pessoa2_data_nascimento',
 ];
 
+// Só depois do pagamento (a página do manual usa no Purchase do pixel e no Seu Dia).
+const SO_PAGO = ['email', 'paid_at', 'valor_pago', 'stripe_session_id', 'mp_payment_id'];
+
 // Conteúdo pago. Antes do pagamento, só as chaves que a página de resultado usa como teaser.
-const PAGOS = {
+const SECOES = {
   diagnostico_gerado:        ['frase_diagnostico', 'combinacao'],
   amor_gerado:               ['headline', 'pattern'],
   arquetipos_gerado:         ['dominante', 'emocional', 'sombra'],
@@ -31,7 +37,7 @@ const PAGOS = {
 function teaser(valor, chaves) {
   if (!valor || !chaves.length) return null;
   try {
-    const obj = JSON.parse(valor);
+    const obj = typeof valor === 'string' ? JSON.parse(valor) : valor;
     return JSON.stringify(Object.fromEntries(chaves.filter((k) => k in obj).map((k) => [k, obj[k]])));
   } catch {
     return null;
@@ -41,7 +47,8 @@ function teaser(valor, chaves) {
 function filtrarAnalise(row) {
   const pago = row.payment_status === 'paid';
   const out = Object.fromEntries(PUBLICOS.map((k) => [k, row[k] ?? null]));
-  for (const [col, chaves] of Object.entries(PAGOS)) {
+  for (const k of SO_PAGO) out[k] = pago ? row[k] ?? null : null;
+  for (const [col, chaves] of Object.entries(SECOES)) {
     out[col] = pago ? row[col] ?? null : teaser(row[col], chaves);
   }
   return out;
@@ -59,9 +66,10 @@ export async function GET(_request, { params }) {
     { auth: { persistSession: false } }
   );
 
+  // select('*') + allowlist em JS: uma coluna listada que não exista não derruba a página.
   const { data, error } = await supabase
     .from('analises')
-    .select([...PUBLICOS, ...Object.keys(PAGOS)].join(','))
+    .select('*')
     .eq('id', id)
     .maybeSingle();
 

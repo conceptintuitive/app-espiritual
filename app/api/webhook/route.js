@@ -14,9 +14,10 @@ import {
   gerarRituaisIA, gerarObjetivoIA, gerarLeituraIA, gerarCalendarioIA,
   gerarFechamentoIA, gerarSinteseIA,
 } from "@/lib/ia";
-import { sendGA4Purchase } from "@/lib/ga4";
+import { sendGA4Purchase, buscarAtribuicao } from "@/lib/ga4";
 import { sendTikTokPurchase } from "@/lib/tiktok";
 import { sendMetaPurchase } from "@/lib/meta";
+import { getOrigemVenda } from "@/lib/testEmails";
 import { enviarEmailAcesso } from "@/lib/email";
 
 // ─── Lógica compartilhada entre pagamento síncrono e assíncrono (boleto) ──────
@@ -32,6 +33,13 @@ async function handlePaymentSuccess(session, supabase) {
     console.error("❌ Email do cliente não encontrado na session:", session.id);
     return;
   }
+
+  // Só vem preenchido se phone_number_collection estiver habilitado na
+  // sessão do Checkout (hoje não está) — na prática, quase sempre null.
+  // Lido de forma defensiva mesmo assim: se um dia a coleta for ligada, ou
+  // algum método de pagamento específico trouxer o dado, já funciona sem
+  // precisar mexer aqui de novo.
+  const phone = session.customer_details?.phone || null;
 
   console.log("✅ Pagamento aprovado:", session.id, "| Análise:", analiseId, "| Email:", email);
 
@@ -51,10 +59,43 @@ async function handlePaymentSuccess(session, supabase) {
     return;
   }
 
+  // Bookkeeping, best-effort: se isso falhar, o Manual já foi liberado
+  // acima — não pode travar nem impedir a resposta 200 pro Stripe por causa disso.
+  const { error: valorPagoError } = await supabase
+    .from("analises")
+    .update({ valor_pago: (session.amount_total ?? 0) / 100, origem: getOrigemVenda(email) })
+    .eq("id", analiseId);
+  if (valorPagoError) {
+    console.error("⚠️ Falha ao gravar valor_pago/origem do Manual (já liberado):", valorPagoError);
+  }
+
   console.log('✅ Status atualizado para "paid"');
 
   // Fire-and-forget: roda após o 200 ser enviado ao Stripe
   after(async () => {
+    // IP/user-agent do cliente, capturados na criação do checkout (o webhook
+    // em si não tem esse contexto) — usados no evento Purchase da Meta abaixo.
+    // Select isolado e best-effort, de propósito: se a coluna ainda não
+    // existir no banco (deploy antes da migração rodar), essa falha não pode
+    // se propagar pro select de geração de IA logo abaixo.
+    let checkoutIp = null;
+    let checkoutUserAgent = null;
+    try {
+      const { data: trackingData, error: trackingErr } = await supabase
+        .from("analises")
+        .select("checkout_ip, checkout_user_agent")
+        .eq("id", analiseId)
+        .single();
+      if (trackingErr) {
+        console.error("⚠️ Não foi possível ler checkout_ip/checkout_user_agent (coluna existe?):", trackingErr.message);
+      } else {
+        checkoutIp = trackingData?.checkout_ip || null;
+        checkoutUserAgent = trackingData?.checkout_user_agent || null;
+      }
+    } catch (trackingCatchErr) {
+      console.error("⚠️ Erro ao ler checkout_ip/checkout_user_agent:", trackingCatchErr?.message || trackingCatchErr);
+    }
+
     // Geração de IA ────────────────────────────────────────────────────────────
     try {
       const { data: analise, error: analiseErr } = await supabase
@@ -122,11 +163,14 @@ async function handlePaymentSuccess(session, supabase) {
     }
 
     // GA4 purchase ─────────────────────────────────────────────────────────────
+    const atribuicao = await buscarAtribuicao(supabase, analiseId);
     await sendGA4Purchase({
       transactionId: session.id,
       value: (session.amount_total ?? 0) / 100,
       currency: (session.currency || "brl").toUpperCase(),
       clientId: `server.${session.id}`,
+      atribuicao,
+      item: "Manual do seu Mapa",
     });
 
     // TikTok CompletePayment ───────────────────────────────────────────────────
@@ -144,7 +188,11 @@ async function handlePaymentSuccess(session, supabase) {
       value: (session.amount_total ?? 0) / 100,
       currency: (session.currency || "brl").toUpperCase(),
       email,
+      phone,
       analiseId,
+      clientIp: checkoutIp,
+      userAgent: checkoutUserAgent,
+      atribuicao, // fbc/fbp do checkout, só com aceite de cookies
     });
 
     // Email de acesso ──────────────────────────────────────────────────────────

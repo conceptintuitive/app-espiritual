@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
+import { precoManualComParceira } from "@/lib/parceiras";
+import { salvarAtribuicao } from "@/lib/ga4";
 
 export const runtime = "nodejs"; // força Node (Stripe não roda no Edge)
 
@@ -48,6 +50,13 @@ export async function POST(request) {
       auth: { persistSession: false },
     });
 
+  // Único ponto do fluxo de pagamento onde a requisição vem direto do
+  // navegador do cliente — o webhook (Stripe/MP chamando nosso servidor)
+  // nunca tem esse contexto, então guardamos aqui pra usar depois no evento
+  // Purchase da Meta Conversions API (client_ip_address/client_user_agent).
+  const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const userAgent = request.headers.get("user-agent") || null;
+
   const body = await request.json().catch(() => null);
 const analiseId = body?.analiseId;
 
@@ -60,7 +69,7 @@ if (!analiseId) {
 
 const { data: analise, error: analiseError } = await supabase
   .from("analises")
-  .select("id,nome,email,payment_status")
+  .select("id,nome,email,payment_status,created_at")
   .eq("id", analiseId)
   .single();
 
@@ -84,6 +93,15 @@ if (analise.payment_status === "paid") {
 
     const baseUrl = getBaseUrl();
 
+    // Preço de lançamento (R$27) vale só nas 24h após a análise ser gerada
+    // ("só hoje") — depois disso cobra o valor padrão (R$47). lib/preco.js
+    // é a fonte única dessa regra (mesmo cálculo do checkout via Mercado
+    // Pago e do countdown em /resultado); com 7 dias (em vez de 24h) de R$27
+    // garantido se a análise veio de um link de parceira ativa
+    // (lib/parceiras.js). *100 porque o Stripe trabalha em centavos, MP não.
+    const { preco: precoManualReais, parceira } = await precoManualComParceira(supabase, analise);
+    const precoManual = Math.round(precoManualReais * 100);
+
     const sessionParams = {
   mode: "payment",
   payment_method_types: ["card", "boleto"],
@@ -92,10 +110,10 @@ if (analise.payment_status === "paid") {
       price_data: {
         currency: "brl",
         product_data: {
-          name: "Manual Premium Personalizado",
+          name: "Manual do seu Mapa — Intuitive Concept",
           description: `Relatório personalizado completo para ${analise.nome ?? "você"}`,
         },
-        unit_amount: 4700,
+        unit_amount: precoManual,
       },
       quantity: 1,
     },
@@ -105,6 +123,7 @@ if (analise.payment_status === "paid") {
   metadata: {
     analise_id: analiseId,
     customer_name: analise.nome ?? "",
+    ...(parceira && { parceira_codigo: parceira.codigo }),
   },
   allow_promotion_codes: true,
 };
@@ -128,6 +147,20 @@ if (analise.payment_status === "paid") {
         { status: 500 }
       );
     }
+
+    // Melhor esforço, em update separado do crítico acima — se a coluna
+    // ainda não existir (deploy antes da migração rodar), isso não pode
+    // quebrar a criação do checkout. Sem isso salvo, o Purchase da Meta só
+    // sai sem IP/user-agent, exatamente como já era antes desta mudança.
+    const { error: trackingErr } = await supabase
+      .from("analises")
+      .update({ checkout_ip: clientIp, checkout_user_agent: userAgent })
+      .eq("id", analiseId);
+    if (trackingErr) {
+      console.error("⚠️ Não foi possível salvar checkout_ip/checkout_user_agent (coluna existe?):", trackingErr.message);
+    }
+    // Atribuição do Google Ads pro purchase do GA4 (best effort, migração 0023).
+    if (body?.atribuicao) await salvarAtribuicao(supabase, analiseId, body.atribuicao);
 
     return NextResponse.json({
       success: true,

@@ -1,0 +1,117 @@
+// /tarot — a mesma URL de sempre (não cria página nova de propósito, pra não
+// disputar com ela no Google), reformada em nov/2026 com 3 ferramentas
+// interativas no topo (sem IA, tudo no navegador) antes do conteúdo de SEO
+// que já existia (o que é o tarô + a grade dos 22 Arcanos Maiores, cada um
+// com a própria página em /tarot/[slug]):
+//   TireSuaCarta    ritual de tirar 1 carta por dia, guardada no aparelho
+//   CartaDoDia      a carta coletiva do dia, igual pra todo mundo (server)
+//   CartaNascimento data de nascimento → o Arcano que acompanha a vida inteira
+// Revalidate diário: a Carta do Dia (CartaDoDia.js) é calculada no servidor
+// pela data de hoje.
+import Link from 'next/link';
+import SiteNav from '@/app/components/SiteNav';
+import CtaMapa from '@/app/components/CtaMapa';
+import CartaDoDia from './CartaDoDia';
+import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento } from './Carregadores';
+import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
+import b from '@/app/blog/blog.module.css';
+import s from '@/app/components/seo/seo.module.css';
+
+export const revalidate = 86400;
+
+const title = 'Tarô grátis: tire sua carta e os 22 Arcanos | Intuitive Concept';
+const description = 'Tire sua carta de tarô grátis, veja a carta do dia e calcule a carta do seu nascimento. Os 22 Arcanos Maiores, com o significado de cada um.';
+
+export const metadata = {
+  metadataBase: new URL(BASE_URL),
+  title,
+  description,
+  alternates: { canonical: `${BASE_URL}/tarot` },
+  openGraph: { title, description, url: `${BASE_URL}/tarot`, locale: 'pt_BR', type: 'website' },
+};
+
+export default function TarotPage() {
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Os 22 Arcanos Maiores do Tarô',
+      description,
+      url: `${BASE_URL}/tarot`,
+      inLanguage: 'pt-BR',
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: ARCANOS_SEO.map((a, i) => ({ '@type': 'ListItem', position: i + 1, name: a.nome, url: `${BASE_URL}/tarot/${a.slug}` })),
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Início', item: BASE_URL },
+        { '@type': 'ListItem', position: 2, name: 'Tarô', item: `${BASE_URL}/tarot` },
+      ],
+    },
+  ];
+
+  return (
+    <div className={b.blog}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonSeguro(jsonLd) }} />
+      <SiteNav active="tarot" />
+
+      <main className={b.ctr}>
+        <header className={b.topo}>
+          <span className={b.eyebrow}>Tarô</span>
+          <h1 className={b.titulo}>Tire a sua <em>carta</em></h1>
+          <p className={b.sub}>Grátis, sem cadastro: vire uma carta, veja a carta do dia ou calcule a que acompanha o seu nascimento.</p>
+        </header>
+
+        <TireSuaCarta />
+        <CartaDoDia />
+        <CartaNascimento />
+
+        <section className={b.corpo} style={{ paddingTop: 48 }} aria-labelledby="o-que-e-o-tarot">
+          <h2 id="o-que-e-o-tarot">O que é o tarô</h2>
+          <p>
+            O tarô nasceu na Itália, no século XV, como um jogo de cartas parecido com o baralho comum — era entretenimento
+            de corte, não oráculo. Só a partir do século XVIII, na França, as cartas passaram a ser usadas pra refletir
+            sobre a vida e tomar decisões.
+          </p>
+          <p>
+            O baralho completo tem 78 cartas: os 22 Arcanos Maiores, que falam de grandes temas da vida, e os 56 Arcanos
+            Menores, do dia a dia. Este site usa só os 22 Maiores.
+          </p>
+          <p>
+            Na prática, uma carta é uma pergunta sobre a sua situação: um ângulo pra pensar antes de decidir.
+          </p>
+        </section>
+
+        <section aria-labelledby="os-22-arcanos">
+          <h2 id="os-22-arcanos" className={b.leiaTitulo} style={{ marginBottom: 4 }}>Os 22 Arcanos Maiores</h2>
+          <p className={b.sub} style={{ marginBottom: 4 }}>Do Louco ao Mundo. Em cada carta: o significado, o que ela pede hoje na prática e três perguntas pra refletir.</p>
+        </section>
+
+        <ul className={s.grade} style={{ marginTop: 16 }}>
+          {ARCANOS_SEO.map((a) => (
+            <li key={a.slug}>
+              <Link href={`/tarot/${a.slug}`} className={s.cartao}>
+                <span className={s.cartaoNum}>{a.id}</span>
+                <div>
+                  <h3 className={s.cartaoNome}>{a.nome}</h3>
+                  <p className={s.cartaoPalavras}>{a.palavrasChave.join(' · ')}</p>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <div className={b.fimIndice}>
+          <div className={b.ctaFim} style={{ marginTop: 0 }}>
+            <p className={b.ctaFimTexto}>Quer ver o que o seu próprio mapa diz sobre você?</p>
+            <CtaMapa className={b.btn} origem="tarot" />
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
