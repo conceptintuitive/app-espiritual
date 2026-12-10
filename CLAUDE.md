@@ -69,6 +69,8 @@ GROQ_API_KEY=
 GA4_MEASUREMENT_ID=
 GA4_API_SECRET=
 NEXT_PUBLIC_SITE_URL=
+NEXT_PUBLIC_META_PIXEL_ID=
+META_ACCESS_TOKEN=
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` é usada apenas em API routes (server-side). As variáveis `NEXT_PUBLIC_*` ficam expostas no cliente.
