@@ -3,15 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
-
-// ── Supabase ──────────────────────────────────────────────────────────────────
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
+import { buscarAnalise } from '@/lib/buscarAnalise';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function parseISODate(dateStr) {
@@ -125,10 +117,8 @@ export default function ResultadoPage() {
     async function buscar() {
       setLoading(true); setErro('');
       try {
-        const supabase = getSupabaseClient();
-        if (!supabase) throw new Error('ENV do Supabase não configurada.');
-        const { data, error } = await supabase.from('analises').select('*').eq('id', id).single();
-        if (error || !data) throw new Error('Resultado não encontrado');
+        const data = await buscarAnalise(id).catch(() => null);
+        if (!data) throw new Error('Resultado não encontrado');
         if (!mounted) return;
         setAnalise(data);
         try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
@@ -154,18 +144,11 @@ export default function ResultadoPage() {
 
     async function checkPayment() {
       try {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          const { data } = await supabase
-            .from('analises')
-            .select('payment_status')
-            .eq('id', id)
-            .single();
-          if (!mounted) return;
-          if (data?.payment_status === 'paid') {
-            router.replace(`/manual/${id}`);
-            return;
-          }
+        const data = await buscarAnalise(id);
+        if (!mounted) return;
+        if (data?.payment_status === 'paid') {
+          router.replace(`/manual/${id}`);
+          return;
         }
       } catch {}
 
@@ -252,8 +235,7 @@ export default function ResultadoPage() {
     setRetrying(true);
     const timer = setTimeout(async () => {
       try {
-        const supabase = getSupabaseClient();
-        const { data } = await supabase.from('analises').select('*').eq('id', id).single();
+        const data = await buscarAnalise(id);
         if (data) setAnalise(data);
       } catch {}
       setRetryCount(c => c + 1);

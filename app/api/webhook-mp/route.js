@@ -14,6 +14,8 @@ import {
 } from "@/lib/ia";
 import { sendGA4Purchase } from "@/lib/ga4";
 import { sendTikTokPurchase } from "@/lib/tiktok";
+import { sendMetaPurchase } from "@/lib/meta";
+import { enviarEmailAcesso } from "@/lib/email";
 
 export const runtime = "nodejs";
 
@@ -90,11 +92,7 @@ export async function POST(request) {
 
     if (analiseData?.email) {
       try {
-        await fetch("https://intuitiveconcept.com.br/api/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: analiseData.email, manualId: analiseId }),
-        });
+        await enviarEmailAcesso(analiseData.email, analiseId);
         console.log("📧 Email enviado para", analiseData.email);
       } catch (emailErr) {
         console.error("Erro ao enviar email:", emailErr);
@@ -178,6 +176,15 @@ export async function POST(request) {
 
       // TikTok CompletePayment ─────────────────────────────────────────────────
       await sendTikTokPurchase({
+        transactionId: paymentId.toString(),
+        value: payment.transaction_amount ?? 0,
+        currency: (payment.currency_id || "BRL").toUpperCase(),
+        email: analiseData?.email,
+        analiseId,
+      });
+
+      // Meta Purchase ──────────────────────────────────────────────────────────
+      await sendMetaPurchase({
         transactionId: paymentId.toString(),
         value: payment.transaction_amount ?? 0,
         currency: (payment.currency_id || "BRL").toUpperCase(),
