@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
+import { buscarAnalise } from '@/lib/buscarAnalise';
 import { gerarProjecao12Meses, ANO_TEMA } from '@/lib/transitos12meses';
 import { reveillonAtivo } from '@/lib/reveillon2027';
 import SiteNav from '@/app/components/SiteNav';
@@ -21,13 +21,6 @@ import ma from '@/app/seu-dia/minhaArea.module.css';
 import s from './previsao.module.css';
 
 const LigacaoMapa = dynamic(() => import('./LigacaoMapa'), { ssr: false });
-
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 function primeiroNome(nome) {
   return String(nome ?? '').trim().split(' ').filter(Boolean)[0] || 'Você';
@@ -90,17 +83,11 @@ export default function PrevisaoDoAnoPage() {
   const assinatura = useAssinatura(id);
 
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !id) { setErro(true); setLoading(false); return; }
-    supabase
-      .from('analises')
-      .select('*')
-      .eq('id', id)
-      .single()
-      .then(({ data, error }) => {
-        if (error || !data) setErro(true); else setRow(data);
-        setLoading(false);
-      });
+    if (!id) { setErro(true); setLoading(false); return; }
+    buscarAnalise(id)
+      .then((data) => setRow(data))
+      .catch(() => setErro(true))
+      .finally(() => setLoading(false));
   }, [id]);
 
   const dados = useMemo(() => dadosDaAnalise(row), [row]);

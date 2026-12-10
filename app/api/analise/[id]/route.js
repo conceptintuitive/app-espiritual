@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Allowlist: só estes campos saem do servidor (o que as páginas resultado e manual usam).
+// Allowlist: só estes campos saem do servidor (o que as páginas resultado, manual,
+// previsao-do-ano, human-design e compatibilidade-completa usam).
 // Coluna nova que a página precisar tem que entrar aqui.
 const PUBLICOS = [
   'id', 'nome', 'created_at', 'data_nascimento', 'hora_nascimento', 'local_nascimento',
@@ -15,6 +16,7 @@ const PUBLICOS = [
   'ano_pessoal', 'numero_alma', 'numero_expressao', 'signo_lua', 'signo_venus',
   'signo_marte', 'signo_nodo', 'signo_mercurio', 'signo_ascendente', 'carta_tarot',
   'imagem_ia_url', 'preview_gerado', 'payment_status',
+  'tier2_payment_status', 'hd_payment_status', 'compat_payment_status',
   'compat_pessoa2_nome', 'compat_pessoa2_data_nascimento',
 ];
 
