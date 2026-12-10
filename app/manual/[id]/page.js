@@ -16,7 +16,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { createClient } from '@supabase/supabase-js';
+import { buscarAnalise } from '@/lib/buscarAnalise';
 
 import { generateManual, renderManualMarkdown } from '@/lib/manualgenerator';
 import { getTopMatches } from '@/lib/compatibilidade';
@@ -49,15 +49,7 @@ const Complementos = dynamic(() => import('./Complementos'), { ssr: false });
 // ==============================================
 // SUPABASE CLIENT
 // ==============================================
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) {
-    console.error('Variáveis de ambiente do Supabase não configuradas');
-    return null;
-  }
-  return createClient(url, key);
-}
+// Leitura via /api/analise/[id] (lib/buscarAnalise.js) — o navegador não acessa o Supabase direto.
 
 // ==============================================
 // HELPERS
@@ -206,21 +198,10 @@ export default function ManualPage() {
       setErro('');
 
       try {
-        const supabase = getSupabaseClient();
-        if (!supabase) {
-          throw new Error('Configuração do Supabase não encontrada. Verifique as variáveis de ambiente.');
-        }
-
-        const { data, error } = await supabase
-          .from('analises')
-          .select('*')
-          .eq('id', id)
-          .single();
-
-        if (error) {
-          console.error('Erro Supabase:', error);
+        const data = await buscarAnalise(id).catch((error) => {
+          console.error('Erro ao buscar análise:', error);
           throw new Error('Manual não encontrado. Verifique se o ID está correto.');
-        }
+        });
 
         if (!data) {
           throw new Error('Nenhum dado encontrado para este ID.');
@@ -289,9 +270,7 @@ export default function ManualPage() {
 
     async function refetchRow() {
       try {
-        const supabase = getSupabaseClient();
-        if (!supabase) return false;
-        const { data } = await supabase.from('analises').select('*').eq('id', id).single();
+        const data = await buscarAnalise(id);
         if (!mounted || !data) return false;
         setRow(data);
         return isPaid(data);
@@ -450,9 +429,7 @@ export default function ManualPage() {
     })
       .then((r) => r.json())
       .then(async () => {
-        const supabase = getSupabaseClient();
-        if (!supabase) return;
-        const { data } = await supabase.from('analises').select('*').eq('id', id).single();
+        const data = await buscarAnalise(id);
         if (data) setRow(data);
       })
       .catch((err) => {

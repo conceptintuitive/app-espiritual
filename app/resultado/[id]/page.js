@@ -34,7 +34,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { createClient } from '@supabase/supabase-js';
+import { buscarAnalise } from '@/lib/buscarAnalise';
 import { getTopMatches } from '@/lib/compatibilidade';
 import { getArquetipoPrincipal } from '@/lib/arquetipoCard';
 import BotaoCompartilharStory from '@/app/components/BotaoCompartilharStory';
@@ -60,14 +60,6 @@ const PixManual = dynamic(() => import('./PixManual'), { ssr: false });
 // Altura reservada enquanto o bloco carrega, pra leitura não pular pra baixo
 // (menor desde o topo compacto, dez/2026).
 const SinteseMapa = dynamic(() => import('./SinteseMapa'), { ssr: false, loading: () => <div style={{ minHeight: 280 }} aria-hidden="true" /> });
-
-// ── Supabase ──────────────────────────────────────────────────────────────────
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 /** Nascimento da análise no formato do perfil local (lib/perfilLocal.js). */
@@ -200,10 +192,8 @@ export default function ResultadoPage() {
     async function buscar() {
       setLoading(true); setErro('');
       try {
-        const supabase = getSupabaseClient();
-        if (!supabase) throw new Error('ENV do Supabase não configurada.');
-        const { data, error } = await supabase.from('analises').select('*').eq('id', id).single();
-        if (error || !data) throw new Error('Resultado não encontrado');
+        const data = await buscarAnalise(id).catch(() => null);
+        if (!data) throw new Error('Resultado não encontrado');
         if (!mounted) return;
         setAnalise(data);
         try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
@@ -265,18 +255,11 @@ export default function ResultadoPage() {
 
     async function checkPayment() {
       try {
-        const supabase = getSupabaseClient();
-        if (supabase) {
-          const { data } = await supabase
-            .from('analises')
-            .select('payment_status')
-            .eq('id', id)
-            .single();
-          if (!mounted) return;
-          if (data?.payment_status === 'paid') {
-            router.replace(`/manual/${id}`);
-            return;
-          }
+        const data = await buscarAnalise(id);
+        if (!mounted) return;
+        if (data?.payment_status === 'paid') {
+          router.replace(`/manual/${id}`);
+          return;
         }
       } catch {}
 
@@ -334,8 +317,7 @@ export default function ResultadoPage() {
     setRetrying(true);
     const timer = setTimeout(async () => {
       try {
-        const supabase = getSupabaseClient();
-        const { data } = await supabase.from('analises').select('*').eq('id', id).single();
+        const data = await buscarAnalise(id);
         if (data) setAnalise(data);
       } catch {}
       setRetryCount(c => c + 1);

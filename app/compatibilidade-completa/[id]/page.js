@@ -2,19 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { buscarAnalise } from '@/lib/buscarAnalise';
 import Link from 'next/link';
 import { calcularSignosPessoa, gerarCompatibilidadeCompleta } from '@/lib/compatibilidadeCompleta';
-import { offsetSalvo, buscarOffsetNascimento } from '@/lib/sky';
+import { offsetSalvo } from '@/lib/sky';
 import SiteNav from '@/app/components/SiteNav';
 import { useAssinatura, CtaAssinatura } from '@/app/components/assinatura';
-
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 function pickFirstName(fullName) {
   const text = (fullName ?? '').toString().trim();
@@ -32,24 +25,15 @@ export default function CompatibilidadeCompletaPage() {
   const [pessoa2Data, setPessoa2Data] = useState('');
 
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !id) { setErro(true); setLoading(false); return; }
-    Promise.all([
-      supabase
-        .from('analises')
-        .select('id,nome,data_nascimento,hora_nascimento,payment_status,compat_payment_status,compat_pessoa2_nome,compat_pessoa2_data_nascimento')
-        .eq('id', id)
-        .single(),
-      buscarOffsetNascimento(supabase, id),
-    ])
-      .then(([{ data, error }, utcOffset]) => {
-        if (error || !data) { setErro(true); } else {
-          setRow({ ...data, utc_offset_nascimento: utcOffset });
-          if (data.compat_pessoa2_nome) setPessoa2Nome(data.compat_pessoa2_nome);
-          if (data.compat_pessoa2_data_nascimento) setPessoa2Data(data.compat_pessoa2_data_nascimento);
-        }
-        setLoading(false);
-      });
+    if (!id) { setErro(true); setLoading(false); return; }
+    buscarAnalise(id)
+      .then((data) => {
+        setRow({ ...data, utc_offset_nascimento: offsetSalvo(data) });
+        if (data.compat_pessoa2_nome) setPessoa2Nome(data.compat_pessoa2_nome);
+        if (data.compat_pessoa2_data_nascimento) setPessoa2Data(data.compat_pessoa2_data_nascimento);
+      })
+      .catch(() => setErro(true))
+      .finally(() => setLoading(false));
   }, [id]);
 
   const minhasSignos = useMemo(() => {
