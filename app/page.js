@@ -21,6 +21,7 @@ import SiteNav, { EVENTO_ABRIR_QUIZ } from '@/app/components/SiteNav';
 import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
+import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
 import h from './home.module.css';
 
 const PreviaSeuDia = dynamic(() => import('@/app/components/home/PreviaSeuDia'), { ssr: false });
@@ -278,9 +279,6 @@ function QuizOverlay({ onClose }) {
                 <p className={h.etapa}>Etapa 1</p>
                 <h2 className={h.pergunta}>Qual área da sua vida está mais travada agora?</h2>
                 <p className={h.apoio}>Escolha a que mais ressoa com você neste momento.</p>
-                <p className={h.apoioMudo}>
-                  Seu mapa está sendo calculado com base exatamente nesses números — não existe combinação igual à sua. Se você sair agora, vai precisar recomeçar do zero e perder o alinhamento do dia de hoje.
-                </p>
                 <div className={h.opcoes}>
                   {AREAS.map((label) => (
                     <button key={label} type="button"
@@ -299,7 +297,7 @@ function QuizOverlay({ onClose }) {
               <div>
                 <p className={h.etapa}>Etapa 2</p>
                 <h2 className={h.pergunta}>Você sente que repete os mesmos padrões, mesmo tentando mudar?</h2>
-                <p className={h.apoio}>Seja honesto — não existe resposta errada.</p>
+                <p className={h.apoio}>Não existe resposta errada.</p>
                 <div className={h.opcoes}>
                   {PADROES.map((label) => (
                     <button key={label} type="button"
@@ -662,6 +660,11 @@ export default function Home() {
             <p className={h.nota}>Seus dados são protegidos e usados apenas para gerar seu mapa.</p>
           </div>
         </section>
+
+        {/* ═══════════════ RODAPÉ ═════════════════════════════════════════════ */}
+        <footer className={h.rodape}>
+          <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={h.rodapeLink}>Instagram {INSTAGRAM_HANDLE}</a>
+        </footer>
 
       </div>
     </>

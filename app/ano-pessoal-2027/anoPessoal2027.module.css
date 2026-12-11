@@ -1,0 +1,37 @@
+/* /ano-pessoal-2027 e /ano-pessoal-2027/[numero] — só o que é desta página; a
+   base (tokens, coluna, título, corpo, botão) vem de app/blog/blog.module.css
+   e app/components/seo/seo.module.css, como as outras páginas de SEO. */
+
+.calculadora { padding: 24px 0 28px; margin: 0 0 24px; border-bottom: 1px solid var(--linha); }
+.calcCampos { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-bottom: 10px; }
+.calcCampo { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 180px; }
+.calcRotulo { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--apagado); }
+.calcNota { font-size: 12px; color: var(--apagado); margin: 0 0 14px; }
+.calcErro { font-size: 14px; color: #e8a0a0; margin: 0 0 12px; }
+
+.resultado { padding: 22px 0 6px; }
+.resultadoNumero { font-family: var(--serif); font-size: 72px; line-height: .9; color: var(--ouro); display: block; }
+.resultadoTitulo { font-family: var(--serif); font-size: 26px; line-height: 1.15; color: var(--texto); margin: 2px 0 14px; }
+.mestreNota { font-size: 14px; line-height: 1.5; color: var(--ouro-2); margin: 0 0 18px; padding: 12px 16px; max-width: 640px;
+  border: 1px solid rgba(242,199,123,.3); border-radius: 12px; background: rgba(242,199,123,.04); }
+.resultadoTema { font-size: 17px; line-height: 1.6; color: var(--areia); margin: 0 0 24px; max-width: 640px; }
+
+.blocos { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: 1fr; gap: 0; border-top: 1px solid var(--linha); }
+.bloco { padding: 16px 0; border-bottom: 1px solid var(--linha); }
+.blocoRotulo { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ouro-2); display: block; margin-bottom: 6px; }
+.blocoTexto { font-size: 15px; line-height: 1.55; color: var(--texto); margin: 0; }
+
+.tabelaMeses { list-style: none; margin: 0 0 28px; padding: 0; border-bottom: 1px solid var(--linha); }
+.linhaMes { display: grid; grid-template-columns: 110px 32px 1fr; align-items: baseline; gap: 14px; padding: 12px 0; border-top: 1px solid var(--linha); }
+.linhaMesAtual { background: rgba(242,199,123,.05); }
+.mesNome { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--areia); }
+.mesNumero { font-family: var(--serif); font-size: 20px; color: var(--ouro); }
+.mesFrase { font-size: 14px; line-height: 1.4; color: var(--apagado); }
+
+.compartilhar { display: inline-flex; align-items: center; gap: 8px; }
+
+@media (min-width: 700px) {
+  .resultadoNumero { font-size: 96px; }
+  .resultadoTitulo { font-size: 30px; }
+  .blocos { grid-template-columns: 1fr 1fr; column-gap: 32px; }
+}

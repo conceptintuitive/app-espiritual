@@ -33,6 +33,7 @@ test('textos: assunto com o título do dia, Faça, botão e descadastro', () => 
   assert.ok(e.html.includes('Abrir meu dia') && e.html.includes(l.faca[0]) && e.html.includes('unsubscribe?sd=t'));
   assert.ok(!e.html.includes('<b>,'), 'nome escapado');
   assert.ok(e.text.includes('Não quer mais receber? https://x/api/unsubscribe?sd=t'));
+  assert.ok(e.html.includes('instagram.com/intuitive.concept') && e.text.includes('instagram.com/intuitive.concept'));
   const resumo = montarEmailDiario({ nome: null, leitura: l, completo: false, linkDia: 'https://x', descadastro: 'https://u' });
   assert.ok(resumo.html.includes('Ver o dia completo'));
   assert.equal(montarEmailTesteD5({ nome: 'Bia', linkAssinar: 'a', descadastro: 'u' }).subject, 'Faltam 2 dias do seu Seu Dia Completo');

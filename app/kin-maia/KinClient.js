@@ -218,7 +218,7 @@ function Resultado({ k, entrada, onCta }) {
         <span className="an-eyebrow">Na prática</span>
         <p>O selo é <strong>o que você é</strong>; o tom é <strong>como você faz</strong>.</p>
         <p>
-          No seu caso: você veio pra {ts.palavras[0].toLowerCase()} ({k.selo.nomeCompleto}) e faz isso pelo tom {k.tom.numero}:{' '}
+          No seu caso: seu selo ({k.selo.nomeCompleto}) é sobre {ts.palavras[0].toLowerCase()}, e você faz isso pelo tom {k.tom.numero}:{' '}
           {tt.palavras[0].toLowerCase()} e {tt.palavras[1].toLowerCase()}. A pergunta que guia a sua vida é “{tt.pergunta}”
         </p>
       </div>

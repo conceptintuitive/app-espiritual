@@ -49,7 +49,7 @@ test('postsDaEntrada: depois das 21h o Story da frase vem primeiro (sem repetir 
 
 test('postsDaEntrada: sem banco, o rodízio (só o que sai das tabelas, sem narrado)', () => {
   const r = postsDaEntrada({ hoje: HOJE, hora: 10, publicados: null });
-  assert.deepEqual(r.map((p) => [p.data, p.formato]), [['2026-11-25', 'pausa'], ['2026-11-24', 'carta'], ['2026-11-23', 'numero'], ['2026-11-21', 'carta']]);
+  assert.deepEqual(r.map((p) => [p.data, p.formato]), [['2026-11-27', 'numero'], ['2026-11-25', 'pausa'], ['2026-11-24', 'carta'], ['2026-11-23', 'numero']]);
   assert.equal(postsDaEntrada({ hoje: HOJE, hora: 10, publicados: [], fraseLigada: true })[0].formato, 'frase', 'sexta com a frase ligada');
 });
 

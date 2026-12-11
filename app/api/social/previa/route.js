@@ -20,9 +20,14 @@
 // Funil das redes por formato (migração 0031, lib/utmSocialServidor.js):
 // visitas → quiz → teste grátis → assinatura (+ Manual) e o link da bio;
 // &funil=0 pula.
-// Funil do quiz por etapa (contador anônimo, migração 0034, lib/quizEtapas.js):
-// viu a home → abriu → etapas 2–4 → concluiu, por origem; &funilquiz=0 pula,
-// &diasquiz=N muda o período (padrão 14).
+// Funil do quiz por etapa (contador anônimo, migrações 0034 e 0039,
+// lib/quizEtapas.js): viu a home → abriu → etapas 2–4 → concluiu → viu a
+// oferta do Manual → clicou em comprar → Pix gerado, por origem; &funilquiz=0
+// pula, &diasquiz=N muda o período (padrão 14).
+// Estilo do Manual (migração 0040, lib/manualEstilo.js REGRA_VOCABULARIO):
+// quantas vezes cada seção regenerou por problema de estilo e quantas
+// resolveram na 2ª tentativa; &estilo=0 pula, &diasestilo=N muda o período
+// (padrão 14).
 // Mostra o conteúdo já gerado (social_conteudos, da IA); dia ainda não gerado
 // aparece com o texto de reserva, andando as séries a partir do banco. As
 // imagens usam as mesmas URLs assinadas que as redes vão baixar.
@@ -34,7 +39,7 @@ import {
 import {
   planoDaPrevia, limiteRespostasPorHora, motorReels, narradoLigado, TABELA_NARRADOS, garantirRoteiroNarrado, garantirNarracao,
   usoDoMes, bucketReels, caminhoDaPrevia, interativoLigado, TABELA_INTERATIVOS, garantirInterativo, FONTES_INTERATIVO,
-  fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels,
+  fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels, contadorDiretas,
 } from '@/lib/socialServidor';
 import { fraseDoDia, creditoDaFrase, frasesNoRodizio, FRASES, ehDominioPublico } from '@/lib/frases';
 import { METRICAS_REELS } from '@/lib/instagram';
@@ -51,6 +56,7 @@ import { funilSocial } from '@/lib/utmSocialServidor';
 import { CAMINHO_DA_BIO, taxa } from '@/lib/utmSocial';
 import { funilQuiz } from '@/lib/quizEtapasServidor';
 import { ETAPAS, taxa as taxaQuiz, maiorPerda } from '@/lib/quizEtapas';
+import { regeneracoesEstilo } from '@/lib/manualEstiloServidor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -83,13 +89,19 @@ function textoRevisao(r) {
   return `Revisão da IA: ${rodadas.map((x, k) => `${rodadas.length > 1 ? `${k + 1}ª rodada ` : ''}${uma(x)}`).join(' → ')}`;
 }
 
-function blocoComentarios() {
+function blocoComentarios(diretas) {
   const linhas = EXEMPLOS.map((c, k) => {
     const d = decidirResposta({ id: `exemplo-${k}`, texto: c.texto });
     return `<tr><td>${esc(c.texto)}</td><td>${d.responder ? `<strong>Responde (modelo ${d.modelo + 1}):</strong> ${esc(d.texto)}` : `Não responde: ${esc(d.motivo)}`}</td></tr>`;
   }).join('');
-  return `<section class="dia"><h2>Resposta automática a comentários <small>${chaveLigada(process.env.SOCIAL_RESPOSTAS) ? `ligada · até ${limiteRespostasPorHora()} por hora` : 'desligada (SOCIAL_RESPOSTAS)'} · guarda só o id do comentário</small></h2>
-  <table><thead><tr><th>Comentário de exemplo</th><th>O que acontece</th></tr></thead><tbody>${linhas}</tbody></table></section>`;
+  // Direct (migração 0041): resposta privada além da pública, melhor esforço
+  // (nunca derruba a pública, que sempre sai primeiro).
+  const direct = diretas?.semMigracao ? 'Direct: sem a migração 0041, não dá pra contar (segue respondendo normalmente, só na pública).'
+    : diretas?.erro ? `Direct: ${diretas.erro}`
+      : diretas ? `Direct (além da pública, últimos ${diretas.dias} dias): ${diretas.enviados} enviados, ${diretas.falharam} falharam.` : '';
+  return `<section class="dia" id="comentarios"><h2>Resposta automática a comentários <small>${chaveLigada(process.env.SOCIAL_RESPOSTAS) ? `ligada · até ${limiteRespostasPorHora()} por hora` : 'desligada (SOCIAL_RESPOSTAS)'} · guarda só o id do comentário</small></h2>
+  <table><thead><tr><th>Comentário de exemplo</th><th>O que acontece</th></tr></thead><tbody>${linhas}</tbody></table>
+  ${direct ? `<p class="meta">${esc(direct)}</p>` : ''}</section>`;
 }
 
 export async function GET(request) {
@@ -347,16 +359,44 @@ export async function GET(request) {
       const linhaQ = (l) => {
         const e = l.etapas;
         const p = maiorPerda(e);
-        return `<tr${l.origem === 'total' ? ' class="total"' : ''}><td>${esc(nomeOrigem[l.origem] || l.origem)}</td>${celula(e[0])}${celula(e[1], e[0])}${celula(e[2], e[1])}${celula(e[3], e[2])}${celula(e[4], e[3])}${celula(e[5], e[4])}<td>${taxaQuiz(e[5], e[1])}</td><td><small>${p ? `${esc(ETAPAS[p.de].rotulo)} → ${esc(ETAPAS[p.para].rotulo)} (−${Math.round(p.perda * 100)}%)` : '–'}</small></td></tr>`;
+        const celulas = e.map((n, i) => celula(n, i > 0 ? e[i - 1] : null)).join('');
+        return `<tr${l.origem === 'total' ? ' class="total"' : ''}><td>${esc(nomeOrigem[l.origem] || l.origem)}</td>${celulas}<td>${taxaQuiz(e[5], e[1])}</td><td>${taxaQuiz(e[8], e[5])}</td><td><small>${p ? `${esc(ETAPAS[p.de].rotulo)} → ${esc(ETAPAS[p.para].rotulo)} (−${Math.round(p.perda * 100)}%)` : '–'}</small></td></tr>`;
       };
       const corpoQ = fq.linhas.length
-        ? `<table><thead><tr><th>Origem</th>${ETAPAS.map((x) => `<th>${esc(x.rotulo)}${x.n > 0 ? ' <small>/anterior</small>' : ''}</th>`).join('')}<th>Concluiu <small>/abriu</small></th><th>Maior perda</th></tr></thead><tbody>${fq.linhas.map(linhaQ).join('')}${linhaQ(fq.total)}</tbody></table>`
+        ? `<table><thead><tr><th>Origem</th>${ETAPAS.map((x) => `<th>${esc(x.rotulo)}${x.n > 0 ? ' <small>/anterior</small>' : ''}</th>`).join('')}<th>Concluiu <small>/abriu</small></th><th>Pix <small>/concluiu</small></th><th>Maior perda</th></tr></thead><tbody>${fq.linhas.map(linhaQ).join('')}${linhaQ(fq.total)}</tbody></table>`
         : '<p class="meta">Ainda sem etapas contadas no período.</p>';
       funilQuizHtml = `<section class="dia" id="funil-quiz"><h2>Funil do quiz por etapa <small>sessões desde ${dataCurta(fq.desde)} (${diasQuiz} dias) · cada sessão conta 1x por etapa · inclui quem não aceitou cookies (o GA4 não vê essas pessoas) · origem = campanha da visita, ou a última guardada no aparelho</small></h2>
       ${fq.erro ? `<p class="aviso">Contador do quiz: ${esc(fq.erro)}</p>` : ''}${corpoQ}</section>`;
     } catch (err) {
       funilQuizHtml = `<section class="dia"><h2>Funil do quiz por etapa</h2><p class="aviso">${esc(err.message)}</p></section>`;
     }
+  }
+
+  // Estilo do Manual: quantas seções regeneraram por problema (gênero,
+  // destino, hedge, promessa, saúde, contraste) e quantas ficaram resolvidas.
+  let estiloHtml = '';
+  if (supabase && searchParams.get('estilo') !== '0') {
+    try {
+      const diasEstilo = Math.min(90, Math.max(1, Number(searchParams.get('diasestilo')) || 14));
+      const re = await regeneracoesEstilo({ supabase, dias: diasEstilo });
+      const linhaE = (l) => `<tr${l.secao === 'total' ? ' class="total"' : ''}><td>${esc(l.secao)}</td><td>${l.total}</td><td>${l.resolvido}</td><td>${l.naoResolvido}</td></tr>`;
+      const corpoE = re.linhas.length
+        ? `<table><thead><tr><th>Seção</th><th>Regenerou</th><th>Resolveu na 2ª</th><th>Salvou com problema</th></tr></thead><tbody>${re.linhas.map(linhaE).join('')}${linhaE(re.total)}</tbody></table>`
+        : '<p class="meta">Nenhuma regeneração por estilo no período (bom sinal, ou o detector não achou nada pra regenerar).</p>';
+      estiloHtml = `<section class="dia" id="estilo-ia"><h2>Estilo do Manual (regenerações) <small>desde ${dataCurta(re.desde)} (${diasEstilo} dias) · "Salvou com problema" = a 2ª tentativa não melhorou, o Manual segue do mesmo jeito</small></h2>
+      ${re.erro ? `<p class="aviso">${esc(re.erro)}</p>` : ''}${corpoE}</section>`;
+    } catch (err) {
+      estiloHtml = `<section class="dia"><h2>Estilo do Manual (regenerações)</h2><p class="aviso">${esc(err.message)}</p></section>`;
+    }
+  }
+
+  // Direct nos comentários (migração 0041): quantos saíram e quantos falharam
+  // (instagram_manage_messages, 7 dias do comentário etc.) — nunca derruba a
+  // resposta pública, que sempre sai primeiro. Mostrado dentro de blocoComentarios().
+  let diretas = null;
+  if (supabase && searchParams.get('direct') !== '0') {
+    const diasDireto = Math.min(90, Math.max(1, Number(searchParams.get('diasdirect')) || 14));
+    diretas = { dias: diasDireto, ...(await contadorDiretas({ supabase, dias: diasDireto }).catch((err) => ({ erro: err.message }))) };
   }
 
   const blocos = dias.map((d) => {
@@ -439,8 +479,9 @@ ${avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}
 ${rodizio}
 ${funil}
 ${funilQuizHtml}
+${estiloHtml}
 ${desempenho}
-${blocoComentarios()}
+${blocoComentarios(diretas)}
 ${blocos}
 </main></body></html>`;
 

@@ -2,20 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { createClient } from '@supabase/supabase-js';
+import { buscarAnalise } from '@/lib/buscarAnalise';
 import Link from 'next/link';
 import { calcularHumanDesign, CENTRO_NOME_AMIGAVEL } from '@/lib/humanDesign';
 import { TIPO_DESCRICAO, AUTORIDADE_DESCRICAO, gerarIntegracaoHumanDesign } from '@/lib/humanDesignTextos';
-import { offsetSalvo, buscarOffsetNascimento } from '@/lib/sky';
+import { offsetSalvo } from '@/lib/sky';
 import SiteNav from '@/app/components/SiteNav';
 import { useAssinatura, OfertaComplemento } from '@/app/components/assinatura';
-
-function getSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key);
-}
 
 function pickFirstName(fullName) {
   const text = (fullName ?? '').toString().trim();
@@ -30,19 +23,11 @@ export default function HumanDesignPage() {
   const assinatura = useAssinatura(id);
 
   useEffect(() => {
-    const supabase = getSupabaseClient();
-    if (!supabase || !id) { setErro(true); setLoading(false); return; }
-    Promise.all([
-      supabase
-        .from('analises')
-        .select('id,nome,data_nascimento,hora_nascimento,signo,numero_vida,objetivo_principal,payment_status,tier2_payment_status,hd_payment_status')
-        .eq('id', id)
-        .single(),
-      buscarOffsetNascimento(supabase, id),
-    ]).then(([{ data, error }, utcOffset]) => {
-      if (error || !data) { setErro(true); } else { setRow({ ...data, utc_offset_nascimento: utcOffset }); }
-      setLoading(false);
-    });
+    if (!id) { setErro(true); setLoading(false); return; }
+    buscarAnalise(id)
+      .then((data) => setRow({ ...data, utc_offset_nascimento: offsetSalvo(data) }))
+      .catch(() => setErro(true))
+      .finally(() => setLoading(false));
   }, [id]);
 
   return (

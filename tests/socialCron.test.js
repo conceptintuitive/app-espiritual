@@ -6,7 +6,7 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
@@ -90,6 +90,7 @@ let renderStatus = 'rendering';
 let elevenFalha = false;
 let debugFalha = false; // true = a Meta recusa o debug_token
 let insightsFalha = false; // true = token sem permissão de insights
+let diretaFalha = false; // false (padrão, reflete hoje): o token já tem instagram_manage_messages
 const BASE = 'https://site.teste';
 global.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -119,6 +120,12 @@ global.fetch = async (url, opts = {}) => {
   if (/\/replies$/.test(u.split('?')[0]) && opts.method === 'POST') {
     chamadas.respostas.push({ comentario: u.split('/').at(-2), mensagem: new URLSearchParams(opts.body).get('message') });
     return json({ id: `resp-${chamadas.respostas.length}` });
+  }
+  if (u.includes(`/${IG_ID}/messages`) && opts.method === 'POST') {
+    if (diretaFalha) return json({ error: { message: '(#10) Application does not have permission for this action', code: 10 } }, 403);
+    const p = new URLSearchParams(opts.body);
+    chamadas.diretas.push({ comentario: JSON.parse(p.get('recipient')).comment_id, mensagem: JSON.parse(p.get('message')).text });
+    return json({ message_id: `dm-${chamadas.diretas.length}` });
   }
   if (u.includes(`/${IG_ID}/media`) && opts.method === 'POST') {
     const p = new URLSearchParams(opts.body);
@@ -170,7 +177,7 @@ const novoDb = () => ({
 });
 const rodar = (db, data, redes = ['instagram'], extra = {}) => postarDia({ supabase: fakeSupabase(db), data, redes, baseUrl: BASE, segredo: 'segredo', esperarReelsMs: 0, ...extra });
 
-beforeEach(() => { chamadas = { imagens: [], containers: [], publicados: [], refresh: 0, conferencias: [], renders: [], respostas: [], eleven: [], insights: [] }; falharPublish = 0; insightsFalha = false; debugFalha = false; comentarios = []; renderStatus = 'rendering'; elevenFalha = false; });
+beforeEach(() => { chamadas = { imagens: [], containers: [], publicados: [], refresh: 0, conferencias: [], renders: [], respostas: [], diretas: [], eleven: [], insights: [] }; falharPublish = 0; insightsFalha = false; debugFalha = false; diretaFalha = false; comentarios = []; renderStatus = 'rendering'; elevenFalha = false; });
 
 test('segunda: story + carrossel de 6 telas; rodar 2x não posta de novo e a série anda 1 vez', async () => {
   const db = novoDb();
@@ -197,14 +204,14 @@ test('segunda: story + carrossel de 6 telas; rodar 2x não posta de novo e a sé
 test('erro: retentativa usa o MESMO item; no máximo 3 tentativas', async () => {
   const db = novoDb();
   falharPublish = 1; // o 1º publish (story) falha
-  const r1 = await rodar(db, '2026-12-01'); // terça: ponto cego, índice 5 = Virgem
+  const r1 = await rodar(db, '2026-11-30'); // segunda: número, índice 0 = 1
   assert.equal(r1.erros.length, 1);
-  assert.equal(db.social_posts.find((p) => p.tipo === 'feed').item, 'Virgem');
-  await rodar(db, '2026-12-01');
+  assert.equal(db.social_posts.find((p) => p.tipo === 'feed').item, '1');
+  await rodar(db, '2026-11-30');
   const story = db.social_posts.find((p) => p.tipo === 'story');
   assert.equal(story.status, 'ok');
   assert.equal(story.tentativas, 2);
-  assert.equal(db.social_series.find((s) => s.serie === 'ponto_cego').proximo, 6);
+  assert.equal(db.social_series.find((s) => s.serie === 'numero').proximo, 1);
 
   const db2 = novoDb();
   falharPublish = 99;
@@ -285,6 +292,19 @@ test('Reels (Creatomate, alternativa): render → container REELS → publicado,
   }
 });
 
+test('urlCapa/urlImagem: "texto" e "visual" chegam de verdade na URL (dez/2026: urlImagem não dropa mais esses campos)', () => {
+  const u1 = urlCapa(BASE, 'segredo', { data: '2026-11-30', indice: 0, versao: 'v1', gancho: 'Escolhe uma carta: 1, 2 ou 3.', visual: 'cartas' });
+  assert.match(u1, /^https:\/\/site\.teste\/api\/social\/imagem\/2026-11-30\/capa\.jpg\?/);
+  assert.match(u1, /texto=Escolhe/);
+  assert.match(u1, /visual=cartas/);
+  const u2 = urlImagem(BASE, 'segredo', { data: '2026-11-30', formato: 'capa', indice: 0, v: 'v1', texto: 'Ache seu número', visual: 'numero:7' });
+  assert.match(u2, /texto=Ache/);
+  assert.match(u2, /visual=numero(%3A|:)7/);
+  // sem gancho/visual, nenhum dos dois entra na URL (comportamento de sempre pro card de 9s)
+  const u3 = urlCapa(BASE, 'segredo', { data: '2026-11-30', indice: 0, versao: 'v1' });
+  assert.ok(!u3.includes('texto=') && !u3.includes('visual='));
+});
+
 test('comentários: responde 1x quem mandou data; guarda só o id', async () => {
   const db = novoDb();
   const sb = fakeSupabase(db);
@@ -299,15 +319,92 @@ test('comentários: responde 1x quem mandou data; guarda só o id', async () => 
   assert.equal(r.respondidas, 2);
   assert.deepEqual(chamadas.respostas.map((x) => x.comentario), ['c1', 'c5']);
   assert.ok(chamadas.respostas[0].mensagem.includes('Seu mapa é grátis: link na bio'));
+  // Direct (melhor esforço, com instagram_manage_messages): manda a MESMA resposta pros 2, contado em diretas/diretasFalhas.
+  assert.equal(r.diretas, 2);
+  assert.equal(r.diretasFalhas, 0);
+  assert.deepEqual(chamadas.diretas.map((x) => x.comentario), ['c1', 'c5']);
   // guardado: só o id e o modelo
   // (created_at/tentativas são do banco falso; o código grava só id e modelo)
-  for (const linha of db.social_respostas) assert.deepEqual(Object.keys(linha).filter((k) => !['created_at', 'tentativas'].includes(k)).sort(), ['comentario_id', 'modelo']);
+  // direto (migração 0041): true/false, sem dado da pessoa — ver o teste de diretas acima
+  for (const linha of db.social_respostas) assert.deepEqual(Object.keys(linha).filter((k) => !['created_at', 'tentativas'].includes(k)).sort(), ['comentario_id', 'direto', 'modelo']);
   const salvo = JSON.stringify(db.social_respostas);
   for (const proibido of ['1990', '1988', 'alguem', 'u1', 'Nasci', 'outubro']) assert.ok(!salvo.includes(proibido), `guardou ${proibido}`);
 
   const r2 = await responderComentarios({ supabase: sb, pausaMs: 0 });
   assert.equal(r2.respondidas, 0, 'nunca responde 2x');
   assert.equal(chamadas.respostas.length, 2);
+});
+
+test('comentários: direct falhou (sem permissão, comentário vencido etc.) → conta em diretasFalhas, não derruba a resposta pública', async () => {
+  diretaFalha = true;
+  const db = novoDb();
+  comentarios = [{ id: 'd1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
+  const r = await responderComentarios({ supabase: fakeSupabase(db), pausaMs: 0 });
+  assert.equal(r.respondidas, 1, 'a resposta pública sai mesmo com o direct falhando');
+  assert.equal(chamadas.respostas.length, 1);
+  assert.equal(r.diretas, 0);
+  assert.equal(r.diretasFalhas, 1);
+  assert.equal(chamadas.diretas.length, 0);
+});
+
+test('contadorDiretas: soma enviados/falharam no período; sem a migração 0041, avisa', async () => {
+  // stub mínimo: só o que contadorDiretas usa (select → not → gte)
+  function stubRespostas(rows, { semColuna = false } = {}) {
+    return {
+      from: () => ({
+        select: () => ({
+          not: () => ({
+            gte: (_col, desde) => {
+              if (semColuna) return Promise.resolve({ data: null, error: { message: 'column social_respostas.direto does not exist' } });
+              return Promise.resolve({ data: rows.filter((r) => r.respondido_em >= desde), error: null });
+            },
+          }),
+        }),
+      }),
+    };
+  }
+  const rows = [
+    { direto: true, respondido_em: '2026-11-20' },
+    { direto: true, respondido_em: '2026-11-25' },
+    { direto: false, respondido_em: '2026-11-26' },
+    { direto: true, respondido_em: '2026-10-01' }, // fora do período
+  ];
+  const r = await contadorDiretas({ supabase: stubRespostas(rows), dias: 14, hoje: '2026-11-30' });
+  assert.deepEqual(r, { enviados: 2, falharam: 1 });
+
+  const r2 = await contadorDiretas({ supabase: stubRespostas(rows, { semColuna: true }), dias: 14, hoje: '2026-11-30' });
+  assert.deepEqual(r2, { enviados: 0, falharam: 0, semMigracao: true });
+});
+
+test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, responde com esse cálculo (não o número de vida)', async () => {
+  const { hojeBrasilia } = await import('../lib/social.js');
+  const hoje = hojeBrasilia();
+  const { calcularAnoPessoal } = await import('../lib/calculos.js');
+  const { calcularPsicomatriz } = await import('../lib/psicomatriz.js');
+
+  const dbAno = novoDb();
+  dbAno.social_posts.push({ data: hoje, rede: 'instagram', tipo: 'feed', status: 'ok', tema: 'comenta_ano', post_id: 'midia-1' });
+  comentarios = [{ id: 'a1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
+  await responderComentarios({ supabase: fakeSupabase(dbAno), pausaMs: 0 });
+  assert.equal(chamadas.respostas.length, 1);
+  assert.ok(chamadas.respostas[0].mensagem.includes('ano-pessoal-2027'));
+  assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularAnoPessoal('1990-07-14', 2027))));
+
+  chamadas.respostas = [];
+  const dbPsico = novoDb();
+  dbPsico.social_posts.push({ data: hoje, rede: 'instagram', tipo: 'feed', status: 'ok', tema: 'comenta_psico', post_id: 'midia-1' });
+  comentarios = [{ id: 'p1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
+  await responderComentarios({ supabase: fakeSupabase(dbPsico), pausaMs: 0 });
+  assert.equal(chamadas.respostas.length, 1);
+  assert.ok(chamadas.respostas[0].mensagem.includes('/quadrado-de-pitagoras'));
+  assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularPsicomatriz('1990-07-14').primeiro)));
+
+  // post comum (número de vida), sem tema comenta_*: continua como sempre
+  chamadas.respostas = [];
+  const dbComum = novoDb();
+  comentarios = [{ id: 'n1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
+  await responderComentarios({ supabase: fakeSupabase(dbComum), pausaMs: 0 });
+  assert.ok(!chamadas.respostas[0].mensagem.includes('ano-pessoal-2027') && !chamadas.respostas[0].mensagem.includes('quadrado-de-pitagoras'));
 });
 
 test('comentários: respeita o limite por hora', async () => {
@@ -459,7 +556,7 @@ test('semana: gera 7 dias, anda cada série 1 vez, não refaz o que já existe',
     const dados = JSON.parse(usuario.slice(usuario.indexOf('{'), usuario.indexOf('\n}\n') + 2));
     if (sistema.includes('Revise o post')) return null; // sem revisão: vale o rascunho se passar
     // descobre o tema pelos campos dos dados do pedido
-    const temas = { signo_a: 'compat', numero_de_vida: 'numero', signo: 'ponto_cego', mecanismo: 'mente', autor: 'pensador', exemplo_de_data: 'comenta', semana: 'semana' };
+    const temas = { signo_a: 'compat', numero_de_vida: 'numero', signo: 'ponto_cego', mecanismo: 'mente', autor: 'pensador', numero_do_exemplo: 'comenta_ano', primeiro_numero_do_exemplo: 'comenta_psico', semana: 'semana' };
     const tema = temas[Object.keys(temas).find((c) => c in dados)];
     return rascunho({ tema, fatos: dados, dias: dados.dias || [] });
   };
@@ -467,7 +564,8 @@ test('semana: gera 7 dias, anda cada série 1 vez, não refaz o que já existe',
   assert.equal(r.gerados.length, 7);
   assert.equal(db.social_conteudos.length, 7);
   const proximo = Object.fromEntries(db.social_series.map((s) => [s.serie, s.proximo]));
-  assert.deepEqual(proximo, { numero: 1, ponto_cego: 6, mente: 16, compat: 1, pensador: 1 });
+  // ponto_cego andou 1 (terça, 5→6); pensador não está mais no rodízio semanal e fica parado.
+  assert.deepEqual(proximo, { numero: 1, ponto_cego: 6, mente: 16, compat: 1, pensador: 0 });
   assert.ok(db.social_conteudos.every((c) => c.conteudo.telas.length === 6 && c.versao));
   assert.deepEqual(db.social_conteudos.map((c) => c.fonte), Array(7).fill('ia'), JSON.stringify(db.social_conteudos.map((c) => [c.data, c.fonte, c.revisao])));
   const r2 = await gerarSemana({ supabase: sb, inicio: '2026-11-30', chamar });
@@ -610,7 +708,10 @@ test('debug do token: app que gerou, tipo, permissões, o que falta e validade, 
   assert.equal(r.expira, 'nunca');
   assert.equal(r.acesso_aos_dados_expira, 'nunca');
   assert.equal(r.criado_em, new Date(1764000000 * 1000).toISOString());
-  assert.deepEqual(r.faltando, ['instagram_manage_insights (desempenho dos Reels na prévia)']);
+  assert.deepEqual(r.faltando, [
+    'instagram_manage_insights (desempenho dos Reels na prévia)',
+    'instagram_manage_messages (resposta privada (direct) a comentário — melhor esforço, segue sem ela)',
+  ]);
   assert.equal(r.conta_instagram_coberta, true);
   assert.ok(!JSON.stringify(r).includes('EAAsegredo123'), 'nunca devolve o token');
   // a Meta recusou o debug_token: ao menos quem é e as permissões
@@ -618,7 +719,7 @@ test('debug do token: app que gerou, tipo, permissões, o que falta e validade, 
   const r2 = await inspecionarToken({ token: 'EAAsegredo123', igId: IG_ID });
   assert.equal(r2.usuario, 'Automação Social');
   assert.deepEqual(r2.permissoes, ['instagram_basic']);
-  assert.equal(r2.faltando.length, 5);
+  assert.equal(r2.faltando.length, 6);
   assert.match(r2.aviso, /debug_token recusado/);
   assert.ok(!JSON.stringify(r2).includes('EAAsegredo123'));
   // token do login do Instagram: não tem debug_token

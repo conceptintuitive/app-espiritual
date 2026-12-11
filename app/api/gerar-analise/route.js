@@ -17,6 +17,13 @@ import { gravarUtmNoPerfil } from '@/lib/utmSocialServidor';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
 import { concederManualCortesiaParceira } from '@/lib/parceiras';
 
+export const runtime = 'nodejs';
+// As 6 seções IA iniciais rodam em paralelo dentro de after() (mais abaixo);
+// chamarClaude (lib/ia.js) pode regenerar 1x quando acha problema de estilo
+// (REGRA_VOCABULARIO, dez/2026), quase dobrando o tempo da seção mais lenta.
+// Mesmo teto da gerar-manual-completo, que faz o mesmo tipo de chamada.
+export const maxDuration = 300;
+
 // Monta URL da Pollinations.ai a partir da carta sorteada.
 // A URL é estável e cacheada — o browser carrega direto, sem precisar de upload nem API key.
 function buildPollinationsUrl(cartaSorteada) {
@@ -112,7 +119,7 @@ export async function POST(request) {
     const municipio = municipioDoBody(body);
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !supabaseKey) {
       return NextResponse.json(
@@ -121,7 +128,7 @@ export async function POST(request) {
       );
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const supabase = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
 
     if (!nome?.trim() || nome.trim().length < 3) {
       return NextResponse.json({ error: 'Nome inválido' }, { status: 400 });

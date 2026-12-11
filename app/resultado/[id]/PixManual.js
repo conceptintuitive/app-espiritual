@@ -6,10 +6,13 @@
 // libera pelo lib/mpPagamentoManual.js. Aprovado → /manual/<id>.
 // O Pix gerado fica no sessionStorage (recarregar a página não gera outro).
 // GA4: clique_comprar (metodo: 'pix'), checkout_pix_gerado, pix_copiado.
+// Continua o contador anônimo do quiz (migração 0039): 7 = clicou em
+// comprar, 8 = Pix gerado (lib/quizEtapas.js, contarEtapa).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
+import { contarEtapa } from '@/app/components/home/contarEtapa';
 import r from './resultado.module.css';
 
 const chaveStorage = (id) => `ic_pix_${id}`;
@@ -58,6 +61,7 @@ export default function PixManual({ analiseId, valor, incluirTier2, presente, on
     setEstado('gerando'); setErro('');
     try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', metodo: 'pix', value: valor, currency: 'BRL' }); } catch {}
     try { window?.fbq?.('track', 'InitiateCheckout', { value: valor, currency: 'BRL' }); } catch {}
+    contarEtapa(7); // clicou em comprar (funil do quiz, migração 0039)
     try {
       const res = await fetch('/api/pix-manual', {
         method: 'POST',
@@ -83,6 +87,7 @@ export default function PixManual({ analiseId, valor, incluirTier2, presente, on
       setPix(salvo);
       setEstado('aguardando');
       try { window?.gtag?.('event', 'checkout_pix_gerado', { event_category: 'conversion', value: data.valor, currency: 'BRL' }); } catch {}
+      contarEtapa(8); // Pix gerado (funil do quiz, migração 0039)
     } catch (e) {
       setErro(e?.message || 'Não conseguimos gerar o Pix agora');
       setEstado('erro');

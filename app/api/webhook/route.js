@@ -18,7 +18,7 @@ import { sendGA4Purchase, buscarAtribuicao } from "@/lib/ga4";
 import { sendTikTokPurchase } from "@/lib/tiktok";
 import { sendMetaPurchase } from "@/lib/meta";
 import { getOrigemVenda } from "@/lib/testEmails";
-import { getBaseUrl } from "@/lib/baseUrl";
+import { enviarEmailAcesso } from "@/lib/email";
 
 // ─── Lógica compartilhada entre pagamento síncrono e assíncrono (boleto) ──────
 async function handlePaymentSuccess(session, supabase) {
@@ -197,19 +197,8 @@ async function handlePaymentSuccess(session, supabase) {
 
     // Email de acesso ──────────────────────────────────────────────────────────
     try {
-      const sendRes = await fetch(`${getBaseUrl()}/api/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, manualId: analiseId }),
-      });
-
-      const sendBody = await sendRes.json().catch(() => ({}));
-
-      if (!sendRes.ok) {
-        console.error("❌ Falha ao enviar email:", sendRes.status, sendBody);
-      } else {
-        console.log("✅ Email enviado com sucesso:", sendBody);
-      }
+      const sendBody = await enviarEmailAcesso(email, analiseId);
+      console.log("✅ Email enviado com sucesso:", sendBody);
     } catch (err) {
       console.error("❌ Erro ao enviar email:", err);
     }

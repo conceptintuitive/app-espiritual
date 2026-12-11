@@ -29,16 +29,18 @@ export async function GET(request, { params }) {
   const iTexto = searchParams.get('i');
   const indice = iTexto != null && /^\d{1,6}$/.test(iTexto) ? Number(iTexto) : null;
   const v = searchParams.get('v') || '';
+  const texto = formato === 'capa' ? (searchParams.get('texto') || '') : '';
+  const visual = formato === 'capa' ? (searchParams.get('visual') || '') : '';
   const t = searchParams.get('t');
 
   if (!formato || !dataValida(data) || (iTexto != null && indice == null) || !/^[0-9a-f]{0,16}$/.test(v)
-    || !conferirAssinatura({ data, formato, indice, v, t }, process.env.CRON_SECRET)) {
+    || !conferirAssinatura({ data, formato, indice, v, texto, visual, t }, process.env.CRON_SECRET)) {
     return new Response('Não encontrado', { status: 404 });
   }
 
   try {
     const { dados, conteudo } = formato === 'frase' ? {} : await conteudoParaArte(supabaseServidor(), data, indice);
-    const arte = await gerarArte({ data, formato, dados, conteudo, indice });
+    const arte = await gerarArte({ data, formato, dados, conteudo, indice, texto: texto || undefined, visual: visual || undefined });
     if (!arte) return new Response('Essa tela não existe', { status: 404 });
     return new Response(arte.buffer, {
       headers: {
