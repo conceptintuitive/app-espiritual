@@ -19,14 +19,19 @@ export function fontes() {
   const ler = (f) => readFile(join(dir, f));
   promessaFontes ||= Promise.all([
     ler('instrument-serif-latin-400-normal.woff'),
+    ler('instrument-serif-latin-400-italic.woff'),
     ler('geist-mono-latin-400-normal.woff'),
     ler('noto-sans-symbols-symbols-400-normal.woff'),
     ler('noto-sans-symbols-2-sub.woff'),
     ler('noto-sans-math-sub.woff'),
-  ]).then(([serif, mono, simbolos, simbolos2, mat]) => [
+  ]).then(([serif, serifItalico, mono, simbolos, simbolos2, mat]) => [
     // Os símbolos (♐ ⚖ ☯ ☿ ∴ ⚡…) não existem na Instrument Serif: o satori
     // procura o caractere nas outras fontes da lista.
     { name: 'Instrument Serif', data: serif, weight: 400, style: 'normal' },
+    // Itálico (dez/2026): só pra destacar a palavra-chave da capa dos Reels
+    // (app/api/social/_arte/respostaArte.js); o satori não faz itálico
+    // sintético, precisa do arquivo de verdade.
+    { name: 'Instrument Serif', data: serifItalico, weight: 400, style: 'italic' },
     { name: 'Geist Mono', data: mono, weight: 400, style: 'normal' },
     { name: 'Noto Sans Symbols', data: simbolos, weight: 400, style: 'normal' },
     { name: 'Noto Sans Symbols 2', data: simbolos2, weight: 400, style: 'normal' },

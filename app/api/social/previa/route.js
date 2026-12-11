@@ -39,7 +39,7 @@ import {
 import {
   planoDaPrevia, limiteRespostasPorHora, motorReels, narradoLigado, TABELA_NARRADOS, garantirRoteiroNarrado, garantirNarracao,
   usoDoMes, bucketReels, caminhoDaPrevia, interativoLigado, TABELA_INTERATIVOS, garantirInterativo, FONTES_INTERATIVO,
-  fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels,
+  fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels, contadorDiretas,
 } from '@/lib/socialServidor';
 import { fraseDoDia, creditoDaFrase, frasesNoRodizio, FRASES, ehDominioPublico } from '@/lib/frases';
 import { METRICAS_REELS } from '@/lib/instagram';
@@ -89,13 +89,19 @@ function textoRevisao(r) {
   return `Revisão da IA: ${rodadas.map((x, k) => `${rodadas.length > 1 ? `${k + 1}ª rodada ` : ''}${uma(x)}`).join(' → ')}`;
 }
 
-function blocoComentarios() {
+function blocoComentarios(diretas) {
   const linhas = EXEMPLOS.map((c, k) => {
     const d = decidirResposta({ id: `exemplo-${k}`, texto: c.texto });
     return `<tr><td>${esc(c.texto)}</td><td>${d.responder ? `<strong>Responde (modelo ${d.modelo + 1}):</strong> ${esc(d.texto)}` : `Não responde: ${esc(d.motivo)}`}</td></tr>`;
   }).join('');
-  return `<section class="dia"><h2>Resposta automática a comentários <small>${chaveLigada(process.env.SOCIAL_RESPOSTAS) ? `ligada · até ${limiteRespostasPorHora()} por hora` : 'desligada (SOCIAL_RESPOSTAS)'} · guarda só o id do comentário</small></h2>
-  <table><thead><tr><th>Comentário de exemplo</th><th>O que acontece</th></tr></thead><tbody>${linhas}</tbody></table></section>`;
+  // Direct (migração 0041): resposta privada além da pública, melhor esforço
+  // (nunca derruba a pública, que sempre sai primeiro).
+  const direct = diretas?.semMigracao ? 'Direct: sem a migração 0041, não dá pra contar (segue respondendo normalmente, só na pública).'
+    : diretas?.erro ? `Direct: ${diretas.erro}`
+      : diretas ? `Direct (além da pública, últimos ${diretas.dias} dias): ${diretas.enviados} enviados, ${diretas.falharam} falharam.` : '';
+  return `<section class="dia" id="comentarios"><h2>Resposta automática a comentários <small>${chaveLigada(process.env.SOCIAL_RESPOSTAS) ? `ligada · até ${limiteRespostasPorHora()} por hora` : 'desligada (SOCIAL_RESPOSTAS)'} · guarda só o id do comentário</small></h2>
+  <table><thead><tr><th>Comentário de exemplo</th><th>O que acontece</th></tr></thead><tbody>${linhas}</tbody></table>
+  ${direct ? `<p class="meta">${esc(direct)}</p>` : ''}</section>`;
 }
 
 export async function GET(request) {
@@ -384,6 +390,15 @@ export async function GET(request) {
     }
   }
 
+  // Direct nos comentários (migração 0041): quantos saíram e quantos falharam
+  // (instagram_manage_messages, 7 dias do comentário etc.) — nunca derruba a
+  // resposta pública, que sempre sai primeiro. Mostrado dentro de blocoComentarios().
+  let diretas = null;
+  if (supabase && searchParams.get('direct') !== '0') {
+    const diasDireto = Math.min(90, Math.max(1, Number(searchParams.get('diasdirect')) || 14));
+    diretas = { dias: diasDireto, ...(await contadorDiretas({ supabase, dias: diasDireto }).catch((err) => ({ erro: err.message }))) };
+  }
+
   const blocos = dias.map((d) => {
     const e = energiaDoDia(d.data, d.conteudo.story);
     const c = d.conteudo;
@@ -466,7 +481,7 @@ ${funil}
 ${funilQuizHtml}
 ${estiloHtml}
 ${desempenho}
-${blocoComentarios()}
+${blocoComentarios(diretas)}
 ${blocos}
 </main></body></html>`;
 
