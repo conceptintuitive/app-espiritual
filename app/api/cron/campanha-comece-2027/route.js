@@ -20,10 +20,13 @@ export const maxDuration = 300;
 //   GET /api/cron/campanha-comece-2027?secret=CRON_SECRET
 //
 // Desligada por padrão (CAMPANHA_COMECE_2027_EMAIL precisa ser "on") e só
-// manda entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA. Agende depois do cron
-// do Seu Dia e do cron de lembretes (mesma ordem da campanha do Réveillon) —
-// Seu Dia continua com prioridade, e esta campanha só usa o que sobra da cota
-// do dia (orcamentoDoDia).
+// manda entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA (26/12/2026 a
+// 20/01/2027 — se sobrepõe de propósito aos últimos dias do Réveillon).
+// Agende DEPOIS do cron do Seu Dia, do cron de lembretes E do cron do
+// Réveillon (campanha-reveillon) — nessa ordem, os três têm prioridade: esta
+// campanha só usa o que sobra da cota do dia (orcamentoDoDia), e o Réveillon
+// só entra nessa conta corretamente se já tiver rodado e mandado o lote dele
+// antes desta.
 //
 // Idempotente: cada envio reserva campanha2027_email_em (UPDATE condicional
 // IS NULL, por e-mail — marca todas as análises daquela pessoa de uma vez)

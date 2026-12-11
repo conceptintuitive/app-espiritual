@@ -10,16 +10,16 @@ import { ANOS_PESSOAIS } from '../lib/reveillon2027.js';
 import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '../lib/preco.js';
 
 test('campanhaAtiva: só entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA, inclusive', () => {
-  assert.equal(campanhaAtiva('2026-12-31'), false); // antes de começar
+  assert.equal(campanhaAtiva('2026-12-25'), false); // antes de começar
   assert.equal(campanhaAtiva(DATA_INICIO_CAMPANHA), true);
-  assert.equal(campanhaAtiva('2027-01-15'), true);
+  assert.equal(campanhaAtiva('2027-01-10'), true);
   assert.equal(campanhaAtiva(DATA_FIM_CAMPANHA), true);
-  assert.equal(campanhaAtiva('2027-02-01'), false); // depois de parar
+  assert.equal(campanhaAtiva('2027-01-21'), false); // depois de parar
 });
 
-test('campanhaAtiva: não se sobrepõe à janela do Réveillon (2026-12-03 a 2026-12-30)', () => {
-  assert.equal(campanhaAtiva('2026-12-03'), false);
-  assert.equal(campanhaAtiva('2026-12-30'), false);
+test('campanhaAtiva: se sobrepõe de propósito aos últimos dias do Réveillon (2026-12-03 a 2026-12-30) — nesses dias o Réveillon tem prioridade na cota (orcamentoDoDia)', () => {
+  assert.equal(campanhaAtiva('2026-12-26'), true);
+  assert.equal(campanhaAtiva('2026-12-30'), true);
 });
 
 test('reveillonRecente: true só dentro de 7 dias; null/undefined nunca conta', () => {
@@ -37,6 +37,12 @@ test('orcamentoDoDia: cai conforme Seu Dia, lembretes e Réveillon já usaram, c
   assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: 10 }), COTA_RESEND_DIA - 10 - FOLGA_DIARIA);
   assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: 10, enviadosLembretesHoje: 20, enviadosReveillonHoje: 5 }), COTA_RESEND_DIA - 10 - 20 - 5 - FOLGA_DIARIA);
   assert.equal(orcamentoDoDia({ enviadosSeuDiaHoje: COTA_RESEND_DIA }), 0);
+});
+
+test('orcamentoDoDia: o Réveillon tem prioridade — se ele sozinho já usou a cota do dia, esta campanha fica com 0', () => {
+  assert.equal(orcamentoDoDia({ enviadosReveillonHoje: COTA_RESEND_DIA }), 0);
+  assert.equal(orcamentoDoDia({ enviadosReveillonHoje: COTA_RESEND_DIA - FOLGA_DIARIA }), 0);
+  assert.equal(orcamentoDoDia({ enviadosReveillonHoje: COTA_RESEND_DIA - FOLGA_DIARIA - 1 }), 1); // sobra só o resto até o teto
 });
 
 test('planoDeEnvio: espalha por dias seguidos a partir da data de início, até zerar o total', () => {
