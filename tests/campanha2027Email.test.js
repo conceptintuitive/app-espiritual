@@ -189,7 +189,9 @@ test('montarEmailComece2027: cita o Mês Pessoal, o Ano Pessoal, a seção do Ma
         assert.match(corpo, new RegExp(`Mês Pessoal de janeiro.{0,80}${mesPessoal}`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, new RegExp(`Ano Pessoal de 2027 é o ${anoPessoal}\\b`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, new RegExp(ligacao.secao.replace(/\s+/g, '\\s+')), `Ano ${anoPessoal} Mês ${mesPessoal} (seção ${ligacao.secao})`);
-        assert.match(corpo, /Réveillon/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        // Nem todo mundo recebeu o e-mail do Réveillon (dez/2026, pedido da
+        // Bianca) — o e-mail não pode afirmar isso.
+        assert.doesNotMatch(corpo, /Réveillon/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, /Pagamento único/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, /30 dias do Intuitive Completo/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, /72 horas/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
@@ -211,6 +213,23 @@ test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promes
       });
       assert.deepEqual(problemasDeMarca(html), [], `Ano ${anoPessoal} Mês ${mesPessoal} (html)`);
       assert.deepEqual(problemasDeMarca(text), [], `Ano ${anoPessoal} Mês ${mesPessoal} (text)`);
+    }
+  }
+});
+
+// Regra própria deste e-mail (dez/2026, pedido da Bianca): "costuma" (hedge
+// que o detector geral não pega) e ", não só" (forma de contraste que o
+// acharContrastes geral não cobre) ficam proibidos aqui.
+test('montarEmailComece2027: proibido "costuma" e ", não só", pras 12x12 combinações', () => {
+  for (const anoPessoal of ANOS_PESSOAIS) {
+    for (const mesPessoal of MESES_PESSOAIS) {
+      const { html, text } = montarEmailComece2027({
+        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+      });
+      for (const corpo of [html, text]) {
+        assert.doesNotMatch(corpo, /costuma/i, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.doesNotMatch(corpo, /, não só/i, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+      }
     }
   }
 });
