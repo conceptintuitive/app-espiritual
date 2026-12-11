@@ -47,6 +47,7 @@ import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
+import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
 import r from './resultado.module.css';
 
 // Fora do pacote inicial: o céu e a linha anjo/Kin do topo, o Oráculo (só com
@@ -786,6 +787,7 @@ export default function ResultadoPage() {
               </button>
             )}
             <Link href="/?refazer=1" className={r.link}>Refazer meu mapa com outros dados</Link>
+            <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={r.link}>Instagram {INSTAGRAM_HANDLE}</a>
           </div>
           {!pago && presenteAberto && (
             <div className={r.presente}>

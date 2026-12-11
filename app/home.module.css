@@ -114,6 +114,11 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .ctaSub { font-size: 16px; color: var(--apagado); }
 .nota { font-size: 13px; color: var(--apagado); }
 
+/* Rodapé (dez/2026): só o Instagram, discreto, abaixo do CTA final */
+.rodape { display: flex; justify-content: center; padding: 28px 20px 40px; }
+.rodapeLink { font-size: 13px; color: var(--apagado); text-decoration: none; }
+.rodapeLink:hover { color: var(--areia); }
+
 /* ── Quiz ───────────────────────────────────────────────────────────────── */
 /* Tela de espera: aparece só com CSS quando alguém toca num botão antes do
    JavaScript carregar (o link vai pra #quiz). O quiz de verdade (z-index 1000)

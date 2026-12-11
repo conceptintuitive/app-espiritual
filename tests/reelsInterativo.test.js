@@ -19,10 +19,10 @@ const F = { arcanos: ARCANOS_MAIORES, temasSeuDia: TEMAS, numeroProfundo: NUMERO
 // 30/11/2026 = segunda
 const SEMANA = ['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
 
-test('rodízio: carta 2x, pausa 1x, número 1x, narrado nos outros 3 dias', () => {
-  assert.deepEqual(SEMANA.map(formatoDoDia), ['narrado', 'numero', 'carta', 'pausa', 'narrado', 'narrado', 'carta']);
+test('rodízio dez/2026: carta 2x, pausa 1x, número 2x, narrado 2x (dom/qui, reservados pro Réveillon) — mais interativo que antes', () => {
+  assert.deepEqual(SEMANA.map(formatoDoDia), ['narrado', 'numero', 'carta', 'pausa', 'narrado', 'numero', 'carta']);
   const conta = (f) => FORMATO_POR_DIA.filter((x) => x === f).length;
-  assert.deepEqual([conta('carta'), conta('pausa'), conta('numero'), conta('narrado')], [2, 1, 1, 3]);
+  assert.deepEqual([conta('carta'), conta('pausa'), conta('numero'), conta('narrado')], [2, 1, 2, 2]);
 });
 
 test('cartas: 3 diferentes, do tarô do site, sempre as mesmas no mesmo dia', () => {

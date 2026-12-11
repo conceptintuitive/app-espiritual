@@ -2,9 +2,10 @@
 // roteiro do Reels (lib/socialReels.js) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, decidirResposta, CTA_RESPOSTA } from '../lib/socialComentarios.js';
+import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, CTA_RESPOSTA } from '../lib/socialComentarios.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
-import { calcularNumeroVida } from '../lib/calculos.js';
+import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
+import { calcularPsicomatriz } from '../lib/psicomatriz.js';
 
 const HOJE = new Date(Date.UTC(2026, 10, 24));
 
@@ -66,6 +67,48 @@ test('decide: própria conta, ofensivo, sem data, com data', () => {
   assert.ok(ok.texto.includes(String(calcularNumeroVida('1990-07-14'))));
 });
 
+test('resposta do Ano Pessoal 2027: número certo, link certo, 4 modelos diferentes', () => {
+  const textos = new Set();
+  for (let m = 0; m < 4; m++) {
+    const r = respostaParaAnoPessoal('1990-07-14', m);
+    assert.equal(r.numero, calcularAnoPessoal('1990-07-14', 2027));
+    assert.ok(r.texto.includes(`ano-pessoal-2027/${r.numero}`));
+    assert.ok(r.texto.includes(String(r.numero)));
+    assert.ok(r.texto.length < 300);
+    textos.add(r.texto);
+  }
+  assert.equal(textos.size, 4);
+});
+
+test('resposta da Psicomatriz: 1º número certo, link pra /quadrado-de-pitagoras, 4 modelos diferentes', () => {
+  const textos = new Set();
+  for (let m = 0; m < 4; m++) {
+    const r = respostaParaPsicomatriz('1990-07-14', m);
+    assert.equal(r.numero, calcularPsicomatriz('1990-07-14').primeiro);
+    assert.ok(r.texto.includes('/quadrado-de-pitagoras'));
+    assert.ok(r.texto.includes(String(r.numero)));
+    assert.ok(r.texto.length < 300);
+    textos.add(r.texto);
+  }
+  assert.equal(textos.size, 4);
+});
+
+test('decide: comentaFeed escolhe a resposta certa (Ano Pessoal, Psicomatriz ou número de vida)', () => {
+  const base = { id: '1', texto: 'Nasci 14/07/1990' };
+  const semFeed = decidirResposta(base, HOJE);
+  const ano = decidirResposta({ ...base, comentaFeed: 'comenta_ano' }, HOJE);
+  const psico = decidirResposta({ ...base, comentaFeed: 'comenta_psico' }, HOJE);
+  assert.equal(semFeed.responder, true);
+  assert.equal(ano.responder, true);
+  assert.equal(psico.responder, true);
+  assert.ok(semFeed.texto.includes(String(calcularNumeroVida('1990-07-14'))));
+  assert.ok(ano.texto.includes('ano-pessoal-2027'));
+  assert.ok(psico.texto.includes('/quadrado-de-pitagoras'));
+  // o mesmo id/modelo em cada caminho, só o conteúdo muda
+  assert.notEqual(semFeed.texto, ano.texto);
+  assert.notEqual(ano.texto, psico.texto);
+});
+
 test('Reels: roteiro de 9s com céu, gancho, virada, chamada e trilha', () => {
   const urls = { ceu: 'https://x/ceu.jpg', r1: 'https://x/r1.png', r2: 'https://x/r2.png', r3: 'https://x/r3.png' };
   const r = roteiroReels({ urls, trilha: 'https://x/trilha.mp3' });
@@ -99,6 +142,11 @@ test('chamada das respostas: "Seu mapa é grátis", dentro do vocabulário da ma
   assert.deepEqual(problemasDoTexto(CTA_RESPOSTA), []);
   // a resposta inteira (número + chamada) também passa, nos 4 modelos
   for (const m of [0, 1, 2, 3]) assert.deepEqual(problemasDoTexto(respostaParaData('1990-07-14', m).texto), [], `modelo ${m}`);
+  // as respostas novas (Ano Pessoal 2027 e Psicomatriz) também, nos 4 modelos
+  for (const m of [0, 1, 2, 3]) {
+    assert.deepEqual(problemasDoTexto(respostaParaAnoPessoal('1990-07-14', m).texto), [], `ano pessoal modelo ${m}`);
+    assert.deepEqual(problemasDoTexto(respostaParaPsicomatriz('1990-07-14', m).texto), [], `psicomatriz modelo ${m}`);
+  }
 });
 
 test('tabela dos números (a do bot, do Manual e das páginas): nenhum campo fora das regras da marca', async () => {
