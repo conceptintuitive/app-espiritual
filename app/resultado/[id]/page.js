@@ -720,6 +720,8 @@ export default function ResultadoPage() {
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>
               )}
+              <p className={r.nota}>Pagamento único. Não é assinatura, é seu pra sempre.</p>
+              <p className={r.nota}>Bônus: 30 dias do Intuitive Completo grátis (Seu Dia, Previsão do Ano e Human Design), sem renovação automática.</p>
               {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
               {/* Pix aqui mesmo (QR + copia-e-cola, 1 toque); cartão pelo checkout de sempre. */}
               <PixManual
