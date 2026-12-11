@@ -339,7 +339,9 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0040_ia_estilo_regeneracoes', 'indice', 'ia_estilo_regeneracoes', 'ia_estilo_regeneracoes_criado_em_idx'),
   ('0040_ia_estilo_regeneracoes', 'rls', 'ia_estilo_regeneracoes', null),
   -- 0041
-  ('0041_social_respostas_direto', 'coluna', 'social_respostas', 'direto')
+  ('0041_social_respostas_direto', 'coluna', 'social_respostas', 'direto'),
+  -- 0042
+  ('0042_campanha2027_email', 'coluna', 'analises', 'campanha2027_email_em')
 ),
 conferido as (
   select e.*,
