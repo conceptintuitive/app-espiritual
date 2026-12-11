@@ -176,6 +176,9 @@ export default function ResultadoPage() {
   const [prova, setProva] = useState({ texto: null, depoimentos: [] });
   // Ainda dentro dos 7 dias de preço especial de uma parceira (/api/parceira-da-analise): { nome, preco } | null.
   const [parceira, setParceira] = useState(null);
+  // Ainda dentro das 72h do preço especial da campanha "Comece 2027 com o seu
+  // Manual" (/api/campanha2027-da-analise): { preco, expiraEm } | null.
+  const [campanha2027, setCampanha2027] = useState(null);
   // Link manual de reserva: alguns navegadores internos (Instagram/Facebook)
   // bloqueiam o redirecionamento automático pro Mercado Pago sem gerar erro
   // de JS nenhum — a pessoa só fica parada na mesma página. Guardando a URL
@@ -232,6 +235,19 @@ export default function ResultadoPage() {
     fetch(`/api/parceira-da-analise?id=${id}`)
       .then((res) => res.json())
       .then((data) => { if (mounted) setParceira(data?.parceira || null); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [id]);
+
+  // Preço especial da campanha "Comece 2027" (72h de R$27), se esta análise
+  // recebeu o e-mail. Mesmo cálculo dos 3 checkouts (lib/campanha2027Email.js) —
+  // nunca mostra um preço diferente do que será cobrado.
+  useEffect(() => {
+    let mounted = true;
+    if (!id) return;
+    fetch(`/api/campanha2027-da-analise?id=${id}`)
+      .then((res) => res.json())
+      .then((data) => { if (mounted) setCampanha2027(data?.campanha2027 || null); })
       .catch(() => {});
     return () => { mounted = false; };
   }, [id]);
@@ -417,20 +433,31 @@ export default function ResultadoPage() {
 
   // contador de urgência — ancorado no created_at real da análise (igual em
   // qualquer aparelho/sessão) em vez de "15min a partir de quando abriu a
-  // página", que resetava sozinho e nunca mudava o preço de verdade.
+  // página", que resetava sozinho e nunca mudava o preço de verdade. Com a
+  // campanha "Comece 2027" ativa, o prazo passa a ser o dela (72h a partir do
+  // e-mail, campanha2027.expiraEm) em vez das 24h normais — e por isso
+  // ofertaExpirada agora pode voltar a false quando o prazo certo chega
+  // (antes era só true, porque o prazo nunca mudava depois de calculado).
   useEffect(() => {
-    if (!analise?.created_at || typeof window === 'undefined') return;
-    const DURACAO_MS = 24 * 60 * 60 * 1000; // 24 horas — preço vale só no dia em que a análise foi gerada
-    const deadline = new Date(analise.created_at).getTime() + DURACAO_MS;
+    if (typeof window === 'undefined') return;
+    let deadline;
+    if (campanha2027?.expiraEm) {
+      deadline = new Date(campanha2027.expiraEm).getTime();
+    } else if (analise?.created_at) {
+      const DURACAO_MS = 24 * 60 * 60 * 1000; // 24 horas — preço vale só no dia em que a análise foi gerada
+      deadline = new Date(analise.created_at).getTime() + DURACAO_MS;
+    } else {
+      return;
+    }
     const tick = () => {
       const rest = Math.max(0, Math.round((deadline - Date.now()) / 1000));
       setSecondsLeft(rest);
-      if (rest <= 0) setOfertaExpirada(true);
+      setOfertaExpirada(rest <= 0);
     };
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [analise?.created_at]);
+  }, [analise?.created_at, campanha2027?.expiraEm]);
 
   const countdownLabel = useMemo(() => rotuloContador(secondsLeft), [secondsLeft]);
 
@@ -590,7 +617,7 @@ export default function ResultadoPage() {
   // um valor exibido diferente do que é cobrado.
   // Com preço especial de parceira (7 dias de R$27 em vez de 24h), o preço
   // vem pronto do servidor — nunca mostra algo diferente do cobrado.
-  const precoAtual = parceira ? parceira.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA);
+  const precoAtual = parceira ? parceira.preco : (campanha2027 ? campanha2027.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA));
   const precoTotal = precoAtual;
   const rotuloComprar = `Desbloquear o Manual do seu Mapa · ${brl(precoAtual)}`;
   const arquetipo = signoFinal && numeroVidaFinal
@@ -715,7 +742,12 @@ export default function ResultadoPage() {
                 <span className={r.precoPor}>{brl(precoAtual)}</span>
               </div>
               {parceira && <p className={r.contador}>preço especial da {parceira.nome}</p>}
-              {!ofertaExpirada && countdownLabel && (
+              {!parceira && campanha2027 && !ofertaExpirada && countdownLabel && (
+                <p className={r.contador}>
+                  R$ {PRECO_MANUAL_JANELA} do e-mail Comece 2027, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
+                </p>
+              )}
+              {!parceira && !campanha2027 && !ofertaExpirada && countdownLabel && (
                 <p className={r.contador}>
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>

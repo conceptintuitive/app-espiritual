@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { calcularAnoPessoal } from '@/lib/calculos';
+import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
   combinarCandidatos, orcamentoDoDia, contarSeuDiaHoje, contarLembretesHoje, contarReveillonHoje,
-  planoDeEnvio, montarEmailComece2027, problemasDeMarca,
+  planoDeEnvio, montarEmailComece2027, problemasDeMarca, precoManualComCampanha2027,
 } from '@/lib/campanha2027Email';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
@@ -119,15 +119,18 @@ export async function GET(request) {
       resposta.amostra = { encontrada: false, motivo: 'E-mail não encontrado (ou sem data de nascimento, já pago, origem teste/cortesia, ou recebeu o Réveillon há menos de 7 dias) em analises.' };
     } else {
       const anoPessoal = calcularAnoPessoal(pessoa.dataNascimento, 2027);
+      const mesPessoal = calcularMesPessoal(pessoa.dataNascimento, 2027, 1);
       const descadastro = `${base}/api/unsubscribe?camp=${encodeURIComponent(tokenDescadastro(alvo))}`;
-      const msg = montarEmailComece2027({ nome: pessoa.nome, anoPessoal, analiseId: pessoa.analiseId, base, createdAt: pessoa.createdAt, descadastro });
+      const msg = montarEmailComece2027({ nome: pessoa.nome, anoPessoal, mesPessoal, analiseId: pessoa.analiseId, base, descadastro });
       if (searchParams.get('ver') === 'html') {
         return new Response(msg.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
+      // Preço de verdade que ela veria no /resultado se o e-mail fosse mandado agora (72h a partir deste instante).
+      const precoCampanha = precoManualComCampanha2027({ created_at: pessoa.createdAt, campanha2027_email_em: new Date().toISOString() });
       const problemas = [...problemasDeMarca(msg.html), ...problemasDeMarca(msg.text)];
       resposta.amostra = {
-        encontrada: true, email: alvo, anoPessoal,
-        precoAtual: msg.precoAtual, dentroDaJanela: msg.dentroDaJanela,
+        encontrada: true, email: alvo, anoPessoal, mesPessoal,
+        precoGarantido: precoCampanha.preco, janelaHoras: JANELA_CAMPANHA_HORAS,
         subject: msg.subject, html: msg.html,
         problemasDeMarca: [...new Set(problemas)],
       };

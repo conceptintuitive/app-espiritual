@@ -3,6 +3,7 @@ import { MercadoPagoConfig, Preference } from "mercadopago";
 import { createClient } from "@supabase/supabase-js";
 import { PRECO_BONUS_AVULSO, PRECO_BONUS_COMBO } from "@/lib/preco";
 import { precoManualComParceira } from "@/lib/parceiras";
+import { precoManualComCampanha2027PorId } from "@/lib/campanha2027Email";
 import { emailValido } from "@/lib/emailValidacao";
 import { salvarAtribuicao } from "@/lib/ga4";
 
@@ -116,7 +117,13 @@ export async function POST(request) {
     // parceira ativa (lib/parceiras.js — mesmo cálculo do aviso "preço
     // especial da <nome>" no /resultado, pra nunca cobrar diferente do que
     // foi mostrado; passados os 7 dias, preço normal igual pra todo mundo).
-    const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
+    // A parceira tem prioridade (ela ganha comissão); sem parceira, 72h de
+    // R$27 garantido se esta análise recebeu o e-mail da campanha "Comece
+    // 2027 com o seu Manual" (lib/campanha2027Email.js, mesmo cálculo do
+    // /resultado — nunca cobra diferente do que foi mostrado).
+    const { preco: precoBase, parceira } = await precoManualComParceira(supabase, analise);
+    const campanha2027 = parceira ? { ativa: false } : await precoManualComCampanha2027PorId(supabase, analise);
+    const precoManual = campanha2027.ativa ? campanha2027.preco : precoBase;
 
     const items = [
       {

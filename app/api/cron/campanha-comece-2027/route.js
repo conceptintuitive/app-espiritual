@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
-import { calcularAnoPessoal } from '@/lib/calculos';
+import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
@@ -110,11 +110,12 @@ async function handler(request) {
 
   const fila = candidatos.slice(0, orcamentoHoje).map((c) => {
     const anoPessoal = calcularAnoPessoal(c.dataNascimento, 2027);
-    if (!anoPessoal) return null;
+    const mesPessoal = calcularMesPessoal(c.dataNascimento, 2027, 1); // janeiro
+    if (!anoPessoal || !mesPessoal) return null;
     const descadastro = `${base}/api/unsubscribe?camp=${encodeURIComponent(tokenDescadastro(c.email))}`;
     let msg;
     try {
-      msg = montarEmailComece2027({ nome: c.nome, anoPessoal, analiseId: c.analiseId, base, createdAt: c.createdAt, descadastro });
+      msg = montarEmailComece2027({ nome: c.nome, anoPessoal, mesPessoal, analiseId: c.analiseId, base, descadastro });
     } catch (e) {
       console.error('[cron/campanha-comece-2027] montar', c.email, e?.message);
       return null;

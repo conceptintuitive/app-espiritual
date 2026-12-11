@@ -2,12 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
   campanhaAtiva, reveillonRecente, combinarCandidatos, orcamentoDoDia, planoDeEnvio,
   linkManual, montarEmailComece2027, problemasDeMarca, contarReveillonHoje,
+  GANCHO_MES, LIGACAO_MANUAL, aindaNaJanelaCampanha2027, precoManualComCampanha2027,
+  buscarCampanha2027EmailEm, precoManualComCampanha2027PorId,
 } from '../lib/campanha2027Email.js';
 import { ANOS_PESSOAIS } from '../lib/reveillon2027.js';
 import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '../lib/preco.js';
+
+const MESES_PESSOAIS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33];
 
 test('campanhaAtiva: só entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA, inclusive', () => {
   assert.equal(campanhaAtiva('2026-12-25'), false); // antes de começar
@@ -102,63 +106,124 @@ test('combinarCandidatos: sem data de nascimento não entra (não dá pra calcul
   assert.deepEqual(combinarCandidatos({ analises }), []);
 });
 
-test('montarEmailComece2027: assunto com e sem nome, cita o Ano Pessoal', () => {
-  const comNome = montarEmailComece2027({ nome: 'Bianca Silva', anoPessoal: 4, analiseId: 'abc', base: 'https://x.com', createdAt: '2020-01-01', descadastro: 'y' });
-  assert.equal(comNome.subject, 'Bianca, o seu Ano Pessoal de 2027 é o 4');
-  const semNome = montarEmailComece2027({ nome: null, anoPessoal: 4, analiseId: 'abc', base: 'https://x.com', createdAt: '2020-01-01', descadastro: 'y' });
-  assert.equal(semNome.subject, 'O seu Ano Pessoal de 2027 é o 4');
+// ── Preço garantido (72h a partir do envio) ─────────────────────────────────
+
+test('aindaNaJanelaCampanha2027: true só dentro de 72h; sem timestamp nunca conta', () => {
+  const agora = new Date('2027-01-10T12:00:00Z').getTime();
+  assert.equal(aindaNaJanelaCampanha2027(null, agora), false);
+  assert.equal(aindaNaJanelaCampanha2027('2027-01-10T00:00:00Z', agora), true); // 12h atrás
+  assert.equal(aindaNaJanelaCampanha2027('2027-01-07T12:00:00Z', agora), true); // exatamente 72h atrás
+  assert.equal(aindaNaJanelaCampanha2027('2027-01-07T11:59:59Z', agora), false); // 72h e 1s atrás
 });
 
-test('montarEmailComece2027: preço fora da janela de 24h é sempre R$47 — nunca promete R$27 pra quem já passou da janela', () => {
-  const { precoAtual, dentroDaJanela, html, text } = montarEmailComece2027({
-    nome: 'Ana', anoPessoal: 1, analiseId: 'abc', base: 'https://x.com', createdAt: '2020-01-01T00:00:00Z', descadastro: 'y',
-  });
-  assert.equal(dentroDaJanela, false);
-  assert.equal(precoAtual, PRECO_MANUAL_PADRAO);
-  assert.match(html, /R\$\s*47/);
-  assert.match(text, /R\$\s*47/);
-  assert.doesNotMatch(html, /R\$\s*27/);
+test('precoManualComCampanha2027: dentro das 72h é sempre R$27, mesmo pra uma análise bem antiga (sem janela de 24h aberta)', () => {
+  const agora = new Date('2027-01-10T12:00:00Z').getTime();
+  const r = precoManualComCampanha2027({ created_at: '2020-01-01T00:00:00Z', campanha2027_email_em: '2027-01-09T00:00:00Z' }, agora);
+  assert.equal(r.ativa, true);
+  assert.equal(r.preco, PRECO_MANUAL_JANELA);
+  assert.equal(r.expiraEm, new Date(new Date('2027-01-09T00:00:00Z').getTime() + JANELA_CAMPANHA_HORAS * 3600000).toISOString());
 });
 
-test('montarEmailComece2027: dentro da janela de 24h, o preço mostrado é R$27', () => {
-  const agora = Date.now();
-  const { precoAtual, dentroDaJanela, html } = montarEmailComece2027({
-    nome: 'Ana', anoPessoal: 1, analiseId: 'abc', base: 'https://x.com', createdAt: new Date(agora - 3600000).toISOString(), descadastro: 'y',
-  });
-  assert.equal(dentroDaJanela, true);
-  assert.equal(precoAtual, PRECO_MANUAL_JANELA);
-  assert.match(html, /R\$\s*27/);
+test('precoManualComCampanha2027: fora da janela (ou nunca recebeu) cai no preço normal de getPrecoManual', () => {
+  const agora = new Date('2027-01-10T12:00:00Z').getTime();
+  const semEmail = precoManualComCampanha2027({ created_at: '2020-01-01T00:00:00Z', campanha2027_email_em: null }, agora);
+  assert.equal(semEmail.ativa, false);
+  assert.equal(semEmail.preco, PRECO_MANUAL_PADRAO); // análise de 2020, muito fora das 24h normais
+  assert.equal(semEmail.expiraEm, null);
+
+  const janelaVencida = precoManualComCampanha2027({ created_at: '2020-01-01T00:00:00Z', campanha2027_email_em: '2026-01-01T00:00:00Z' }, agora);
+  assert.equal(janelaVencida.ativa, false);
+  assert.equal(janelaVencida.preco, PRECO_MANUAL_PADRAO);
 });
 
-test('montarEmailComece2027: link pro /resultado#comprar, descadastro e as 3 seções do Manual citadas, pras 12 entradas da tabela', () => {
+test('buscarCampanha2027EmailEm: lê a coluna numa consulta própria; erro (sem migração, id inexistente) vira null, nunca lança', async () => {
+  const sbOk = { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { campanha2027_email_em: '2027-01-09T00:00:00Z' }, error: null }) }) }) }) };
+  assert.equal(await buscarCampanha2027EmailEm(sbOk, 'abc'), '2027-01-09T00:00:00Z');
+
+  const sbErro = { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: null, error: { code: '42703', message: 'coluna não existe' } }) }) }) }) };
+  assert.equal(await buscarCampanha2027EmailEm(sbErro, 'abc'), null);
+
+  assert.equal(await buscarCampanha2027EmailEm(null, 'abc'), null);
+  assert.equal(await buscarCampanha2027EmailEm({}, null), null);
+});
+
+test('precoManualComCampanha2027PorId: junta a consulta própria com a regra de preço', async () => {
+  const sb = { from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { campanha2027_email_em: new Date().toISOString() }, error: null }) }) }) }) };
+  const r = await precoManualComCampanha2027PorId(sb, { id: 'abc', created_at: '2020-01-01' });
+  assert.equal(r.ativa, true);
+  assert.equal(r.preco, PRECO_MANUAL_JANELA);
+});
+
+// ── Conteúdo do e-mail ──────────────────────────────────────────────────────
+
+test('montarEmailComece2027: assunto com e sem nome, tema "o que janeiro pede"', () => {
+  const comNome = montarEmailComece2027({ nome: 'Bianca Silva', anoPessoal: 4, mesPessoal: 4, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
+  assert.equal(comNome.subject, 'Bianca, o que janeiro pede de você');
+  const semNome = montarEmailComece2027({ nome: null, anoPessoal: 4, mesPessoal: 4, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
+  assert.equal(semNome.subject, 'O que janeiro pede de você');
+});
+
+test('montarEmailComece2027: o preço mostrado é sempre R$27 (garantido por 72h), nunca R$47, e nunca tem travessão', () => {
   for (const anoPessoal of ANOS_PESSOAIS) {
-    const { html, text, subject } = montarEmailComece2027({
-      nome: 'Ana', anoPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', createdAt: '2020-01-01', descadastro: 'https://x/unsub',
-    });
-    assert.ok(subject);
-    for (const corpo of [html, text]) {
-      assert.match(corpo, /resultado\/xyz\?utm_source=email&(?:amp;)?utm_campaign=comece2027#comprar/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /unsub/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /Ponto Cego/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /Amor/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /Dinheiro/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /Pagamento único/, `Ano Pessoal ${anoPessoal}`);
-      assert.match(corpo, /30 dias do Intuitive Completo/, `Ano Pessoal ${anoPessoal}`);
+    for (const mesPessoal of MESES_PESSOAIS) {
+      const { html, text } = montarEmailComece2027({ nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub' });
+      for (const corpo of [html, text]) {
+        assert.match(corpo, /R\$\s*27/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.doesNotMatch(corpo, /—/, `Ano ${anoPessoal} Mês ${mesPessoal} (travessão)`);
+      }
     }
   }
 });
 
-test('montarEmailComece2027: erra claramente pra um Ano Pessoal fora da tabela', () => {
-  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 10, analiseId: 'x', base: 'https://x.com', createdAt: '2020-01-01', descadastro: 'y' }));
+test('montarEmailComece2027: cita o Mês Pessoal, o Ano Pessoal, a seção do Manual ligada a ele, o link, o descadastro e os 72h, pras 12x12 combinações', () => {
+  for (const anoPessoal of ANOS_PESSOAIS) {
+    for (const mesPessoal of MESES_PESSOAIS) {
+      const { html, text, subject } = montarEmailComece2027({
+        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+      });
+      assert.ok(subject);
+      const ligacao = LIGACAO_MANUAL[anoPessoal];
+      for (const corpo of [html, text]) {
+        assert.match(corpo, /resultado\/xyz\?utm_source=email&(?:amp;)?utm_campaign=comece2027#comprar/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, /unsub/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, new RegExp(`Mês Pessoal de janeiro.{0,80}${mesPessoal}`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, new RegExp(`Ano Pessoal de 2027 é o ${anoPessoal}\\b`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, new RegExp(ligacao.secao.replace(/\s+/g, '\\s+')), `Ano ${anoPessoal} Mês ${mesPessoal} (seção ${ligacao.secao})`);
+        assert.match(corpo, /Réveillon/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, /Pagamento único/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, /30 dias do Intuitive Completo/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, /72 horas/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
+      }
+    }
+  }
 });
 
-test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promessa, sem "você veio pra", sem hedge, sem "não é X, é Y", pras 12 entradas', () => {
+test('montarEmailComece2027: erra claramente pra um Ano Pessoal ou Mês Pessoal fora da tabela', () => {
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 10, mesPessoal: 1, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 1, mesPessoal: 10, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
+});
+
+test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promessa, sem "você veio pra", sem hedge, sem "não é X, é Y", pras 12x12 combinações', () => {
   for (const anoPessoal of ANOS_PESSOAIS) {
-    const { html, text } = montarEmailComece2027({
-      nome: 'Ana', anoPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', createdAt: '2020-01-01', descadastro: 'https://x/unsub',
-    });
-    assert.deepEqual(problemasDeMarca(html), [], `Ano Pessoal ${anoPessoal} (html)`);
-    assert.deepEqual(problemasDeMarca(text), [], `Ano Pessoal ${anoPessoal} (text)`);
+    for (const mesPessoal of MESES_PESSOAIS) {
+      const { html, text } = montarEmailComece2027({
+        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+      });
+      assert.deepEqual(problemasDeMarca(html), [], `Ano ${anoPessoal} Mês ${mesPessoal} (html)`);
+      assert.deepEqual(problemasDeMarca(text), [], `Ano ${anoPessoal} Mês ${mesPessoal} (text)`);
+    }
+  }
+});
+
+test('GANCHO_MES e LIGACAO_MANUAL: as 12 chaves de ANOS_PESSOAIS, cada frase mencionando a seção certa do Manual, sem travessão', () => {
+  for (const n of ANOS_PESSOAIS) {
+    assert.ok(GANCHO_MES[n], `GANCHO_MES deveria ter ${n}`);
+    assert.doesNotMatch(GANCHO_MES[n], /—/, `GANCHO_MES[${n}] com travessão`);
+    const l = LIGACAO_MANUAL[n];
+    assert.ok(l, `LIGACAO_MANUAL deveria ter ${n}`);
+    assert.ok(['Ponto Cego', 'Amor', 'Dinheiro', 'Plano de 7 dias'].includes(l.secao), `seção inválida pro Ano ${n}: ${l.secao}`);
+    assert.ok(l.texto.includes(l.secao), `texto do Ano ${n} não cita a própria seção (${l.secao})`);
+    assert.doesNotMatch(l.texto, /—/, `LIGACAO_MANUAL[${n}] com travessão`);
   }
 });
 

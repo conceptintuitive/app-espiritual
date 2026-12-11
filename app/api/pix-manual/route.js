@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { precoManualComParceira } from '@/lib/parceiras';
+import { precoManualComCampanha2027PorId } from '@/lib/campanha2027Email';
 import { emailValido } from '@/lib/emailValidacao';
 import { salvarAtribuicao } from '@/lib/ga4';
 import { getBaseUrl } from '@/lib/baseUrl';
@@ -52,8 +53,12 @@ export async function POST(request) {
     }
 
     // Mesmo preço especial de parceira dos outros 2 checkouts (lib/parceiras.js) —
-    // nunca cobra diferente do que o /resultado mostrou.
-    const { preco: precoManual, parceira } = await precoManualComParceira(supabase, analise);
+    // nunca cobra diferente do que o /resultado mostrou. Sem parceira, 72h de
+    // R$27 garantido se recebeu o e-mail da campanha "Comece 2027 com o seu
+    // Manual" (lib/campanha2027Email.js).
+    const { preco: precoBase, parceira } = await precoManualComParceira(supabase, analise);
+    const campanha2027 = parceira ? { ativa: false } : await precoManualComCampanha2027PorId(supabase, analise);
+    const precoManual = campanha2027.ativa ? campanha2027.preco : precoBase;
     const corpo = corpoPagamentoPix({
       analise, email, precoManual, bonus: bonusDoPedido(body), baseUrl: getBaseUrl(),
     });
