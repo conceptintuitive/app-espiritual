@@ -302,7 +302,7 @@ function destaqueDaCapa(dados, texto) {
     if (m) return m[0];
   }
   if (dados.tema === 'comenta_ano' && texto.includes('Ano Pessoal de 2027')) return 'Ano Pessoal de 2027';
-  if (dados.tema === 'comenta_psico' && texto.includes('Psicomatriz')) return 'Psicomatriz';
+  if (dados.tema === 'comenta_psico' && texto.includes('Quadrado de Pitágoras')) return 'Quadrado de Pitágoras';
   if (f.destaque && texto.includes(f.destaque)) return f.destaque;
   return null;
 }
