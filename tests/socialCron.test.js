@@ -6,11 +6,11 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, urlCapa, urlImagem, contadorDiretas } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
-import { dadosDoDia } from '../lib/social.js';
+import { dadosDoDia, reservaDoDia, validarConteudo } from '../lib/social.js';
 
 // ── Supabase falso (só o que a automação usa) ──────────────────────────────
 const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'] };
@@ -243,6 +243,19 @@ test('TikTok sem conta conectada: erro só no TikTok, Instagram segue', async ()
   assert.equal(chamadas.publicados.length, 2);
   assert.equal(r.erros.length, 1);
   assert.equal(r.erros[0].rede, 'tiktok');
+});
+
+test('temEscopoTikTok: video.upload (rascunho) e video.publish (Direct Post) são escopos diferentes', () => {
+  // O bug real (dez/2026): um token só com video.publish passava numa
+  // checagem que aceitava qualquer um dos dois pra qualquer operação.
+  assert.equal(temEscopoTikTok('user.info.basic,video.publish', 'video.upload'), false);
+  assert.equal(temEscopoTikTok('user.info.basic,video.upload', 'video.publish'), false);
+  assert.equal(temEscopoTikTok('user.info.basic,video.upload', 'video.upload'), true);
+  assert.equal(temEscopoTikTok('user.info.basic,video.publish', 'video.publish'), true);
+  assert.equal(temEscopoTikTok('user.info.basic,video.upload,video.publish', 'video.upload'), true);
+  // Token antigo sem scope registrado: não bloqueia (comportamento de sempre).
+  assert.equal(temEscopoTikTok(null, 'video.upload'), true);
+  assert.equal(temEscopoTikTok('', 'video.upload'), true);
 });
 
 test('Reels (Creatomate, alternativa): render → container REELS → publicado, 1 por dia', async () => {
@@ -567,6 +580,29 @@ test('semana: gera 7 dias, anda cada série 1 vez, não refaz o que já existe',
   assert.equal(chamadas.publicados.length, 2);
 });
 
+test('semana: refazer=true nunca sobrescreve um dia que já começou a sair no ar', async () => {
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  const chamar = async (sistema, usuario) => {
+    const dados = JSON.parse(usuario.slice(usuario.indexOf('{'), usuario.indexOf('\n}\n') + 2));
+    if (sistema.includes('Revise o post')) return null;
+    const temas = { signo_a: 'compat', numero_de_vida: 'numero', signo: 'ponto_cego', mecanismo: 'mente', autor: 'pensador', exemplo_de_data: 'comenta', semana: 'semana' };
+    const tema = temas[Object.keys(temas).find((c) => c in dados)];
+    return rascunho({ tema, fatos: dados, dias: dados.dias || [] });
+  };
+  await gerarSemana({ supabase: sb, inicio: '2026-11-30', chamar });
+  const conteudoOriginal = db.social_conteudos.find((c) => c.data === '2026-11-30').conteudo;
+
+  // 2026-11-30 (segunda) já saiu no Instagram; 2026-12-01 não tem nenhum post ainda.
+  db.social_posts.push({ data: '2026-11-30', rede: 'instagram', tipo: 'feed', status: 'ok' });
+
+  const r = await gerarSemana({ supabase: sb, inicio: '2026-11-30', dias: 2, refazer: true, chamar });
+  assert.deepEqual(r.puladosPublicados, ['2026-11-30']);
+  assert.equal(r.gerados.length, 1, 'só 01/12 (sem post ainda) foi regerado');
+  assert.equal(r.gerados[0].data, '2026-12-01');
+  assert.deepEqual(db.social_conteudos.find((c) => c.data === '2026-11-30').conteudo, conteudoOriginal, 'dia já publicado mantém o conteúdo guardado');
+});
+
 test('garantirConteudoDoDia: dia gerado na hora (sem o lote de domingo) também cai na reserva sem quebrar, e avisa (RESEND_API_KEY ausente = sem envio real)', async () => {
   const db = novoDb();
   const sb = fakeSupabase(db);
@@ -576,6 +612,50 @@ test('garantirConteudoDoDia: dia gerado na hora (sem o lote de domingo) também 
   assert.equal(row.conteudo.fonte, 'reserva');
   assert.equal(db.social_conteudos.length, 1);
   assert.equal(db.social_conteudos[0].fonte, 'reserva');
+});
+
+test('garantirConteudoDoDia: revalida o que já está guardado contra as regras de HOJE (conteúdo gerado antes de uma mudança de regra)', async () => {
+  // Pedido da Bianca (dez/2026): posts gerados no lote de domingo, antes de
+  // uma mudança nas regras (ex.: PR novo de clareza), não podem sair como
+  // estão — essa função revalida sempre que lê o que já está guardado.
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  const dados = dadosDoDia('2026-12-04', 0, 'numero'); // número 1
+  const bom = reservaDoDia(dados);
+  // Telas de menos (< 5): violação que validarConteudo sempre pega, sem
+  // depender de nenhum dado do dia (nada de exceção por categoria aqui).
+  const quebrado = { ...bom, telas: bom.telas.slice(0, 2) };
+  db.social_conteudos.push({
+    data: '2026-12-04', tema: 'numero', serie: 'numero', indice: 0, item: '1',
+    conteudo: quebrado, fonte: 'ia', revisao: null, versao: 'v-velha', gerado_em: '2026-11-29T12:00:00Z',
+  });
+
+  const row = await garantirConteudoDoDia(sb, '2026-12-04');
+  assert.ok(validarConteudo(row.conteudo, dados).ok, 'o que a função devolve passa nas regras de hoje');
+  assert.notDeepEqual(row.conteudo, quebrado, 'não devolveu o conteúdo quebrado');
+  // a linha no banco não foi reescrita — só o que sai pra postar trocou.
+  assert.deepEqual(db.social_conteudos[0].conteudo, quebrado);
+
+  // Conteúdo guardado que ainda passa nas regras de hoje: devolve do jeito que está.
+  db.social_conteudos[0] = { ...db.social_conteudos[0], data: '2026-12-04', conteudo: bom };
+  const row2 = await garantirConteudoDoDia(sb, '2026-12-04');
+  assert.deepEqual(row2.conteudo, bom);
+});
+
+test('conteudoParaArte: mesma revalidação — a arte nunca desenha um texto que a legenda do post não vai mais usar', async () => {
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  const dados = dadosDoDia('2026-12-04', 0, 'numero');
+  const bom = reservaDoDia(dados);
+  const quebrado = { ...bom, telas: bom.telas.slice(0, 2) };
+  db.social_conteudos.push({
+    data: '2026-12-04', tema: 'numero', serie: 'numero', indice: 0, item: '1',
+    conteudo: quebrado, fonte: 'ia', revisao: null, versao: 'v-velha', gerado_em: '2026-11-29T12:00:00Z',
+  });
+
+  const { conteudo } = await conteudoParaArte(sb, '2026-12-04');
+  assert.ok(validarConteudo(conteudo, dados).ok);
+  assert.notDeepEqual(conteudo, quebrado);
 });
 
 // ── Instagram: token e caminhos ────────────────────────────────────────────
@@ -714,6 +794,43 @@ test('GitHub: trabalho → upload → publicar → Instagram processa → public
     delete process.env.SOCIAL_REELS;
     delete process.env.SOCIAL_AUTOMACAO;
     delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    bancoAtual = null;
+  }
+});
+
+test('publicarReelsDoArquivo: TikTok tem trava própria — falha mesmo com o Instagram já publicado tenta de novo sozinho', async () => {
+  // Bug achado pela Bianca (dez/2026): antes, a função retornava "pulado"
+  // assim que o Instagram já estava publicado, e o bloco do TikTok (mais
+  // abaixo) nunca era alcançado de novo — um TikTok que tivesse falhado (ou
+  // SOCIAL_AUTOMACAO sem 'tiktok' naquele dia) não tinha como ser tentado
+  // de novo. NEXT_PUBLIC_SUPABASE_URL fica apagada no setup deste arquivo
+  // (linha ~163): getStoredTokens() do TikTok sempre falha com "ausentes",
+  // o que serve aqui como a falha determinística do TikTok nas duas chamadas.
+  process.env.SOCIAL_AUTOMACAO = 'instagram,tiktok';
+  try {
+    const db = { ...novoDb(), storage: { reels: new Set(['2026-12-05-abc123.mp4']) } };
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+
+    const r1 = await publicarReelsDoArquivo({ supabase: sb, data: '2026-12-05', caminho: '2026-12-05-abc123.mp4' });
+    assert.ok(r1.ok, JSON.stringify(r1)); // Instagram publicou
+
+    const ig = () => db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    const tt = () => db.social_posts.find((p) => p.rede === 'tiktok' && p.tipo === 'reels');
+    assert.equal(ig().status, 'aguardando');
+    assert.equal(tt().status, 'erro');
+    assert.match(tt().erro, /ausentes/);
+    assert.equal(tt().tentativas, 1);
+
+    // 2ª chamada (repescagem do workflow): Instagram já está feito (pula),
+    // mas o TikTok tem que tentar de novo sozinho — tentativas sobe pra 2.
+    const r2 = await publicarReelsDoArquivo({ supabase: sb, data: '2026-12-05', caminho: '2026-12-05-abc123.mp4' });
+    assert.equal(r2.pulado, 'já publicado ou em andamento'); // é o retorno do Instagram (já feito)
+    assert.equal(ig().status, 'aguardando'); // não mexeu de novo no Instagram
+    assert.equal(tt().status, 'erro');
+    assert.equal(tt().tentativas, 2, 'o TikTok tentou de novo, independente do Instagram já estar pronto');
+  } finally {
+    delete process.env.SOCIAL_AUTOMACAO;
     bancoAtual = null;
   }
 });
