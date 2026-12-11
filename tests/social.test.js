@@ -9,7 +9,7 @@ import {
 } from '../lib/social.js';
 import {
   GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, GANCHO_SOMBRA,
-  problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial,
+  problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial, problemasDeFatoSocial,
   acharContrasteSocial,
 } from '../lib/socialEditorial.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
@@ -214,6 +214,8 @@ test('editorial: guia tem as regras pedidas; textos fixos não tropeçam nos pro
   for (const t of ['CLAREZA', 'eixo', 'modalidade', 'Gêmeos e Sagitário', 'não é coincidência', 'você atrai']) {
     assert.ok(GUIA_EDITORIAL.includes(t), t);
   }
+  // Ano Pessoal é sempre o ano civil, nunca a partir do aniversário (dez/2026).
+  for (const t of ['Ano Pessoal', 'ano civil', 'aniversário']) assert.ok(GUIA_EDITORIAL.includes(t), t);
   assert.ok(CHECKLIST_REVISAO.includes('Genérico'));
   assert.ok(CHECKLIST_REVISAO.includes('Clareza'));
   for (const m of MECANISMOS) for (const k of ['gancho', 'mecanismo', 'exemplo', 'virada', 'pratica']) assert.deepEqual(problemasDoTexto(m[k]), [], `${m.id}.${k}`);
@@ -418,6 +420,38 @@ test('certeza absoluta: "você veio pra"/"você está aqui pra"/"quanto mais lon
   // Essa frase já existe de propósito na seção dos outros sistemas do Manual
   // (lib/mapaSintese.js): fora dos posts sociais ela não é proibida.
   assert.deepEqual(problemasDoTexto('Você veio pra construir coisas que duram.'), []);
+});
+
+test('fato errado (dez/2026): "Ano Pessoal...aniversário" pega em qualquer ordem; Ano Pessoal e aniversário sozinhos não pegam', () => {
+  const motivo = 'Ano Pessoal muda no 1º de janeiro, não no aniversário';
+  assert.deepEqual(problemasDeFatoSocial('O seu Ano Pessoal de 2027 começa no seu aniversário.'), [motivo]);
+  assert.deepEqual(problemasDeFatoSocial('No seu aniversário, o Ano Pessoal muda pra um número novo.'), [motivo]);
+  assert.deepEqual(problemasDeFatoSocial('O Ano Pessoal de 2027 vale o ano civil inteiro, de janeiro a dezembro.'), []);
+  assert.deepEqual(problemasDeFatoSocial('Hoje é aniversário de alguém especial.'), []);
+  assert.deepEqual(problemasDeFatoSocial(''), []);
+
+  // dadosDoDia do tema: a "vigencia" explica o fato certo SEM citar aniversário
+  // (senão a exceção do validarConteudo ia perdoar a IA escrevendo isso errado)
+  const dados = dadosDoDia(SEMANA[5], 0, 'comenta_ano'); // sábado: comenta_ano
+  assert.ok(dados.fatos.vigencia.includes('ano civil'));
+  assert.deepEqual(problemasDeFatoSocial(dados.fatos.vigencia), []);
+
+  // validarConteudo pega de verdade, mesmo com "vigencia" nos dados (a
+  // exceção não perdoa: o dado certo não usa a mesma palavra-gatilho)
+  const ruim = normalizarConteudo({
+    telas: [
+      { titulo: `Comenta sua data que a gente te diz o seu Ano Pessoal de 2027`, texto: 'O Ano Pessoal muda no seu aniversário, não em janeiro.' },
+      { titulo: 'Como se calcula', texto: 'Soma o dia e o mês com os dígitos de 2027.' },
+      { titulo: `Exemplo: ${dados.fatos.exemplo_de_data}`, texto: `Ano Pessoal ${dados.fatos.numero_do_exemplo}.` },
+      { titulo: 'Números mestres', texto: '11 e 22 não se reduzem.' },
+      { titulo: 'Agora é você', texto: 'Escreve a sua data aqui embaixo.' },
+    ],
+    legenda: { gancho: 'Comenta sua data que a gente te diz o seu Ano Pessoal de 2027.', texto: ['Escreve aqui embaixo.', `Exemplo: ${dados.fatos.exemplo_de_data}.`, 'Resultado completo no site: link na bio.'] },
+    story: { titulo: 'Seu Ano Pessoal', frase: 'Hoje é um bom dia pra comentar sua data.' },
+    reels: { gancho: 'Comenta sua data que a gente te diz o seu Ano Pessoal de 2027.', virada: 'O resultado vem nos comentários.' },
+  }, dados);
+  const v = validarConteudo(ruim, dados);
+  assert.ok(v.problemas.some((p) => p === `proibido: ${motivo}`), JSON.stringify(v.problemas));
 });
 
 test('travessão: proibido só nos posts sociais; a compatibilidade não carrega mais travessão nos DADOS', () => {
