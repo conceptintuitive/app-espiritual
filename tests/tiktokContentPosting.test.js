@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import {
   TIKTOK_INBOX_INIT_URL, TIKTOK_POST_STATUS_URL, TIKTOK_CONTENT_INIT_URL, MAX_VIDEO_BYTES,
   initInboxUpload, uploadVideoInChunks, enviarVideoProInbox, enviarFotoProInbox, postarFotoDireto, fetchPublishStatus,
+  explicacaoFailReason, FAIL_REASON_TIKTOK,
 } from '../lib/tiktokContentPosting.js';
 
 function respostaOk(data) {
@@ -148,4 +149,13 @@ test('enviarFotoProInbox e postarFotoDireto: endpoint de foto, media_type PHOTO,
 test('MAX_VIDEO_BYTES: limite defensivo positivo e abaixo de 500MB (função roda numa serverless function)', () => {
   assert.ok(MAX_VIDEO_BYTES > 0);
   assert.ok(MAX_VIDEO_BYTES < 500 * 1024 * 1024);
+});
+
+test('explicacaoFailReason: devolve a explicação de cada entrada da tabela; null pro que não está lá ou vazio', () => {
+  for (const chave of Object.keys(FAIL_REASON_TIKTOK)) {
+    assert.equal(explicacaoFailReason(chave), FAIL_REASON_TIKTOK[chave]);
+  }
+  assert.equal(explicacaoFailReason('algo_que_nao_existe'), null);
+  assert.equal(explicacaoFailReason(undefined), null);
+  assert.equal(explicacaoFailReason(null), null);
 });
