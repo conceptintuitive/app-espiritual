@@ -13,6 +13,10 @@
 //   4. PUT do MP4 na URL assinada (bucket público "reels").
 //   5. POST {SITE_URL}/api/social/reels/publicar   o site cria o Reels no
 //      Instagram com a URL pública do vídeo (trava de 1 por dia lá).
+//   Vídeo do TikTok (dez/2026): com `trabalho.tiktok` ({ ate, fade, upload }),
+//   antes do passo 5 o ffmpeg corta o MP4 logo antes da chamada falada (lá não
+//   tem bot de comentários) e sobe "…-tt.mp4" na 2ª URL; o publicar manda esse
+//   pro TikTok. Se o corte falhar, o TikTok fica sem o vídeo no dia.
 // Reels NARRADO (SOCIAL_REELS_NARRADO=on na Vercel): o trabalho vem com
 // narrado: true, a duração (fala + ~1s) e a narração (MP3 + tempo de cada
 // palavra). A página é filmada no modo narrado (window.__carregar entrega a
@@ -46,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REELS, tempoDoQuadro, quadrosDe } from '../../lib/reelsAnimacao.js';
-import { argumentosFfmpeg, argumentosFfmpegNarrado, TRILHAS_DO_REPOSITORIO, itemDoDia } from '../../lib/reelsVideo.js';
+import { argumentosFfmpeg, argumentosFfmpegNarrado, argumentosCorteTikTok, TRILHAS_DO_REPOSITORIO, itemDoDia } from '../../lib/reelsVideo.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 
@@ -164,6 +168,28 @@ async function subir(upload, arquivo) {
   log(`enviado: ${upload.caminho}`);
 }
 
+/**
+ * Vídeo do TikTok (dez/2026): o mesmo MP4 cortado antes da chamada falada (lá
+ * não tem bot). Devolve os campos pro publicar: { caminhoTikTok } ou, se o
+ * corte era preciso e falhou, { semTikTok: true } (o site não manda o vídeo
+ * do Instagram pro TikTok).
+ */
+async function fazerTikTok(trabalho, { pasta, saida }) {
+  const tt = trabalho.tiktok;
+  if (!tt || trabalho.previa) return {};
+  try {
+    if (!tt.upload) throw new Error('o site não mandou a URL de upload do vídeo do TikTok');
+    const saidaTt = join(pasta, 'tiktok.mp4');
+    await ffmpeg(argumentosCorteTikTok({ entrada: saida, saida: saidaTt, ate: tt.ate, fade: tt.fade }));
+    log(`vídeo do TikTok: cortado em ${tt.ate}s (antes da chamada)`);
+    await subir(tt.upload, saidaTt);
+    return { caminhoTikTok: tt.upload.caminho };
+  } catch (err) {
+    log(`⚠️ vídeo do TikTok falhou (${err.message}); o TikTok fica sem o vídeo hoje`);
+    return { semTikTok: true };
+  }
+}
+
 async function principal() {
   const pasta = await mkdtemp(join(tmpdir(), 'reels-'));
   try {
@@ -179,7 +205,14 @@ async function principal() {
       const vozes = narracao?.vozes?.length
         ? narracao.vozes.map((v) => ({ caminho: v.arquivo, inicio: Number(v.inicio) || 0 }))
         : narracao ? [{ caminho: process.env.NARRACAO_MP3, inicio: 0 }] : null;
-      await montar({ pasta, trilha, saida: process.env.SAIDA || join(process.cwd(), 'reels.mp4'), vozes, duracao });
+      const saidaLocal = process.env.SAIDA || join(process.cwd(), 'reels.mp4');
+      await montar({ pasta, trilha, saida: saidaLocal, vozes, duracao });
+      // TIKTOK_ATE=<segundos>: também gera a versão do TikTok, cortada (…-tt.mp4)
+      if (process.env.TIKTOK_ATE) {
+        const saidaTt = saidaLocal.replace(/\.mp4$/, '') + '-tt.mp4';
+        await ffmpeg(argumentosCorteTikTok({ entrada: saidaLocal, saida: saidaTt, ate: Number(process.env.TIKTOK_ATE), fade: Number(process.env.TIKTOK_FADE || 0.3) }));
+        log(`vídeo do TikTok: ${saidaTt}`);
+      }
       return;
     }
     if (!SITE || !SEGREDO) throw new Error('SITE_URL e CRON_SECRET são obrigatórios');
@@ -242,10 +275,12 @@ async function principal() {
     }
     await subir(trabalho.upload, saida);
     if (trabalho.previa) { log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`); return; }
+    const tiktok = await fazerTikTok(trabalho, { pasta, saida });
     const body = {
       data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo',
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
+      ...tiktok,
     };
     const r = await api('/api/social/reels/publicar', { method: 'POST', body });
     log(r.pulado ? `não publicado: ${r.pulado}` : `enviado pro Instagram (container ${r.container}); o site termina a publicação`);

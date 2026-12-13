@@ -349,3 +349,47 @@ test('tabela das 22 cartas pro bot: significado em 1–2 frases, prática de hoj
     }
   }
 });
+
+// ── Vídeo do TikTok (dez/2026): termina antes da chamada falada ───────────
+import { inicioDaChamadaFalada, CHAMADAS_SO_INSTAGRAM, CTA_FALADO } from '../lib/reelsInterativo.js';
+import { FALA_MAPA } from '../lib/reelsRoteiro.js';
+import { argumentosCorteTikTok, CORTE_CARD } from '../lib/reelsVideo.js';
+import { CORTE_TIKTOK_MAPA, TEMPOS_MAPA } from '../lib/reelsMapa.js';
+
+// palavras "faladas" de 0,4 em 0,4s, como o alinhamento do ElevenLabs as deixa
+const falado = (texto) => texto.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).map((w, k) => ({ texto: w, ini: k * 0.4, fim: k * 0.4 + 0.3 }));
+
+test('TikTok: o corte cai no começo da chamada falada (Comenta MAPA, a carta com o bot, link na bio)', () => {
+  assert.deepEqual(CHAMADAS_SO_INSTAGRAM, [FALA_MAPA, FALA_CARTA, CTA_FALADO]);
+  const op = { fraseDoDia: () => ({ id: 'x', frase: 'Uma frase curta de teste.', hoje: 'Hoje, faça uma coisa só.' }), creditoDaFrase: () => 'Autor, Livro', creditoFalado: () => 'Autor, no livro Livro.' };
+  for (const [formato, fontes] of [['carta', F], ['frase', { ...F, ...op }]]) {
+    for (const respostas of [true, false]) {
+      const r = roteiroInterativo('2026-12-15', formato, fontes, { respostas });
+      const p = falado(r.segmentos.map(textoDoSegmento).join(' '));
+      const corte = inicioDaChamadaFalada(p);
+      assert.ok(corte, `${formato} ${respostas}: achou a chamada`);
+      const fica = p.filter((w) => w.ini < corte.ate).map((w) => w.texto).join(' ');
+      const sai = p.filter((w) => w.ini >= corte.ate).map((w) => w.texto).join(' ');
+      assert.equal(sai, r.fechamento, `${formato} ${respostas}: sai exatamente a chamada`);
+      assert.doesNotMatch(fica, /Comenta MAPA|a gente responde|link na bio/i, `${formato} ${respostas}: nada do bot antes do corte`);
+      assert.ok(corte.fade >= 0.1 && corte.fade <= 0.35);
+    }
+  }
+  // a voz recebe "mapa" em minúscula; a comparação ignora maiúscula e pontuação
+  assert.ok(inicioDaChamadaFalada(falado('Seu número é 7. Comenta mapa que a gente te manda o link')));
+  // fechamento que não fala do bot nem da bio: o vídeo vai inteiro
+  assert.equal(inicioDaChamadaFalada(falado('Seu número é 7. Salva pra ler de novo amanhã.')), null);
+  assert.equal(inicioDaChamadaFalada(falado('Comenta o seu número.')), null);
+  assert.equal(inicioDaChamadaFalada([]), null);
+});
+
+test('TikTok: ffmpeg corta no instante pedido, com fade no vídeo e no áudio; card e "Por dentro do seu mapa" antes da chamada da tela', () => {
+  const a = argumentosCorteTikTok({ entrada: 'in.mp4', saida: 'out.mp4', ate: 11.2, fade: 0.1 });
+  assert.equal(a[a.indexOf('-t') + 1], '11.2');
+  assert.equal(a[a.indexOf('-vf') + 1], 'fade=t=out:st=11.1:d=0.1');
+  assert.equal(a[a.indexOf('-af') + 1], 'afade=t=out:st=11.1:d=0.1');
+  assert.ok(a.includes('+faststart') && a.at(-1) === 'out.mp4' && a.includes('yuv420p'));
+  // o card de 9s: a virada termina em 7,2s e a chamada ("link na bio") entra em 7,3s
+  assert.ok(CORTE_CARD.ate > 7.2 && CORTE_CARD.ate <= 7.3);
+  assert.equal(CORTE_TIKTOK_MAPA.ate, TEMPOS_MAPA.fecho[0]);
+});

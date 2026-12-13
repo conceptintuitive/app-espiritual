@@ -1,4 +1,7 @@
-// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa? }   (Authorization: Bearer CRON_SECRET)
+// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa?, caminhoTikTok?, semTikTok? }   (Authorization: Bearer CRON_SECRET)
+// caminhoTikTok: o vídeo cortado antes da chamada falada (lá não tem bot), que
+// vai pro TikTok no lugar do do Instagram; semTikTok: o corte falhou, o TikTok
+// fica sem o vídeo hoje.
 // narrado: true = o vídeo é o narrado; a legenda vem do roteiro (social_reels_narrados).
 // interativo: 'carta'|'pausa'|'numero' = o vídeo é o interativo; a legenda pede
 // o comentário e o Reels fica marcado pro bot responder "1/2/3" e "1–9".
@@ -30,7 +33,11 @@ export async function POST(request) {
   const supabase = createClient(url, key, { auth: { persistSession: false } });
 
   try {
-    const r = await publicarReelsDoArquivo({ supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null });
+    const r = await publicarReelsDoArquivo({
+      supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true,
+      interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null,
+      caminhoTikTok: typeof body.caminhoTikTok === 'string' ? body.caminhoTikTok : null, semTikTok: body.semTikTok === true,
+    });
     if (r.ok) after(() => avancarReels({ supabase, esperarMs: 240000 }).catch((e) => console.error('❌ reels/avançar:', e.message)));
     return NextResponse.json(r);
   } catch (err) {

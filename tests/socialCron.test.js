@@ -1607,3 +1607,60 @@ test('"Por dentro do seu mapa": chave desligada, o domingo segue no formato de s
     bancoAtual = null;
   }
 });
+
+// ── Vídeo do TikTok (dez/2026): o do Instagram cortado antes da chamada ────
+test('TikTok: o trabalho traz o corte e a 2ª URL (-tt.mp4) só com o TikTok ligado; o publicar valida o caminho e, com semTikTok, não manda nada', async () => {
+  process.env.SOCIAL_REELS = 'on';
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-publica';
+  try {
+    const db = { ...novoDb(), storage: { reels: new Set() } };
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    process.env.SOCIAL_AUTOMACAO = 'instagram';
+    const so = await trabalhoDoReels({ supabase: sb, data: '2026-11-30', baseUrl: BASE, segredo: 'segredo' });
+    assert.equal(so.tiktok, undefined, 'sem o TikTok ligado, não corta nada');
+
+    process.env.SOCIAL_AUTOMACAO = 'instagram,tiktok';
+    const t = await trabalhoDoReels({ supabase: sb, data: '2026-11-30', baseUrl: BASE, segredo: 'segredo' });
+    assert.equal(t.tiktok.ate, 7.25, 'card de 9s: termina antes da chamada da tela r3');
+    assert.equal(t.tiktok.upload.caminho, t.upload.caminho.replace(/\.mp4$/, '-tt.mp4'));
+    assert.equal(t.tiktok.upload.apikey, 'anon-publica');
+    assert.ok(db.uploadsPedidos.some((u) => u.p === t.tiktok.upload.caminho && u.upsert));
+
+    db.storage.reels.add(t.upload.caminho);
+    db.storage.reels.add(t.tiktok.upload.caminho);
+    await assert.rejects(publicarReelsDoArquivo({ supabase: sb, data: '2026-11-30', caminho: t.upload.caminho, caminhoTikTok: '2026-11-30-outro-tt.mp4' }), /TikTok inválido/);
+    db.social_posts = db.social_posts.filter((p) => p.tipo !== 'reels');
+
+    // o corte falhou no GitHub: Instagram sai, TikTok fica sem o vídeo (não vai o do Instagram)
+    const r = await publicarReelsDoArquivo({ supabase: sb, data: '2026-11-30', caminho: t.upload.caminho, semTikTok: true });
+    assert.ok(r.ok);
+    assert.match(r.tiktok, /sem vídeo/);
+    assert.equal(db.social_posts.some((p) => p.rede === 'tiktok' && p.tipo === 'reels'), false);
+
+    // com o cortado: o TikTok é tentado (aqui falha no token, de propósito)
+    await publicarReelsDoArquivo({ supabase: sb, data: '2026-11-30', caminho: t.upload.caminho, caminhoTikTok: t.tiktok.upload.caminho });
+    assert.ok(db.social_posts.some((p) => p.rede === 'tiktok' && p.tipo === 'reels'));
+  } finally {
+    delete process.env.SOCIAL_REELS;
+    delete process.env.SOCIAL_AUTOMACAO;
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    bancoAtual = null;
+  }
+});
+
+test('TikTok: a carta com o bot é cortada no começo de "Comenta o número…"; nada da chamada fica no vídeo do TikTok', async () => {
+  await comEnv({ ...ENV_INTERATIVO, SOCIAL_AUTOMACAO: 'instagram,tiktok', SOCIAL_RESPOSTAS: 'on' }, async () => {
+    const db = dbInterativo();
+    bancoAtual = db;
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: TERCA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.equal(t.interativo, 'carta', t.aviso);
+    const p = t.narracao.palavras;
+    const i = p.findIndex((w) => w.ini >= t.tiktok.ate);
+    assert.equal(p.slice(i).map((w) => w.texto).join(' '), FALA_CARTA_TT);
+    assert.doesNotMatch(p.slice(0, i).map((w) => w.texto).join(' '), /a gente responde|link do seu mapa/);
+    assert.ok(t.tiktok.ate < t.duracao && t.tiktok.upload);
+  });
+  bancoAtual = null;
+});
+import { FALA_CARTA as FALA_CARTA_TT } from '../lib/reelsInterativo.js';

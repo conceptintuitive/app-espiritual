@@ -324,7 +324,10 @@ function CenaFrase({ cena, eventos, palavras, t }) {
         <div style={{ position: 'absolute', left: 96, right: 120, top: 1010 - 40 * s, display: 'flex', flexDirection: 'column', opacity: s }}>
           <div style={{ fontFamily: MONO, fontSize: 26, letterSpacing: '0.3em', color: OURO, marginBottom: 22 }}>PRA HOJE</div>
           <Falado palavras={palavras} de={iHoje} ate={iFecho >= 0 ? iFecho : palavras.length} t={t} tamanho={70} />
-          <div style={{ fontFamily: MONO, fontSize: 26, letterSpacing: '0.14em', color: OURO, marginTop: 40, opacity: fecho, textTransform: 'uppercase' }}>Faz o seu mapa grátis · link na bio</div>
+          {/* a chamada, igual à que a voz fala ("Comenta MAPA…" com o bot, "…link na bio" sem) */}
+          <div style={{ fontFamily: MONO, fontSize: 26, letterSpacing: '0.14em', color: OURO, marginTop: 40, opacity: fecho, textTransform: 'uppercase' }}>
+            {iFecho >= 0 ? palavras.slice(iFecho).map((p) => p.texto).join(' ') : 'Faz o seu mapa grátis · link na bio'}
+          </div>
         </div>
       )}
     </>

@@ -15,7 +15,7 @@
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
 import { svgDoCeu, svgFaseLua, legendaCapa } from '@/lib/blogCapa';
-import { FORMATOS, SITE, energiaDoDia } from '@/lib/social';
+import { FORMATOS, SITE, energiaDoDia, telasDoTikTok } from '@/lib/social';
 import { skyDoDisco, fontes } from '@/app/blog/_capa/respostaCapa';
 import { FRASES, fraseDoDia, creditoDaFrase } from '@/lib/frases';
 
@@ -384,10 +384,13 @@ export async function gerarArte({ data, formato, dados, conteudo, indice = null,
       : formato === 'r2' ? <Sobreposicao rotulo="A virada" texto={r.virada} />
         : <Sobreposicao rotulo="Agora é você" cta />;
   } else {
-    const tiktok = formato === 'ctt';
-    const k = formato === 'feed' ? 0 : tiktok ? conteudo.telas.length - 1 : Number(formato.slice(1)) - 1;
-    if (!conteudo.telas[k]) return null;
-    el = <Tela k={k} dados={dados} conteudo={conteudo} ceu={svgDoCeu(sky, data, { W, H, rotulos: false })} data={data} tiktok={tiktok} />;
+    // TikTok: t1…t7 = as telas da versão sem o bot (telasDoTikTok); ctt = a
+    // última tela das URLs antigas (antes de dez/2026)
+    const tiktok = formato === 'ctt' || /^t[1-7]$/.test(formato);
+    const base = /^t[1-7]$/.test(formato) ? { ...conteudo, telas: telasDoTikTok(conteudo) } : conteudo;
+    const k = formato === 'feed' ? 0 : formato === 'ctt' ? base.telas.length - 1 : Number(formato.slice(1)) - 1;
+    if (!base.telas[k]) return null;
+    el = <Tela k={k} dados={dados} conteudo={base} ceu={svgDoCeu(sky, data, { W, H, rotulos: false })} data={data} tiktok={tiktok} />;
   }
 
   const png = Buffer.from(await new ImageResponse(el, { width: W, height: H, fonts }).arrayBuffer());
