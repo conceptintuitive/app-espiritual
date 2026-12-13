@@ -341,7 +341,9 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0041
   ('0041_social_respostas_direto', 'coluna', 'social_respostas', 'direto'),
   -- 0042
-  ('0042_campanha2027_email', 'coluna', 'analises', 'campanha2027_email_em')
+  ('0042_campanha2027_email', 'coluna', 'analises', 'campanha2027_email_em'),
+  -- 0043
+  ('0043_tiktok_legendas', 'coluna', 'social_conteudos', 'tiktok_legendas')
 ),
 conferido as (
   select e.*,
