@@ -1,6 +1,7 @@
 // GET /api/social/imagem/<AAAA-MM-DD>/<arquivo>?i=<índice>&v=<versão>&t=<assinatura>
 // Artes do dia, públicas pra o Instagram, o TikTok e o Creatomate baixarem (e
-// pra prévia). arquivo: story.jpg, c1.jpg…c7.jpg (carrossel; feed.jpg = c1),
+// pra prévia). arquivo: story.jpg, c1.jpg…c7.jpg (carrossel; feed.jpg = c1;
+// ctt.jpg = a última tela na versão do TikTok, "link no perfil"),
 // ceu.jpg (fundo do Reels), r1.png…r3.png (textos do Reels), frase.jpg (Story da
 // frase do dia; `i` = a frase na tabela de lib/frases.js).
 // A URL é assinada com HMAC (lib/social.js, segredo = CRON_SECRET): sem a

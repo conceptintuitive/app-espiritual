@@ -75,6 +75,8 @@ const EXEMPLOS = [
   { id: 'ex5', texto: 'isso é golpe, 01/01/1990' },
   { id: 'ex6', texto: 'amei esse post' },
   { id: 'ex7', texto: '31/02/1990' },
+  { id: 'ex8', texto: 'MAPA' },
+  { id: 'ex9', texto: 'quero o mápa 🙏' },
 ];
 
 // Uma rodada da revisão (ou a lista de rodadas) em uma linha.
@@ -94,7 +96,8 @@ function textoRevisao(r) {
 function blocoComentarios(diretas) {
   const linhas = EXEMPLOS.map((c, k) => {
     const d = decidirResposta({ id: `exemplo-${k}`, texto: c.texto });
-    return `<tr><td>${esc(c.texto)}</td><td>${d.responder ? `<strong>Responde (modelo ${d.modelo + 1}):</strong> ${esc(d.texto)}` : `Não responde: ${esc(d.motivo)}`}</td></tr>`;
+    const extra = d.direto ? `<br><small>No direct: ${esc(d.direto).replace(/\n/g, '<br>')}</small>` : '';
+    return `<tr><td>${esc(c.texto)}</td><td>${d.responder ? `<strong>Responde (modelo ${d.modelo + 1}):</strong> ${esc(d.texto)}${extra}` : `Não responde: ${esc(d.motivo)}`}</td></tr>`;
   }).join('');
   // Direct (migração 0041): resposta privada além da pública, melhor esforço
   // (nunca derruba a pública, que sempre sai primeiro).
@@ -210,10 +213,10 @@ export async function GET(request) {
         <div class="textos">
           <p class="rot">3 ganchos</p><ol class="ganchos">${ganchos}</ol>
           <p class="rot">O porquê</p><p>${esc(rt.porque)}</p>
-          <p class="rot">A virada</p><p>${esc(rt.virada)}</p>
+          ${rt.virada ? `<p class="rot">A virada (roteiro antigo)</p><p>${esc(rt.virada)}</p>` : ''}
           <p class="rot">A prática</p><p>${esc(rt.pratica)}</p>
           <p class="rot">Fechamento (${esc(rt.fechamentoTipo)})</p><p>${esc(rt.fechamento)}</p>
-          <p class="rot">Legenda do Reels narrado</p><pre>${esc(montarLegenda({ gancho: rt.legenda?.gancho || '', texto: rt.legenda?.texto || [], hashtags: d.conteudo.legenda?.hashtags || [] }))}</pre>
+          <p class="rot">Legenda do Reels narrado</p><pre>${esc(montarLegenda({ gancho: rt.legenda?.gancho || '', texto: rt.legenda?.texto || [], hashtags: rt.hashtags || [], chamada: rt.chamada }, { respostas: chaveLigada(process.env.SOCIAL_RESPOSTAS) }))}</pre>
         </div>
         <div class="textos">
           ${audio ? `<p class="rot">Narração (ElevenLabs)</p><audio controls preload="none" src="${esc(audio)}"></audio>
@@ -444,7 +447,7 @@ export async function GET(request) {
         <figure><div class="fila reels">${quadros}</div><figcaption><a href="${animacao(d)}" target="_blank" rel="noreferrer">Ver a animação</a> · Reels (9s) ${reelsLigado ? `via ${NOME_MOTOR[motor]}` : '· desligado (SOCIAL_REELS)'}: céu com zoom lento; gancho 0–4s, virada 4,6–7s, chamada 7,3–9s · trilha: ${trilha ? esc(trilha) : 'nenhuma (SOCIAL_TRILHAS)'}</figcaption></figure>
         <div class="textos">
           <h3>Legenda (carrossel e Reels de 9s)</h3>
-          <pre>${esc(montarLegenda(c.legenda))}</pre>
+          <pre>${esc(montarLegenda(c.legenda, { respostas: chaveLigada(process.env.SOCIAL_RESPOSTAS) }))}</pre>
           <h3>Story</h3>
           <pre>${esc([e.titulo, e.frase, ...e.linhas.map((l) => `${l.rotulo}: ${l.valor} — ${l.nota}`)].join('\n'))}</pre>
         </div>

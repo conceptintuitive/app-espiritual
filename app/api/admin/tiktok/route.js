@@ -13,6 +13,7 @@ import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { COOKIE_ADMIN, sessaoAdminValida, problemasDaAprovacao } from '@/lib/adminSessao';
 import { hojeBrasilia, somarDias, montarLegenda, tituloCurto, TEMAS, chaveLigada } from '@/lib/social';
+import { CTA_PERFIL } from '@/lib/reelsInterativo';
 import { garantirConteudoDoDia, lerConteudo, urlsDoDia, reivindicar, garantirLegendasTikTok } from '@/lib/socialServidor';
 import { videoDoDia, problemasDaLegendaTikTok } from '@/lib/tiktokLegendas';
 import { getValidAccessToken } from '@/lib/tiktokOAuth';
@@ -72,8 +73,8 @@ export async function GET(request) {
     try { legendas = await garantirLegendasTikTok(sb, data, { row }); } catch (err) { console.warn('⚠️ legenda do TikTok:', err.message); }
     const video = videoDoDia(legendas, reelsIg?.formato || null);
     dias.push({
-      data, pronto: true, tema: TEMAS[row.tema]?.rotulo, item: row.item, imagens: urls.telas,
-      titulo: tituloCurto(row.conteudo.legenda.gancho), descricao: legendas?.carrossel || montarLegenda(row.conteudo.legenda),
+      data, pronto: true, tema: TEMAS[row.tema]?.rotulo, item: row.item, imagens: urls.telasTikTok || urls.telas,
+      titulo: tituloCurto(row.conteudo.legenda.gancho), descricao: legendas?.carrossel || montarLegenda({ ...row.conteudo.legenda, cta: CTA_PERFIL }),
       aprovacao: row.tiktok_aprovacao || null, postado: postado ? { status: postado.status, post_id: postado.post_id } : null,
       legendas: legendas && {
         carrossel: { texto: legendas.carrossel, problemas: problemasDaLegendaTikTok(legendas.carrossel), enviado: postado?.status === 'ok' },
@@ -127,7 +128,7 @@ export async function POST(request) {
     try {
       const urls = urlsDoDia(getBaseUrl(), process.env.CRON_SECRET, row);
       const { publish_id } = await postarFotoDireto({
-        accessToken: c.token, imageUrls: urls.telas, titulo: aprovacao.titulo, descricao: aprovacao.descricao,
+        accessToken: c.token, imageUrls: urls.telasTikTok || urls.telas, titulo: aprovacao.titulo, descricao: aprovacao.descricao,
         privacyLevel: aprovacao.privacy_level, disableComment: aprovacao.disable_comment, autoAddMusic: aprovacao.auto_add_music,
         brandContent: aprovacao.brand_content_toggle, brandOrganic: aprovacao.brand_organic_toggle,
       });

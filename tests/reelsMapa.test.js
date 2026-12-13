@@ -152,7 +152,10 @@ test('prova social: contagem real arredondada pra baixo na centena; sem número 
   const r = roteiroMapa('2026-12-20', { tipo: 'numero', valor: 7 });
   assert.ok(legendaMapa(r, { mapasFeitos: 1789 }).texto.includes('Mais de 1.700 mapas já foram feitos no site.'));
   assert.ok(!legendaMapa(r).texto.some((t) => /mapas já foram feitos/.test(t)));
-  assert.equal(legendaMapa(r).cta, 'Seu mapa é grátis: link na bio.');
+  // fecho = a frase do tema + "Comenta MAPA…" (com o bot) ou "Link na bio." (montarLegenda)
+  assert.equal(legendaMapa(r).chamada, 'Quer ver o seu mapa por dentro?');
+  assert.ok(montarLegenda(legendaMapa(r), { respostas: true }).includes('Quer ver o seu mapa por dentro? Comenta MAPA que a gente te manda o link.'));
+  assert.ok(legendaMapa(r).hashtags.length >= 3 && legendaMapa(r).hashtags.length <= 5);
   assert.ok(legendaMapa(r).texto.some((t) => /fictício/.test(t)));
 });
 
@@ -163,8 +166,8 @@ test('legenda do TikTok do mapa: "link no perfil", até 5 hashtags, regras da ma
       const legenda = legendaMapa(roteiroMapa(d, item), { mapasFeitos: 1789 });
       const t = legendaTikTokVideo({ data: d, formato: 'mapa', fontes: { mapa: { item: codigoDoItem(item), legenda } } });
       assert.deepEqual(problemasDaLegendaTikTok(t), [], t);
-      assert.match(t, /link no perfil/);
-      assert.doesNotMatch(t, /link na bio/);
+      assert.match(t, /link no perfil/i);
+      assert.doesNotMatch(t, /link na bio|comenta mapa/i);
       assert.ok((t.match(/#[a-z0-9]+/g) || []).length <= MAX_HASHTAGS_TIKTOK);
       assert.match(t, /Mais de 1\.700 mapas/);
     }

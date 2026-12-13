@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  legendaTikTokCarta, legendaTikTokCarrossel, legendaTikTokVideo, legendasTikTokDoDia, hashtagsTikTok, perguntaDoDia,
+  legendaTikTokCarta, legendaTikTokCarrossel, legendaTikTokVideo, legendasTikTokDoDia, hashtagsTikTok, perguntaDoDia, ctaTikTok,
   formatoPrevistoDoVideo, videoDoDia, problemasDaLegendaTikTok, paraTikTok, MAX_HASHTAGS_TIKTOK, VERSAO_LEGENDAS_TIKTOK,
 } from '../lib/tiktokLegendas.js';
-import { cartasDoDia, praticasDoDia, formatoDoReel, CTA_PERFIL } from '../lib/reelsInterativo.js';
+import { cartasDoDia, praticasDoDia, formatoDoReel, CTA_PERFIL, CHAMADA_INTERATIVO } from '../lib/reelsInterativo.js';
 import { REFLEXAO_ARCANOS } from '../lib/tarotReflexao.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { TEMAS as TEMAS_SEU_DIA } from '../lib/seuDiaTextos.js';
@@ -36,11 +36,13 @@ test('carta: as 3 cartas do vídeo, cada uma com o significado e 1 das 3 pergunt
   // na ordem do vídeo
   const pos = cartas.map((c) => t.indexOf(`Carta ${c.posicao}: ${c.nome}`));
   assert.deepEqual([...pos].sort((a, b) => a - b), pos);
-  // termina pedindo o comentário, com as hashtags embaixo
+  // pede o comentário, fecha com a frase do tema + "Link no perfil." e as hashtags embaixo
   const linhas = t.trim().split('\n').filter(Boolean);
-  assert.equal(linhas.at(-2), 'Comenta qual você escolheu.');
-  assert.deepEqual(hashtagsDe(ultimaLinha(t)), ['#tarot', '#escolhaumacarta', '#pickacard', '#tarotdodia', '#autoconhecimento']);
-  assert.ok(t.includes(CTA_PERFIL));
+  assert.equal(linhas.at(-3), 'Comenta qual você escolheu.');
+  assert.equal(linhas.at(-2), ctaTikTok(CHAMADA_INTERATIVO.carta));
+  const tags = hashtagsDe(ultimaLinha(t));
+  assert.ok(tags.length >= 3 && tags.length <= 5);
+  assert.deepEqual(tags.slice(0, 3), ['#pickacard', '#tarot', '#escolhaumacarta']);
   assert.doesNotMatch(t, /link na bio/i);
   assert.deepEqual(problemasDaLegendaTikTok(t), []);
   assert.equal(legendaTikTokCarta(data, { arcanos: ARCANOS_MAIORES }), t, 'determinístico: a mesma no mesmo dia');
@@ -65,7 +67,8 @@ test('vídeo: carta, pausa, número e frase passam nas regras da marca por 2 ano
       const t = legendaTikTokVideo({ data, formato, fontes: FONTES });
       assert.deepEqual(problemasDaLegendaTikTok(t), [], `${data} ${formato}:\n${t}`);
       assert.ok(hashtagsDe(t).length <= MAX_HASHTAGS_TIKTOK && hashtagsDe(t).length >= 3, `${data} ${formato}`);
-      assert.ok(t.includes(CTA_PERFIL), `${data} ${formato}`);
+      assert.match(t, /Link no perfil\./, `${data} ${formato}`);
+      assert.doesNotMatch(t, /comenta mapa/i, `${data} ${formato}: TikTok não tem o bot do direct`);
       assert.ok(t.length <= 2200, `${data} ${formato}: ${t.length} caracteres`);
       assert.doesNotMatch(t, /[—–]/, `${data} ${formato}: travessão`);
     }
@@ -77,12 +80,13 @@ test('vídeo: pausa lista as 8 práticas do vídeo, número a conta e os 9, fras
   const pausa = legendaTikTokVideo({ data, formato: 'pausa', fontes: FONTES });
   assert.match(pausa, /^Pausa o vídeo na frase que te chamar\./);
   for (const m of praticasDoDia(data, TEMAS_SEU_DIA)) assert.ok(pausa.includes(`- ${m}`), m);
-  assert.equal(pausa.trim().split('\n').filter(Boolean).at(-2), 'Comenta qual você pegou.');
+  assert.equal(pausa.trim().split('\n').filter(Boolean).at(-3), 'Comenta qual você pegou.');
+  assert.equal(pausa.trim().split('\n').filter(Boolean).at(-2), ctaTikTok(CHAMADA_INTERATIVO.pausa));
 
   const numero = legendaTikTokVideo({ data: '2026-12-14', formato: 'numero', fontes: FONTES });
   assert.match(numero, /Exemplo, dia \d+: .+ Número \d\./);
   for (let n = 1; n <= 9; n++) assert.match(numero, new RegExp(`^${n}: .+\\.$`, 'm'));
-  assert.equal(numero.trim().split('\n').filter(Boolean).at(-2), 'Comenta o seu número.');
+  assert.equal(numero.trim().split('\n').filter(Boolean).at(-3), 'Comenta o seu número.');
 
   const f = fraseDoDia('2026-12-18');
   const frase = legendaTikTokVideo({ data: '2026-12-18', formato: 'frase', fontes: FONTES });
@@ -97,8 +101,9 @@ test('carrossel: legenda do Instagram com "link no perfil" e as hashtags do TikT
     const t = legendaTikTokCarrossel({ conteudo, tema: dados.tema });
     assert.ok(t.startsWith(conteudo.legenda.gancho), `${data}: começa pelo gancho`);
     for (const linha of conteudo.legenda.texto) assert.ok(t.includes(paraTikTok(linha)), `${data}: ${linha}`);
-    assert.doesNotMatch(t, /link na bio/i, data);
-    assert.ok(t.includes(CTA_PERFIL), data);
+    assert.doesNotMatch(t, /link na bio|comenta mapa/i, data);
+    // a frase do tema do post + "Link no perfil."
+    assert.ok(t.includes(ctaTikTok(conteudo.legenda.chamada)), data);
     const tags = hashtagsDe(ultimaLinha(t));
     assert.ok(tags.length >= 3 && tags.length <= MAX_HASHTAGS_TIKTOK, `${data}: ${tags}`);
     for (const tag of TEMAS[dados.tema].hashtags) assert.ok(tags.includes(tag), `${data}: hashtag do tema ${tag}`);
@@ -106,14 +111,16 @@ test('carrossel: legenda do Instagram com "link no perfil" e as hashtags do TikT
   assert.equal(legendaTikTokCarrossel({ conteudo: {}, tema: 'numero' }), null);
 });
 
-test('carrossel: "link na bio" vira "link no perfil" (Interação de sábado tem no texto)', () => {
+test('carrossel: "link na bio" que sobrou num texto antigo vira "link no perfil"; sem frase do tema, a chamada de sempre', () => {
   const data = DIAS.find((d) => temaDoDia(d).startsWith('comenta'));
   const dados = dadosDoDia(data, 0);
   const conteudo = reservaDoDia(dados);
-  assert.ok(conteudo.legenda.texto.some((l) => /link na bio/.test(l)), 'a reserva de sábado tem "link na bio"');
-  const t = legendaTikTokCarrossel({ conteudo, tema: dados.tema });
+  assert.ok(!conteudo.legenda.texto.some((l) => /link na bio/i.test(l)), 'a reserva não tem mais "link na bio" no meio');
+  const antigo = { legenda: { gancho: 'G.', texto: ['O resultado completo está no site: link na bio.'], hashtags: ['#a', '#b', '#c'] } };
+  const t = legendaTikTokCarrossel({ conteudo: antigo, tema: dados.tema });
   assert.match(t, /está no site: link no perfil\./);
   assert.doesNotMatch(t, /link na bio/i);
+  assert.ok(t.includes(CTA_PERFIL), 'sem chamada do tema: a de sempre');
 });
 
 test('narrado: legenda do roteiro com as hashtags do tema do narrado; sem roteiro, null', () => {

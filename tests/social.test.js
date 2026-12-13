@@ -5,12 +5,13 @@ import {
   temaDoDia, serieDoTema, itemDaSerie, planoDosDias, SERIES, TEMAS, dadosDoDia, reservaDoDia, normalizarConteudo,
   validarConteudo, energiaDoDia, montarLegenda, nomeDaFase, luaDoDia, contaNumeroVida, universais, tituloCurto,
   assinarImagem, conferirAssinatura, caminhoImagem, versaoConteudo, redesLigadas, chaveLigada, proximaSegunda,
-  CTA_FEED, HASHTAGS_BASE, diaDaSemana, slugHashtag, FORMATOS,
+  CTA_FEED, CHAMADA_MAPA, CTA_SEM_BOT, diaDaSemana, slugHashtag, FORMATOS, TEMAS_FIXOS, temaDaQuarta,
+  chamadaDoTema, hashtagsDoPost, telaChamada, ehTelaChamada, fixosDoPost, ctaDaLegenda,
 } from '../lib/social.js';
 import {
   GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, GANCHO_SOMBRA,
   problemasDoTexto, problemasDeClarezaSocial, problemasDeGeneroSocial, problemasDeTravessaoSocial, problemasDeCertezaSocial, problemasDeFatoSocial,
-  acharContrasteSocial,
+  acharContrasteSocial, problemasDoPostSocial, problemasDeDeterminismoSocial,
 } from '../lib/socialEditorial.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
@@ -19,11 +20,12 @@ import { getCompatibilidade } from '../lib/compatibilidade.js';
 // Semana de referência: 30/11/2026 (segunda) a 06/12/2026 (domingo).
 const SEG = '2026-11-30';
 const SEMANA = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+// mente e pensador saíram do rodízio do carrossel (dados forçados pelo tema)
 const DIA_DO_TEMA = { numero: SEMANA[0], ponto_cego: SEMANA[1], mente: SEMANA[2], compat: SEMANA[3], pensador: SEMANA[4] };
 
 test('rotação por dia da semana: todo dia tem tema', () => {
   assert.equal(diaDaSemana(SEG), 1);
-  assert.deepEqual(SEMANA.map(temaDoDia), ['numero', 'ponto_cego', 'mente', 'compat', 'comenta_psico', 'comenta_ano', 'semana']);
+  assert.deepEqual(SEMANA.map(temaDoDia), ['numero', 'ponto_cego', 'acha_numero', 'compat', 'comenta_psico', 'comenta_ano', 'semana']);
   for (const t of Object.keys(TEMAS)) assert.ok(TEMAS[t].rotulo && TEMAS[t].hashtags.length === 2);
   assert.equal(proximaSegunda('2026-11-29'), '2026-11-30'); // domingo → amanhã
   assert.equal(proximaSegunda('2026-11-30'), '2026-12-07'); // segunda → a próxima
@@ -48,6 +50,37 @@ test('séries: tamanhos, sem repetir antes da volta', () => {
   assert.equal(serieDoTema('comenta_ano'), null);
   assert.equal(serieDoTema('comenta_psico'), null);
   assert.equal(serieDoTema('semana'), null);
+  assert.equal(serieDoTema('carta'), null);
+  assert.equal(serieDoTema('acha_numero'), null);
+});
+
+test('quarta (dez/2026): carrossel interativo alternando "Acha o seu número" e "Escolhe uma carta", sem IA', () => {
+  const datas = ['2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23', '2026-12-30', '2027-01-06'];
+  assert.deepEqual(datas.map(temaDoDia), ['acha_numero', 'carta', 'acha_numero', 'carta', 'acha_numero', 'carta']);
+  for (const d of datas) assert.equal(temaDaQuarta(d), temaDoDia(d));
+  for (const d of datas) {
+    const dados = dadosDoDia(d);
+    assert.ok(TEMAS_FIXOS.includes(dados.tema));
+    for (const respostas of [true, false]) {
+      const c = reservaDoDia(dados, { respostas });
+      assert.equal(c.fonte, 'tabela');
+      const v = validarConteudo(c, dados);
+      assert.ok(v.ok, `${d}: ${v.problemas.join('; ')}`);
+      assert.ok(ehTelaChamada(c.telas.at(-1)));
+      // o que a IA mandasse no lugar é trocado pela tabela
+      assert.deepEqual(fixosDoPost({ ...c, legenda: { ...c.legenda, gancho: 'outro' } }, dados, { respostas }), c);
+    }
+  }
+  const carta = dadosDoDia('2026-12-09');
+  assert.equal(carta.cartas.length, 3);
+  const c = reservaDoDia(carta, { respostas: true });
+  assert.deepEqual(c.telas.slice(1, 4).map((t) => t.titulo), carta.cartas.map((x) => `Carta ${x.posicao}: ${x.nome}`));
+  assert.match(c.legenda.gancho, /Escolhe uma carta/);
+  const num = dadosDoDia('2026-12-16');
+  let n = num.exemplo.dia;
+  while (n > 9) n = String(n).split('').reduce((a, x) => a + Number(x), 0);
+  assert.equal(num.exemplo.numero, n, 'a conta do exemplo reduz o dia até 1 algarismo');
+  assert.equal(num.numeros.length, 9);
 });
 
 test('plano: cada série anda só no dia dela e não mexe no estado', () => {
@@ -56,8 +89,8 @@ test('plano: cada série anda só no dia dela e não mexe no estado', () => {
   assert.deepEqual(estado, { numero: 11, compat: 77 });
   assert.deepEqual(plano.filter((d) => d.tema === 'numero').map((d) => itemDaSerie('numero', d.indice).item), [33, 1]);
   assert.deepEqual(plano.filter((d) => d.tema === 'compat').map((d) => d.indice), [77, 78]);
-  assert.deepEqual(plano.filter((d) => d.tema === 'mente').map((d) => d.indice), [0, 1]);
-  for (const d of plano.filter((x) => ['comenta_ano', 'comenta_psico', 'semana'].includes(x.tema))) assert.equal(d.indice, null);
+  assert.deepEqual(plano.filter((d) => d.tema === 'mente'), [], 'mente saiu do rodízio do carrossel');
+  for (const d of plano.filter((x) => ['comenta_ano', 'comenta_psico', 'semana', 'carta', 'acha_numero'].includes(x.tema))) assert.equal(d.indice, null);
 });
 
 test('fase da Lua e números universais', () => {
@@ -97,7 +130,7 @@ test('dados do dia: cada tema traz os fatos certos (nada inventado)', () => {
   const j = dadosDoDia(DIA_DO_TEMA.pensador, 0, 'pensador'); // pensador não está mais no rodízio semanal, forçado
   assert.equal(j.fatos.autor, 'Carl Jung');
   assert.ok(j.fatos.citacao.fonte.includes('Jung'));
-  assert.ok(dadosDoDia(DIA_DO_TEMA.mente, 0).fatos.o_que_a_pesquisa_sustenta.length > 30);
+  assert.ok(dadosDoDia(DIA_DO_TEMA.mente, 0, 'mente').fatos.o_que_a_pesquisa_sustenta.length > 30);
   const ano = dadosDoDia(SEMANA[5]); // sábado: comenta_ano
   assert.equal(ano.fatos.numero_do_exemplo, calcularAnoPessoal(ano.fatos.exemplo_de_data.split('/').reverse().join('-'), 2027));
   const psico = dadosDoDia(SEMANA[4]); // sexta: comenta_psico
@@ -120,14 +153,40 @@ test('reserva: todo item de toda série passa na checagem automática', () => {
     const dados = dadosDoDia(dia);
     const c = reservaDoDia(dados);
     assert.ok(validarConteudo(c, dados).ok, `${dados.tema} ${dia}: ${validarConteudo(c, dados).problemas.join('; ')}`);
-    assert.equal(c.fonte, 'reserva');
+    assert.equal(c.fonte, TEMAS_FIXOS.includes(dados.tema) ? 'tabela' : 'reserva');
   }
 });
 
-test('carrossel: 6 telas, a última é a chamada; domingo tem as telas dos dias', () => {
+test('reserva (dez/2026): todo texto fixo de todo tema passa no detector do post social, com e sem o bot', () => {
+  const temas = ['numero', 'ponto_cego', 'mente', 'compat', 'pensador', 'comenta_ano', 'comenta_psico', 'semana', 'carta', 'acha_numero'];
+  for (let k = 0; k < 28; k++) {
+    const data = `2027-01-${String(1 + k).padStart(2, '0')}`;
+    for (const tema of temas) {
+      const dados = dadosDoDia(data, k, tema);
+      for (const respostas of [true, false]) {
+        const c = reservaDoDia(dados, { respostas });
+        const textos = [...c.telas.flatMap((t) => [t.titulo, t.texto, ...(t.dias || []).map((d) => d.conselho)]), c.legenda.gancho, ...c.legenda.texto, c.story?.titulo, c.story?.frase, c.reels?.gancho, c.reels?.virada]
+          .filter(Boolean);
+        // o que já está nos dados do site (ex. "mais eixo próprio" no caminho do 2) não conta, como em validarConteudo
+        const doSite = new Set(problemasDoPostSocial(JSON.stringify(dados)));
+        for (const t of textos) assert.deepEqual(problemasDoPostSocial(t).filter((x) => !doSite.has(x)), [], `${tema} ${data} (respostas=${respostas}): ${t}`);
+        const tags = c.legenda.hashtags;
+        assert.ok(tags.length >= 3 && tags.length <= 5, `${tema} ${data}: ${tags.length} hashtags`);
+      }
+    }
+  }
+});
+
+test('carrossel: 6 telas, a última é a chamada do tema; domingo tem as telas dos dias', () => {
   const c = reservaDoDia(dadosDoDia(SEG, 0));
   assert.equal(c.telas.length, 6);
-  assert.equal(c.telas[5].titulo, 'Faz o seu mapa grátis');
+  assert.equal(c.telas[5].titulo, 'Comenta MAPA');
+  assert.ok(c.telas[5].texto.startsWith(chamadaDoTema(dadosDoDia(SEG, 0))));
+  assert.equal(c.telas[5].tiktok.titulo, 'Faz o seu mapa grátis');
+  assert.match(c.telas[5].tiktok.rodape, /Link no perfil/);
+  const semBot = reservaDoDia(dadosDoDia(SEG, 0), { respostas: false });
+  assert.equal(semBot.telas[5].titulo, 'Faz o seu mapa grátis');
+  assert.match(semBot.telas[5].rodape, /Link na bio/);
   assert.equal(c.telas[0].rotulo, '');
   assert.equal(c.telas[1].rotulo, 'O mecanismo');
   const dom = reservaDoDia(dadosDoDia(SEMANA[6]));
@@ -207,7 +266,7 @@ test('compatibilidade: a 1ª tela nomeia os dois signos; porcentagem tem que ser
 });
 
 test('editorial: guia tem as regras pedidas; textos fixos não tropeçam nos proibidos', () => {
-  for (const t of ['Faz o seu mapa grátis: link na bio', 'Manual do seu Mapa', 'talvez', 'cura', 'separe com clareza', 'Citação: só a que vier nos dados', 'recomenda o site']) {
+  for (const t of ['Comenta MAPA', 'Manual do seu Mapa', 'talvez', 'cura', 'separe com clareza', 'Citação: só a que vier nos dados', 'recomenda o site']) {
     assert.ok(GUIA_EDITORIAL.toLowerCase().includes(t.toLowerCase()), t);
   }
   // Clareza (dez/2026): a 1ª tela tem que se entender sozinha, sem jargão, sem afirmação mística absoluta.
@@ -478,15 +537,61 @@ test('story: dados calculados sempre; título e frase da IA quando há', () => {
   assert.deepEqual(ia.linhas, e.linhas);
 });
 
-test('legenda: gancho, texto, chamada e 5–8 hashtags', () => {
-  const leg = montarLegenda({ gancho: 'Gancho.', texto: ['A.', 'B.'], hashtags: ['#tema'] });
+test('legenda: gancho, texto, chamada do tema + "Comenta MAPA" (com o bot) e 3 a 5 hashtags', () => {
+  const leg = montarLegenda({ gancho: 'Gancho.', texto: ['A.', 'B.'], hashtags: ['#tema'], chamada: 'Quer o seu?' }, { respostas: true });
   const linhas = leg.split('\n');
   assert.equal(linhas[0], 'Gancho.');
-  assert.ok(leg.includes(`\n\n${CTA_FEED}\n\n`));
+  assert.ok(leg.includes(`\n\nQuer o seu? ${CHAMADA_MAPA}\n\n`));
   const tags = linhas.at(-1).split(' ');
-  assert.ok(tags.length >= 5 && tags.length <= 8);
-  for (const h of HASHTAGS_BASE) assert.ok(tags.includes(h));
+  assert.ok(tags.length >= 3 && tags.length <= 5, 'completa até 3 com as de reserva');
+  assert.equal(tags[0], '#tema');
+  // sem o bot: a mesma frase do tema + "Link na bio."
+  assert.ok(montarLegenda({ gancho: 'G.', texto: [], chamada: 'Quer o seu?' }).includes(`Quer o seu? ${CTA_SEM_BOT}`));
+  // sem frase do tema (conteúdo antigo): a chamada padrão
+  assert.ok(montarLegenda({ gancho: 'G.', texto: [] }, { respostas: true }).includes(CTA_FEED));
+  assert.equal(ctaDaLegenda('X.', { respostas: true }), `X. ${CHAMADA_MAPA}`);
+  // nunca mais de 5
+  assert.equal(montarLegenda({ gancho: 'G.', texto: [], hashtags: ['#a', '#b', '#c', '#d', '#e', '#f', '#g'] }).split('\n').at(-1).split(' ').length, 5);
+  // cta explícito (TikTok) ganha da chamada
+  assert.ok(montarLegenda({ gancho: 'G.', texto: [], chamada: 'X.', cta: 'Faz o seu mapa grátis: link no perfil.' }).includes('link no perfil'));
   assert.ok(tituloCurto('a '.repeat(80)).length <= 90);
+});
+
+test('chamada por tema: específica do assunto, nunca a mesma frase em todos os temas', () => {
+  const temas = ['numero', 'ponto_cego', 'mente', 'compat', 'pensador', 'comenta_ano', 'comenta_psico', 'semana', 'carta', 'acha_numero'];
+  const frases = new Set();
+  for (const tema of temas) {
+    const dados = dadosDoDia('2027-01-04', 3, tema);
+    const ch = chamadaDoTema(dados);
+    frases.add(ch);
+    assert.deepEqual(problemasDoPostSocial(ch), [], `${tema}: ${ch}`);
+    assert.doesNotMatch(ch, /link na bio|comenta mapa/i);
+    const t = telaChamada(dados, { respostas: true });
+    assert.ok(ehTelaChamada(t));
+    assert.equal(t.titulo, 'Comenta MAPA');
+  }
+  assert.ok(frases.size >= 8, `${frases.size} frases diferentes`);
+  assert.match(chamadaDoTema(dadosDoDia('2027-01-04', 6, 'numero')), /\b7\b/, 'a do número cita o número');
+});
+
+test('hashtags (dez/2026): 3 a 5, do tema do dia, mudando entre dias; nada de bloco fixo', () => {
+  const vistos = new Map();
+  for (let k = 0; k < 21; k++) {
+    const data = `2027-02-${String(1 + k).padStart(2, '0')}`;
+    for (const tema of ['numero', 'ponto_cego', 'compat', 'semana', 'comenta_ano', 'comenta_psico', 'carta', 'acha_numero', 'mente', 'pensador']) {
+      const tags = hashtagsDoPost(dadosDoDia(data, k, tema));
+      assert.ok(tags.length >= 3 && tags.length <= 5, `${tema} ${data}: ${tags.join(' ')}`);
+      assert.equal(new Set(tags).size, tags.length);
+      for (const t of tags) assert.match(t, /^#[a-z0-9]+$/);
+      if (tema !== 'compat') assert.ok(!tags.includes('#compatibilidade'), `${tema} com #compatibilidade`);
+      if (!vistos.has(tema)) vistos.set(tema, new Set());
+      vistos.get(tema).add(tags.join(' '));
+    }
+  }
+  for (const [tema, blocos] of vistos) assert.ok(blocos.size >= 3, `${tema}: o mesmo bloco todo dia`);
+  // a sombra de Gêmeos leva #gemeos e nada de compatibilidade
+  const gemeos = hashtagsDoPost(dadosDoDia('2027-02-02', 2, 'ponto_cego'));
+  assert.ok(gemeos.includes('#gemeos'), gemeos.join(' '));
 });
 
 test('sábado: a conta do exemplo bate com calcularNumeroVida', () => {
@@ -564,7 +669,10 @@ test('hashtags: pensador leva a do autor, nunca #leidaatracao; a IA não decide'
   for (let i = 0; i < PENSADORES.length; i++) {
     const dados = dadosDoDia(sexta, i, 'pensador');
     const c = normalizarConteudo({ ...reservaDoDia(dados), legenda: { gancho: 'G.', texto: ['A.', 'B.'], hashtags: ['#leidaatracao', '#outra'] } }, dados, 'ia');
-    assert.deepEqual(c.legenda.hashtags, [`#${slugHashtag(PENSADORES[i].autor)}`, '#desenvolvimentopessoal']);
+    // a do autor primeiro, depois as do tema; o que a IA mandou não entra
+    assert.equal(c.legenda.hashtags[0], `#${slugHashtag(PENSADORES[i].autor)}`);
+    assert.ok(c.legenda.hashtags.length >= 3 && c.legenda.hashtags.length <= 5);
+    assert.ok(!c.legenda.hashtags.includes('#outra'));
     assert.ok(!montarLegenda(c.legenda).includes('#leidaatracao'));
   }
 });
@@ -578,7 +686,9 @@ test('narrado: o tema nunca é o do carrossel do dia, e sempre tem série', () =
     assert.notEqual(temaDoNarrado(data), temaDoDiaNarrado(data), data);
     assert.ok(SERIES_NARRADO[temaDoNarrado(data)], `${data}: tema do narrado sem série`);
   }
-  assert.equal(temaDoNarrado('2026-11-26'), 'ponto_cego', 'quinta (relações) → sombra');
+  assert.equal(temaDoNarrado('2026-11-26'), 'numero', 'quinta (relações) → número');
+  // mente saiu do narrado (dez/2026): só número e sombra, com o número/glifo na tela
+  for (let k = 0; k < 14; k++) assert.ok(['numero', 'ponto_cego'].includes(temaDoNarrado(`2026-12-${String(1 + k).padStart(2, '0')}`)));
 });
 
 test('narrado: o item fica longe do carrossel e muda entre dias de mesmo tema', () => {
@@ -588,4 +698,28 @@ test('narrado: o item fica longe do carrossel e muda entre dias de mesmo tema', 
   const ter = dadosDoDiaNarrado('2026-11-24', indiceDoNarrado('2026-11-24', 'mente', 0), 'mente');
   assert.equal(seg.tema, 'mente');
   assert.notEqual(seg.item, ter.item);
+});
+
+test('detector do post (dez/2026): pega as frases que saíram no Réveillon e previsão no gancho', () => {
+  assert.ok(problemasDoPostSocial('A cor não é sorte, é intenção.').some((p) => p.startsWith('contraste')));
+  assert.ok(problemasDoPostSocial('Ano Pessoal 1 — o começo.').some((p) => p.startsWith('travessão')));
+  assert.deepEqual(problemasDeDeterminismoSocial('O seu Ano Pessoal define o seu 2027.'), ['determinismo ("define")']);
+  assert.deepEqual(problemasDeDeterminismoSocial('O número mostra um tema do ano.'), []);
+  // o que já é dado do site não conta como invenção da IA
+  assert.deepEqual(problemasDeDeterminismoSocial('o ciclo define o ritmo', 'o ciclo define o ritmo'), []);
+});
+
+test('validação: "Comenta MAPA"/"link na bio" só na última tela; travessão em qualquer tela reprova', () => {
+  const dados = dadosDoDia(SEG, 6);
+  const c = normalizarConteudo(rascunhoBom(7), dados);
+  assert.ok(validarConteudo(c, dados).ok, validarConteudo(c, dados).problemas.join('; '));
+  const meio = { ...c, telas: c.telas.map((t, k) => (k === 2 ? { ...t, texto: 'Comenta MAPA que a gente te manda o link.' } : t)) };
+  assert.ok(validarConteudo(meio, dados).problemas.some((p) => /chamada no meio/.test(p)));
+  const trav = { ...c, telas: c.telas.map((t, k) => (k === 1 ? { ...t, texto: 'A mesma decisão — a que te faz começar — te impede.' } : t)) };
+  assert.ok(validarConteudo(trav, dados).problemas.some((p) => /travessão/.test(p)));
+  // a normalização tira o travessão e a chamada que a IA escrevesse
+  const ia = normalizarConteudo({ ...rascunhoBom(7), telas: [...rascunhoBom(7).telas.slice(0, 4), { titulo: 'Hoje', texto: 'Delegue — sem refazer.' }, { titulo: 'Faz o seu mapa grátis', texto: 'Link na bio.' }] }, dados);
+  assert.equal(ia.telas.length, 6);
+  assert.ok(ehTelaChamada(ia.telas[5]));
+  assert.doesNotMatch(ia.telas[4].texto, /—/);
 });

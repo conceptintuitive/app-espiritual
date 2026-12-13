@@ -5,9 +5,10 @@ import {
   FORMATO_POR_DIA, formatoDoDia, cartasDoDia, praticasDoDia, reduzirDia, exemploDoDia, numerosDoSite, essenciaCurta, porExtenso,
   roteiroInterativo, textoDoSegmento, textoDoRoteiro, linhaDoTempo, cenaCarta, cenaPausa, cenaNumero, legendaInterativa,
   CONTADOR_S, FLASH_S, N_FLASH,
+  hashtagsDoInterativo, CHAMADA_INTERATIVO,
 } from '../lib/reelsInterativo.js';
 import { contarPalavras, palavrasDoAlinhamento } from '../lib/reelsRoteiro.js';
-import { problemasDoTexto, acharContrasteSocial, problemasDeTravessaoSocial } from '../lib/socialEditorial.js';
+import { problemasDoTexto, acharContrasteSocial, problemasDeTravessaoSocial, problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { acharContrastes } from '../lib/manualEstilo.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { TEMAS } from '../lib/seuDiaTextos.js';
@@ -213,7 +214,10 @@ test('legenda do post: chamada pro comentário (pausa/número), promessa de resp
     assert.doesNotMatch(sem.texto.join(' '), /responde/, 'sem o bot, não promete resposta');
     if (formato !== 'pausa') assert.match(com.texto.join(' '), /a gente te responde/);
     const final = montarLegenda(sem);
-    assert.match(final, /Faz o seu mapa grátis: link na bio/);
+    // fecho = a frase do tema + "Link na bio." (sem o bot) ou "Comenta MAPA…" (com o bot)
+    assert.ok(final.includes(`${CHAMADA_INTERATIVO[formato]} Link na bio.`), final);
+    assert.ok(montarLegenda(com, { respostas: true }).includes(`${CHAMADA_INTERATIVO[formato]} Comenta MAPA que a gente te manda o link.`));
+    assert.ok(sem.hashtags.length >= 3 && sem.hashtags.length <= 5);
     assert.ok(final.length < 2200, 'limite de legenda do Instagram');
     for (const t of [sem.gancho, ...sem.texto, ...com.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
   }
@@ -231,7 +235,7 @@ test('legenda da carta: Instagram pede comentário (bot responde com tarotReflex
   assert.ok(comResp.texto.includes('Comenta o número da sua carta que a gente te manda a pergunta de reflexão dela.'));
   for (const legenda of [semResp, comResp]) {
     const final = montarLegenda(legenda);
-    assert.match(final, /Faz o seu mapa grátis: link na bio/);
+    assert.ok(final.includes(`${CHAMADA_INTERATIVO.carta} Link na bio.`), final);
     assert.match(final, /#tarot/);
     assert.ok(final.length < 2200, 'limite de legenda do Instagram');
     for (const t of [legenda.gancho, ...legenda.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
@@ -246,6 +250,24 @@ test('legenda da carta: Instagram pede comentário (bot responde com tarotReflex
   assert.match(finalSemBot, /#tarot/);
   assert.ok(finalSemBot.length < 2200, 'limite de legenda do Instagram');
   for (const t of [semBot.gancho, ...semBot.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
+});
+
+test('hashtags do interativo (dez/2026): 3 a 5 do formato, mudando com o conteúdo do dia', () => {
+  for (const formato of ['carta', 'pausa', 'numero']) {
+    const blocos = new Set();
+    for (let k = 0; k < 14; k++) {
+      const data = `2027-01-${String(1 + k).padStart(2, '0')}`;
+      const tags = hashtagsDoInterativo(roteiroInterativo(data, formato, F));
+      assert.ok(tags.length >= 3 && tags.length <= 5, `${formato} ${data}: ${tags.join(' ')}`);
+      assert.equal(new Set(tags).size, tags.length);
+      blocos.add(tags.join(' '));
+    }
+    assert.ok(blocos.size >= 3, `${formato}: o mesmo bloco todo dia`);
+  }
+  for (const ch of Object.values(CHAMADA_INTERATIVO)) assert.deepEqual(problemasDoPostSocial(ch), [], ch);
+  // a frase do dia roda pelo texto da frase
+  const frases = new Set(['Uma frase.', 'Outra frase bem diferente.', 'Mais uma.'].map((frase) => hashtagsDoInterativo({ formato: 'frase', cena: { frase } }).join(' ')));
+  assert.ok(frases.size >= 2);
 });
 
 test('tabela das 22 cartas pro bot: significado em 1–2 frases, prática de hoje, 3 perguntas diferentes, dentro do guia', () => {

@@ -6,11 +6,18 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas, garantirLegendasTikTok } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas, garantirLegendasTikTok, conteudoDaLinha } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
-import { dadosDoDia, reservaDoDia, validarConteudo } from '../lib/social.js';
+import { dadosDoDia, reservaDoDia, validarConteudo, versaoConteudo, TEMAS_FIXOS } from '../lib/social.js';
+
+// A versão que vai pra URL/arquivo é a do conteúdo que SAI (fixos recalculados:
+// chamada com ou sem o bot, hashtags), não a da linha guardada (dez/2026).
+const versaoServida = (db, data) => {
+  const row = db.social_conteudos.find((c) => c.data === data);
+  return versaoConteudo(conteudoDaLinha(data, row).conteudo);
+};
 
 // ── Supabase falso (só o que a automação usa) ──────────────────────────────
 const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'] };
@@ -282,7 +289,7 @@ test('Reels (Creatomate, alternativa): render → container REELS → publicado,
     const c = chamadas.containers.find((x) => x.tipo === 'REELS');
     assert.equal(c.video, 'https://cdn.creatomate.com/render-1.mp4');
     assert.equal(c.feed, 'true');
-    assert.ok(c.legenda.includes('Faz o seu mapa grátis'));
+    assert.match(c.legenda, /Link na bio\./);
     await avancarReels({ supabase: sb }); // FINISHED → publica
     assert.equal(reels().status, 'ok');
     assert.equal(chamadas.publicados.length, 3); // story + carrossel + reels
@@ -467,7 +474,7 @@ test('IA: aprovado de primeira → fonte "ia"; prompt leva o guia e os dados', a
   const { conteudo, revisao } = await gerarConteudoDoDia(dados, { chamar });
   assert.equal(conteudo.fonte, 'ia');
   assert.equal(revisao.revisao.aprovado, true);
-  assert.ok(pedidos[0].sistema.includes('Faz o seu mapa grátis: link na bio'));
+  assert.ok(pedidos[0].sistema.includes('Comenta MAPA que a gente te manda o link'));
   assert.ok(pedidos[0].usuario.includes('"numero_de_vida": 7'));
   assert.ok(pedidos[1].sistema.includes('Revise o post'));
 });
@@ -566,10 +573,11 @@ test('semana: gera 7 dias, anda cada série 1 vez, não refaz o que já existe',
   assert.equal(r.gerados.length, 7);
   assert.equal(db.social_conteudos.length, 7);
   const proximo = Object.fromEntries(db.social_series.map((s) => [s.serie, s.proximo]));
-  // ponto_cego andou 1 (terça, 5→6); pensador não está mais no rodízio semanal e fica parado.
-  assert.deepEqual(proximo, { numero: 1, ponto_cego: 6, mente: 16, compat: 1, pensador: 0 });
-  assert.ok(db.social_conteudos.every((c) => c.conteudo.telas.length === 6 && c.versao));
-  assert.deepEqual(db.social_conteudos.map((c) => c.fonte), Array(7).fill('ia'), JSON.stringify(db.social_conteudos.map((c) => [c.data, c.fonte, c.revisao])));
+  // ponto_cego andou 1 (terça, 5→6); mente (quarta virou interativo, dez/2026)
+  // e pensador não estão mais no rodízio semanal e ficam parados.
+  assert.deepEqual(proximo, { numero: 1, ponto_cego: 6, mente: 15, compat: 1, pensador: 0 });
+  assert.ok(db.social_conteudos.every((c) => c.conteudo.telas.length === (TEMAS_FIXOS.includes(c.tema) ? 7 : 6) && c.versao));
+  assert.deepEqual(db.social_conteudos.map((c) => c.fonte), db.social_conteudos.map((c) => (TEMAS_FIXOS.includes(c.tema) ? 'tabela' : 'ia')), JSON.stringify(db.social_conteudos.map((c) => [c.data, c.fonte, c.revisao])));
   const r2 = await gerarSemana({ supabase: sb, inicio: '2026-11-30', chamar });
   assert.equal(r2.gerados.length, 0);
   assert.equal(r2.pulados, 7);
@@ -623,7 +631,7 @@ test('garantirConteudoDoDia: revalida o que já está guardado contra as regras 
   const db = novoDb();
   const sb = fakeSupabase(db);
   const dados = dadosDoDia('2026-12-04', 0, 'numero'); // número 1
-  const bom = reservaDoDia(dados);
+  const bom = reservaDoDia(dados, { respostas: false }); // bot desligado no teste: a chamada sai como está
   // Telas de menos (< 5): violação que validarConteudo sempre pega, sem
   // depender de nenhum dado do dia (nada de exceção por categoria aqui).
   const quebrado = { ...bom, telas: bom.telas.slice(0, 2) };
@@ -648,7 +656,7 @@ test('conteudoParaArte: mesma revalidação — a arte nunca desenha um texto qu
   const db = novoDb();
   const sb = fakeSupabase(db);
   const dados = dadosDoDia('2026-12-04', 0, 'numero');
-  const bom = reservaDoDia(dados);
+  const bom = reservaDoDia(dados, { respostas: false }); // bot desligado no teste: a chamada sai como está
   const quebrado = { ...bom, telas: bom.telas.slice(0, 2) };
   db.social_conteudos.push({
     data: '2026-12-04', tema: 'numero', serie: 'numero', indice: 0, item: '1',
@@ -759,7 +767,7 @@ test('GitHub: trabalho → upload → publicar → Instagram processa → public
     assert.ok(!t.pular, t.pular);
     assert.equal(t.fps, 30);
     assert.equal(t.duracao, 9);
-    const versao = db.social_conteudos[0].versao;
+    const versao = versaoServida(db, '2026-11-30');
     assert.equal(t.upload.caminho, caminhoDoReels('2026-11-30', versao));
     assert.equal(t.upload.apikey, 'anon-publica');
     assert.ok(db.uploadsPedidos[0].upsert);
@@ -847,9 +855,9 @@ test('legenda do TikTok: a semana gerada já grava (carrossel + vídeo); o Reels
     for (const c of db.social_conteudos) {
       const l = c.tiktok_legendas;
       assert.ok(l, `${c.data}: legenda do TikTok gravada junto`);
-      assert.equal(l.versao_conteudo, c.versao);
-      assert.match(l.carrossel, /link no perfil/);
-      assert.doesNotMatch(l.carrossel, /link na bio/);
+      assert.equal(l.versao_conteudo, versaoServida(db, c.data));
+      assert.match(l.carrossel, /link no perfil/i);
+      assert.doesNotMatch(l.carrossel, /link na bio/i);
       assert.equal(l.formato_previsto, 'card', 'chaves do Reels desligadas = card de 9s');
       assert.equal(l.video.card, l.carrossel);
     }
@@ -951,23 +959,26 @@ test('GitHub: sem token o aviso das 12h ensina a configurar; disparo com erro en
 
 // ── Reels NARRADO (SOCIAL_REELS_NARRADO=on) ────────────────────────────────
 import { TABELA_NARRADOS, caminhoDaPrevia } from '../lib/socialServidor.js';
-import { textoNarrado, duracaoDoVideo } from '../lib/reelsRoteiro.js';
+import { textoNarrado, duracaoDoVideo, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO } from '../lib/reelsRoteiro.js';
 
-// Roteiro falso que passa nas regras de QUALQUER dia: lê o dia universal e a
-// Lua do próprio pedido (os dados reais que o site mandou pra IA).
+// Roteiro falso que passa nas regras de QUALQUER dia (formato de dez/2026,
+// até 20s): o gancho diz o número ou o signo do pedido (identificação, nunca
+// previsão) e o porquê cita o dia universal que o site mandou pra IA.
 function roteiroDoPedido(usuario) {
   const n = /"dia_universal": (\d+)/.exec(usuario)?.[1] || '1';
-  const lua = /"lua": "([^"]+)"/.exec(usuario)?.[1] || 'Lua Nova';
+  const numero = /"numero_de_vida": (\d+)/.exec(usuario)?.[1];
+  const signo = /"signo": "([^"]+)"/.exec(usuario)?.[1];
+  const quem = numero ? `Se você é ${numero}` : `Quem é de ${signo || 'Leão'}`;
+  const ganchos = [
+    `${quem}, pede ajuda só quando já pensou em tudo.`,
+    `${quem}, guarda a dúvida até ela virar silêncio.`,
+    `${quem}, sente tudo antes e fala por último.`,
+  ];
   return {
-    ganchos: [
-      'Hoje alguém vai te pedir algo e você vai dizer sim antes de pensar.',
-      'Hoje você vai sentir vontade de agradar alguém que nem pediu nada.',
-      'Hoje uma conversa simples vai mexer mais com você do que deveria.',
-    ],
-    porque: `Isso tem nome na psicologia: a mente prefere evitar o desconforto do não, e responde rápido pra encerrar a tensão. Simbolicamente, o dia universal ${n} pede atenção ao outro, e a ${lua} aumenta bastante a vontade de cuidar.`,
-    virada: 'Dizer sim rápido não é gentileza: é pressa de se livrar do incômodo.',
-    pratica: 'Quando alguém te pedir algo hoje, respire uma vez e diga: me deixa ver e te respondo.',
-    legenda: { gancho: 'Hoje alguém vai te pedir algo e você vai dizer sim antes de pensar.', texto: ['Dizer sim rápido é pressa de encerrar o desconforto.', 'Hoje, antes de responder, respire e diga: me deixa ver.'] },
+    ganchos,
+    porque: `A mente evita mostrar o que ainda não entende. E o dia universal ${n} pede parceria.`,
+    pratica: 'Quando a dúvida aparecer hoje, conta ela pra uma pessoa.',
+    legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['Processar por dentro antes de mostrar cansa.', `Dia universal ${n}: um bom dia pra dividir a dúvida.`] },
   };
 }
 // IA falsa: post → null (sai a reserva); roteiro → o roteiro acima; revisão → aprova com o gancho 2.
@@ -1013,11 +1024,15 @@ test('narrado: trabalho gera roteiro + narração (1 vez), página narrada assin
     assert.equal(t.narracao.audio, `${SB}/object/public/reels/${mp3.p}`);
     assert.equal(t.narracao.palavras.length, linha.texto.split(/\s+/).length);
     assert.equal(t.duracao, duracaoDoVideo(t.narracao.palavras));
-    assert.ok(t.duracao > 30 && t.duracao < 60, `${t.duracao}s`);
+    assert.ok(t.duracao > 5 && t.duracao <= DURACAO_MAX_NARRADO, `${t.duracao}s`);
+    // o elemento visual do tema vai junto (quinta = número) e o gancho falado diz o número
+    assert.equal(linha.roteiro.versao, VERSAO_ROTEIRO);
+    assert.equal(t.narracao.visual.tipo, 'numero');
+    assert.ok(linha.roteiro.gancho.includes(t.narracao.visual.valor));
     const pag = new URL(t.pagina);
     assert.equal(pag.searchParams.get('n'), '1');
-    assert.ok(conferirAssinatura({ data: '2026-11-26', formato: 'reels-narrado', indice: 0, v: db.social_conteudos[0].versao, t: pag.searchParams.get('t') }, 'segredo'));
-    assert.ok(!conferirAssinatura({ data: '2026-11-26', formato: 'reels', indice: 0, v: db.social_conteudos[0].versao, t: pag.searchParams.get('t') }, 'segredo'), 'a assinatura do narrado não abre o card');
+    assert.ok(conferirAssinatura({ data: '2026-11-26', formato: 'reels-narrado', indice: 0, v: versaoServida(db, '2026-11-26'), t: pag.searchParams.get('t') }, 'segredo'));
+    assert.ok(!conferirAssinatura({ data: '2026-11-26', formato: 'reels', indice: 0, v: versaoServida(db, '2026-11-26'), t: pag.searchParams.get('t') }, 'segredo'), 'a assinatura do narrado não abre o card');
 
     // repescagem: não chama a IA nem o ElevenLabs de novo
     const ia2 = ia.roteiro;
@@ -1031,8 +1046,8 @@ test('narrado: trabalho gera roteiro + narração (1 vez), página narrada assin
     const r = await publicarReelsDoArquivo({ supabase: sb, data: '2026-11-26', caminho: t.upload.caminho, narrado: true });
     assert.ok(r.ok);
     const c = chamadas.containers.find((x) => x.tipo === 'REELS');
-    assert.ok(c.legenda.startsWith(linha.roteiro.legenda.gancho));
-    assert.match(c.legenda, /Faz o seu mapa grátis: link na bio/);
+    assert.ok(c.legenda.startsWith(linha.roteiro.gancho), 'a 1ª linha da legenda é o gancho falado');
+    assert.match(c.legenda, /Link na bio\./);
     assert.match(c.legenda, /#numerologia/);
   });
   bancoAtual = null;
@@ -1183,7 +1198,7 @@ test('interativo: dia de carta → 1 narração por trecho, linha do tempo, pág
     assert.ok(t.narracao.eventos.contador.fim > t.narracao.eventos.contador.ini);
     const pag = new URL(t.pagina);
     assert.equal(pag.searchParams.get('n'), '2');
-    const v = db.social_conteudos[0].versao;
+    const v = versaoServida(db, TERCA);
     assert.ok(conferirAssinatura({ data: TERCA, formato: 'reels-interativo', indice: db.social_conteudos[0].indice, v, t: pag.searchParams.get('t') }, 'segredo'));
     assert.ok(!conferirAssinatura({ data: TERCA, formato: 'reels-narrado', indice: db.social_conteudos[0].indice, v, t: pag.searchParams.get('t') }, 'segredo'));
 
@@ -1200,7 +1215,7 @@ test('interativo: dia de carta → 1 narração por trecho, linha do tempo, pág
     assert.ok(c.legenda.startsWith('Escolhe uma carta: 1, 2 ou 3.'));
     assert.match(c.legenda, /Comenta o número da sua carta\./);
     assert.doesNotMatch(c.legenda, /responde/, 'sem o bot desligado, não promete resposta');
-    assert.match(c.legenda, /Faz o seu mapa grátis: link na bio/);
+    assert.match(c.legenda, /Quer ver o que mais fala de você\? .* Link na bio\./);
     assert.match(c.legenda, /#tarot/);
     assert.ok(db.social_reels_interativos[0].publicado_em, 'marcado: o bot responde "1/2/3" neste Reels');
   });
@@ -1514,7 +1529,7 @@ test('"Por dentro do seu mapa": domingo com a chave = trabalho de 15s com o item
     const pag = new URL(t.pagina);
     assert.equal(pag.searchParams.get('n'), '3');
     assert.equal(pag.searchParams.get('m'), 'numero:7');
-    const versao = db.social_conteudos.find((c) => c.data === '2026-12-20').versao;
+    const versao = versaoServida(db, '2026-12-20');
     const indice = db.social_conteudos.find((c) => c.data === '2026-12-20').indice;
     assert.ok(conferirAssinatura({ data: '2026-12-20', formato: 'reels-mapa', indice, v: versao, visual: 'numero:7', t: pag.searchParams.get('t') }, 'segredo'));
     // o item não pode ser trocado na URL sem quebrar a assinatura
@@ -1535,7 +1550,7 @@ test('"Por dentro do seu mapa": domingo com a chave = trabalho de 15s com o item
     assert.match(c.legenda, /^Número de vida 7\? Olha como fica um mapa assim por dentro\./);
     assert.match(c.legenda, /Mais de 1\.700 mapas já foram feitos no site\./);
     assert.match(c.legenda, /perfil é fictício/);
-    assert.match(c.legenda, /Seu mapa é grátis: link na bio\./);
+    assert.match(c.legenda, /Quer ver o seu mapa por dentro\? Link na bio\./);
     assert.equal(db.social_posts.find((p) => p.data === '2026-12-20' && p.tipo === 'reels').formato, 'mapa');
   } finally {
     for (const k of ['SOCIAL_REELS', 'SOCIAL_AUTOMACAO', 'SOCIAL_REELS_MAPA', 'TEST_EMAILS']) delete process.env[k];
