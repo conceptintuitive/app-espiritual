@@ -1664,3 +1664,38 @@ test('TikTok: a carta com o bot é cortada no começo de "Comenta o número…";
   bancoAtual = null;
 });
 import { FALA_CARTA as FALA_CARTA_TT } from '../lib/reelsInterativo.js';
+
+// ── Trava das 7h (dez/2026): o `schedule` do GitHub rodava de madrugada ────
+test('trava das 7h: execução agendada antes das 7h de Brasília recebe pular; depois das 7h, o disparo do site e a manual seguem normais', async () => {
+  process.env.SOCIAL_REELS = 'on';
+  process.env.SOCIAL_AUTOMACAO = 'instagram';
+  try {
+    const db = { ...novoDb(), storage: { reels: new Set() } };
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const base = { supabase: sb, data: '2026-12-13', baseUrl: BASE, segredo: 'segredo' };
+    const madrugada = new Date('2026-12-13T05:24:00Z'); // 2h24 de Brasília
+    const seisE59 = new Date('2026-12-13T09:59:00Z'); // 6h59
+    const seteEmPonto = new Date('2026-12-13T10:00:00Z'); // 7h00
+
+    for (const agora of [madrugada, seisE59]) {
+      const t = await trabalhoDoReels({ ...base, agendada: true, agora });
+      assert.match(t.pular, /agendada do GitHub antes das 7h/);
+    }
+    assert.equal((db.uploadsPedidos || []).length, 0, 'pulou antes de pedir upload');
+
+    // disparo do site / manual (workflow_dispatch) não manda agendada: sem trava, mesmo de madrugada
+    const manual = await trabalhoDoReels({ ...base, agora: madrugada });
+    assert.equal(manual.pular, undefined);
+    assert.ok(manual.pagina && manual.upload);
+
+    // agendada a partir das 7h: normal (a trava de 1 por dia continua valendo)
+    const as7 = await trabalhoDoReels({ ...base, agendada: true, agora: seteEmPonto });
+    assert.equal(as7.pular, undefined);
+    assert.ok(as7.pagina);
+  } finally {
+    delete process.env.SOCIAL_REELS;
+    delete process.env.SOCIAL_AUTOMACAO;
+    bancoAtual = null;
+  }
+});
