@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
 
 // lib/seuAno.js: os textos fixos da seção "Seu <ano>" do Manual, que vão pra pergunta da IA.
-const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js', 'lib/seuAno.js'];
+// lib/astroNatal.js: Júpiter, Saturno e aspectos do mapa natal, também na pergunta da IA.
+const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js', 'lib/seuAno.js', 'lib/astroNatal.js'];
 
 /** Strings literais do arquivo (aspas simples, duplas e crase), sem comentários. */
 function literais(caminho) {
