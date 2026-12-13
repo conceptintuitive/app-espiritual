@@ -10,8 +10,9 @@ import {
   gerarDiagnosticoIA, gerarAmorIA, gerarTipoPessoaIA, gerarPlano7IA,
   gerarArquetiposIA, gerarPontoCegoIA, gerarBloqueiosIA, gerarDinheiroIA,
   gerarRituaisIA, gerarObjetivoIA, gerarLeituraIA, gerarCalendarioIA,
-  gerarFechamentoIA, gerarSinteseIA,
+  gerarFechamentoIA, gerarSinteseIA, gerarSeuAnoIA,
 } from '@/lib/ia';
+import { buildSeuAnoCtx, seuAnoPendente } from '@/lib/seuAnoServidor';
 
 import { comCruzado } from '@/lib/manualCruzadoServidor';
 
@@ -41,6 +42,11 @@ const CAMPOS_ONDA2 = [
   { col: 'calendario_gerado',  build: buildCalendarioCtx,  gerar: gerarCalendarioIA },
   { col: 'fechamento_gerado',  build: buildFechamentoCtx,  gerar: gerarFechamentoIA },
 ];
+
+// "Seu <ano>" (dez/2026, migração 0044): entra na Onda 2 só se a coluna existe
+// e está vazia (seuAnoPendente). Também é o que gera a seção pra quem comprou
+// antes: o /manual/[id] chama esta rota quando só ela falta.
+const CAMPO_SEU_ANO = { col: 'seu_ano_gerado', build: (row) => buildSeuAnoCtx(row), gerar: gerarSeuAnoIA };
 
 const CAMPOS = [...CAMPOS_ONDA1, ...CAMPOS_ONDA2];
 
@@ -122,6 +128,7 @@ export async function POST(request) {
 
     const faltandoOnda1 = CAMPOS_ONDA1.filter(({ col }) => !analise[col]);
     const faltandoOnda2 = CAMPOS_ONDA2.filter(({ col }) => !analise[col]);
+    if (await seuAnoPendente(supabase, analiseId)) faltandoOnda2.push(CAMPO_SEU_ANO);
     const faltando = [...faltandoOnda1, ...faltandoOnda2];
     if (faltando.length === 0) {
       return NextResponse.json({ success: true, generated: [] });

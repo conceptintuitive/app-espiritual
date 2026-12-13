@@ -7,6 +7,7 @@ import { regeneracoesEstilo } from '../lib/manualEstiloServidor.js';
 import * as ia from '../lib/ia.js';
 import * as mg from '../lib/manualgenerator.js';
 import { cruzadoDaLinha } from '../lib/manualCruzadoServidor.js';
+import { buildSeuAnoCtx } from '../lib/seuAnoServidor.js';
 
 test('acharContrastes: pega o "não é X, é Y" e as variações', () => {
   for (const t of [
@@ -124,6 +125,7 @@ const SECOES = {
   rituais: () => ia.gerarRituaisIA(mg.buildRituaisCtx(linha)),
   calendario: () => ia.gerarCalendarioIA(mg.buildCalendarioCtx(linha)),
   fechamento: () => ia.gerarFechamentoIA(mg.buildFechamentoCtx(linha)),
+  seuAno: () => ia.gerarSeuAnoIA(buildSeuAnoCtx(linha, new Date('2026-12-13T12:00:00Z'))),
   preview: () => ia.gerarPreviewIA({ signo: 'Sagitário', signoLua: 'Câncer', signoVenus: 'Escorpião', signoMarte: 'Capricórnio', numN: 11 }),
   tarot: () => ia.gerarInterpretacaoTarotIA({
     carta: { nome: 'A Estrela', palavrasChave: ['esperança'], significado: 'calma depois do barulho', significadoInvertido: 'desânimo' },

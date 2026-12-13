@@ -53,6 +53,10 @@ function filtrarAnalise(row) {
   for (const [col, chaves] of Object.entries(SECOES)) {
     out[col] = pago ? row[col] ?? null : teaser(row[col], chaves);
   }
+  // "Seu <ano>" (migração 0044): a chave só sai quando a coluna existe e está
+  // paga. O /manual/[id] usa a presença da chave pra saber se pode pedir a
+  // geração (sem a coluna, nunca pede).
+  if (pago && 'seu_ano_gerado' in row) out.seu_ano_gerado = row.seu_ano_gerado ?? null;
   return out;
 }
 
