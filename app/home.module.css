@@ -75,12 +75,22 @@ a.btn { text-decoration: none; box-sizing: border-box; }
 .h2Sub { font-size: 16px; line-height: 1.6; color: var(--apagado); max-width: 560px; }
 .acao { margin-top: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
-/* O que você vai descobrir: linhas editoriais, sem cartões */
+/* No seu mapa grátis: linhas editoriais, sem cartões */
 .linhas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; }
 .linha { display: grid; grid-template-columns: 44px 1fr; gap: 4px 14px; padding: 22px 0; border-top: 1px solid var(--linha); }
 .linhaNum { grid-row: span 2; font-family: var(--mono); font-size: 12px; letter-spacing: .18em; color: var(--ouro); padding-top: 9px; }
 .linhaTitulo { font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.1; margin: 0; }
 .linhaTexto { font-size: 15px; line-height: 1.6; color: var(--areia); }
+
+/* Prova social perto do 1º botão: altura reservada (o número chega depois) */
+.provaMapas { min-height: 1.5em; margin: 0; font-size: 14px; line-height: 1.5; color: var(--areia); }
+
+/* No Manual do seu Mapa: lista mais discreta que a do grátis (é opcional) */
+.manualLista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; }
+.manualItem { padding: 16px 0; border-top: 1px solid var(--linha); display: flex; flex-direction: column; gap: 4px; }
+.manualTitulo { font-family: var(--serif); font-weight: 400; font-size: 22px; line-height: 1.15; margin: 0; color: var(--texto); }
+.manualPreco { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid var(--linha); font-size: 15px; line-height: 1.6; color: var(--ouro-2); }
+.manualNota { margin: 8px 0 0; font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--apagado); }
 
 /* Depois do mapa: prévia do Hoje */
 .seuDia { display: flex; flex-direction: column; gap: 28px; }
@@ -216,7 +226,7 @@ a.btn { text-decoration: none; box-sizing: border-box; }
   .hero { padding: 400px 0 104px; min-height: calc(100vh - 64px); box-sizing: border-box; }
   .heroCeu { height: 560px; }
   .titulo { font-size: 72px; }
-  .linhas { grid-template-columns: 1fr 1fr; column-gap: 56px; }
+  .linhas, .manualLista { grid-template-columns: 1fr 1fr; column-gap: 56px; }
   .relatos { grid-template-columns: 1fr 1fr 1fr; column-gap: 40px; }
   /* texto e botão na coluna da esquerda, prévia na direita */
   .seuDia { display: grid; grid-template-columns: 1fr 1.1fr; grid-template-areas: 'texto previa' 'acao previa'; column-gap: 64px; row-gap: 28px; align-items: end; }

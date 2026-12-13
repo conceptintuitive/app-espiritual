@@ -22,11 +22,10 @@ import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
 import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
+import { ROTULO_CTA, NO_MAPA_GRATIS, noManual, SEU_DIA, faqsDaHome, FAQ_SUB, CTA_FINAL, textoMapasHome } from '@/lib/homeTextos';
 import h from './home.module.css';
 
 const PreviaSeuDia = dynamic(() => import('@/app/components/home/PreviaSeuDia'), { ssr: false });
-
-const ROTULO_CTA = 'Fazer meu mapa grátis — 1 min';
 
 // Tira o #quiz da URL sem recarregar nem pular a página (some a tela de espera).
 function tirarHashQuiz() {
@@ -264,7 +263,7 @@ function QuizOverlay({ onClose }) {
             <div className={h.spinner} />
             <h3 className={h.carregandoTitulo}>Gerando seu mapa...</h3>
             <ul className={h.passos}>
-              {['Calculando seu mapa astral…', 'Analisando seus padrões…', 'Gerando seu diagnóstico…', 'Preparando seu resultado…'].map((text, i) => (
+              {['Calculando o seu céu…', 'Calculando os seus 5 sistemas…', 'Cruzando o que se repete…', 'Preparando o seu mapa…'].map((text, i) => (
                 <li key={i} className={`${h.passo} ${loadingStep > i ? h.passoOn : ''}`}>{text}</li>
               ))}
             </ul>
@@ -369,7 +368,7 @@ function QuizOverlay({ onClose }) {
                       inputClassName={h.campo}
                       tema="ma"
                     />
-                    <p className={h.ajuda}>Com hora e cidade calculamos seu Ascendente com precisão — mas não são obrigatórios.</p>
+                    <p className={h.ajuda}>Com hora e cidade, a gente calcula o seu Ascendente com precisão. Os dois são opcionais.</p>
                   </div>
                 </div>
 
@@ -404,7 +403,7 @@ function QuizOverlay({ onClose }) {
                       placeholder="Ex: Maria da Silva Santos"
                       autoComplete="name"
                     />
-                    <p className={h.ajuda}>Use o nome que está na sua certidão de nascimento — ele é a base do seu mapa numerológico.</p>
+                    <p className={h.ajuda}>Use o nome da sua certidão de nascimento: ele é a base do seu número.</p>
                     {nomeErro && <p className={h.erro}>{nomeErro}</p>}
                   </div>
                   <div>
@@ -493,27 +492,19 @@ export default function Home() {
     return () => { document.body.style.overflow = ''; };
   }, [quizOpen]);
 
-  const CARDS = [
-    { n: '01', title: 'Seu Padrão Central', desc: 'O número que rege sua vida — e por que você repete os mesmos ciclos sem perceber.' },
-    { n: '02', title: 'Seu Arquétipo', desc: 'O papel que você assume no mundo — como você funciona no eixo e o que acontece quando sai.' },
-    { n: '03', title: 'Seus Bloqueios', desc: 'Os mecanismos invisíveis que te travam justamente quando você está prestes a avançar.' },
-    { n: '04', title: 'Direção Prática', desc: 'Não só o diagnóstico — o que fazer agora, com plano de ação e rituais personalizados.' },
-  ];
+  // Textos em lib/homeTextos.js (testados contra as regras da marca).
+  const MANUAL = noManual();
+  const FAQS = faqsDaHome({ teste: TESTE_SEU_DIA_ATIVO });
 
-  // "O que eu recebo de graça?" bate com os Termos (seção 5): o teste de 7 dias
-  // é sem cartão, começa quando a pessoa cria a Minha Área e não cobra sozinho.
-  const GRATIS = 'Seu Mapa: seu padrão central, seu arquétipo, seus principais bloqueios e uma direção prática, tudo personalizado com sua data de nascimento.'
-    + (TESTE_SEU_DIA_ATIVO
-      ? ' E, ao criar sua Minha Área depois do mapa, 7 dias do Seu Dia Completo (o que fazer, o que evitar e as melhores horas de cada dia), sem cartão e sem cobrança automática. Depois dos 7 dias, o resumo do seu dia continua grátis.'
-      : ' Depois do mapa, o resumo do seu dia na Minha Área também é grátis.');
-
-  const FAQS = [
-    { q: 'Como funciona o mapa espiritual?', a: 'Combinamos Numerologia e análise de padrões comportamentais para revelar o que se repete na sua vida, o que te trava e qual é o próximo passo mais alinhado. Sem misticismo — só clareza.' },
-    { q: 'O que eu recebo de graça?', a: GRATIS },
-    { q: 'Preciso saber minha hora de nascimento?', a: 'Não. A análise funciona perfeitamente só com sua data de nascimento. A hora é opcional e, quando informada, aprofunda a leitura astrológica.' },
-    { q: 'Meus dados estão seguros?', a: 'Sim. Seus dados são usados exclusivamente para gerar seu mapa e nunca são compartilhados com terceiros. Você pode cancelar comunicações a qualquer momento.' },
-    { q: 'Quanto tempo demora?', a: 'Menos de 1 minuto para preencher o quiz. O resultado aparece na tela imediatamente após a análise.' },
-  ];
+  // Prova social real perto do 1º botão: o mesmo número da oferta do
+  // /resultado (/api/stats, sem os mapas de teste, cache de 1h), arredondado
+  // pra baixo na centena. Sem número, a linha fica vazia (sem inventar).
+  const [mapasFeitos, setMapasFeitos] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    fetch('/api/stats').then((r) => r.json()).then((d) => { if (vivo) setMapasFeitos(textoMapasHome(d?.count)); }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
 
   return (
     <>
@@ -567,24 +558,27 @@ export default function Home() {
             <div className={h.heroAcoes}>
               <a href="#quiz" className={h.btn} onClick={abrirQuiz}>{ROTULO_CTA}</a>
               <p className={h.monoLinha}>Funciona sem a hora de nascimento</p>
+              {/* Espaço reservado: a linha chega depois (fetch) sem empurrar nada */}
+              <p className={h.provaMapas} aria-live="polite">{mapasFeitos || '\u00a0'}</p>
             </div>
           </div>
         </section>
 
-        {/* ═══════════════ O QUE VOCÊ VAI DESCOBRIR ══════════════════════════ */}
-        <section className={h.secao} aria-labelledby="home-descobrir">
+        {/* ═══════════════ NO SEU MAPA GRÁTIS ═══════════════════════════════
+            Promessa honesta: só o que o /resultado mostra de graça. */}
+        <section className={h.secao} aria-labelledby="home-gratis">
           <div className={h.ctr}>
             <div className={h.secaoTopo}>
-              <span className={h.eyebrow}>No seu mapa</span>
-              <h2 id="home-descobrir" className={h.h2}>O que você vai descobrir</h2>
-              <p className={h.h2Sub}>Quatro dimensões que revelam quem você é — e o que está te impedindo de avançar.</p>
+              <span className={h.eyebrow}>{NO_MAPA_GRATIS.eyebrow}</span>
+              <h2 id="home-gratis" className={h.h2}>{NO_MAPA_GRATIS.titulo}</h2>
+              <p className={h.h2Sub}>{NO_MAPA_GRATIS.sub}</p>
             </div>
             <ol className={h.linhas}>
-              {CARDS.map(({ n, title, desc }) => (
+              {NO_MAPA_GRATIS.itens.map(({ n, titulo, texto }) => (
                 <li key={n} className={h.linha}>
                   <span className={h.linhaNum}>{n}</span>
-                  <h3 className={h.linhaTitulo}>{title}</h3>
-                  <p className={h.linhaTexto}>{desc}</p>
+                  <h3 className={h.linhaTitulo}>{titulo}</h3>
+                  <p className={h.linhaTexto}>{texto}</p>
                 </li>
               ))}
             </ol>
@@ -594,14 +588,35 @@ export default function Home() {
           </div>
         </section>
 
+        {/* ═══════════════ NO MANUAL DO SEU MAPA (pago, opcional) ═══════════ */}
+        <section className={h.secao} aria-labelledby="home-manual">
+          <div className={h.ctr}>
+            <div className={h.secaoTopo}>
+              <span className={h.eyebrow}>{MANUAL.eyebrow}</span>
+              <h2 id="home-manual" className={h.h2}>{MANUAL.titulo}</h2>
+              <p className={h.h2Sub}>{MANUAL.sub}</p>
+            </div>
+            <ul className={h.manualLista}>
+              {MANUAL.itens.map(({ titulo, texto }) => (
+                <li key={titulo} className={h.manualItem}>
+                  <h3 className={h.manualTitulo}>{titulo}</h3>
+                  <p className={h.linhaTexto}>{texto}</p>
+                </li>
+              ))}
+            </ul>
+            <p className={h.manualPreco}>{MANUAL.preco}</p>
+            <p className={h.manualNota}>{MANUAL.nota}</p>
+          </div>
+        </section>
+
         {/* ═══════════════ DEPOIS DO MAPA: SEU DIA ═══════════════════════════ */}
         <section className={h.secao} aria-labelledby="home-seu-dia">
           <div className={`${h.ctr} ${h.seuDia}`}>
             <div className={h.seuDiaTexto}>
-              <span className={h.eyebrow}>Minha Área</span>
+              <span className={h.eyebrow}>{SEU_DIA.eyebrow}</span>
               <h2 id="home-seu-dia" className={h.h2}>Depois do mapa: <em>seu dia, todo dia</em></h2>
-              <p className={h.frase}>O que fazer, o que evitar e as melhores horas, lido pelo seu mapa.</p>
-              {TESTE_SEU_DIA_ATIVO && <p className={h.teste}>7 dias do Seu Dia Completo grátis, sem cartão</p>}
+              <p className={h.frase}>{SEU_DIA.frase}</p>
+              {TESTE_SEU_DIA_ATIVO && <p className={h.teste}>{SEU_DIA.teste}</p>}
             </div>
             <div className={h.previaCaixa}>
               <span className={h.exemplo}>exemplo</span>
@@ -640,7 +655,7 @@ export default function Home() {
           <div className={`${h.ctr} ${h.ctrSm}`}>
             <div className={h.secaoTopo}>
               <h2 id="home-faq" className={h.h2}>Perguntas frequentes</h2>
-              <p className={h.h2Sub}>Transparência total — sem pegadinhas.</p>
+              <p className={h.h2Sub}>{FAQ_SUB}</p>
             </div>
             <div className={h.faq}>
               {FAQS.map((item, i) => <FaqItem key={i} id={`faq-${i}`} q={item.q} a={item.a} />)}
@@ -652,12 +667,12 @@ export default function Home() {
         <section className={h.secao} style={{ paddingTop: 0, paddingBottom: 0 }}>
           <div className={`${h.ctr} ${h.cta}`}>
             <h2 className={h.ctaTitulo}>
-              O padrão que te trava não precisa continuar.{' '}
-              <em>Descubra o que está por trás.</em>
+              {CTA_FINAL.titulo}{' '}
+              <em>{CTA_FINAL.destaque}</em>
             </h2>
-            <p className={h.ctaSub}>Quiz de 1 minuto. Resultado imediato. Gratuito.</p>
+            <p className={h.ctaSub}>{CTA_FINAL.sub}</p>
             <a href="#quiz" className={h.btn} onClick={abrirQuiz}>{ROTULO_CTA}</a>
-            <p className={h.nota}>Seus dados são protegidos e usados apenas para gerar seu mapa.</p>
+            <p className={h.nota}>{CTA_FINAL.nota}</p>
           </div>
         </section>
 
