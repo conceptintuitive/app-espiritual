@@ -90,11 +90,11 @@ test('trilhas do repositório: arquivos existem, rodízio pelo dia, SOCIAL_TRILH
 import {
   contarPalavras, fechamentoDoDia, FECHAMENTOS, ancorasDoDia, praticaTemGatilho, textoNarrado, normalizarRoteiro, validarRoteiro,
   palavrasDoAlinhamento, blocosDaLegenda, legendaNoTempo, duracaoDoVideo, PALAVRAS_MIN, PALAVRAS_MAX, BLOCOS_NARRADO,
-  ganchoNomeiaAssunto, GANCHO_MAX_PALAVRAS, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO,
+  ganchoNomeiaAssunto, GANCHO_MAX_PALAVRAS, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO, FALA_MAPA,
 } from '../lib/reelsRoteiro.js';
 import { problemasDoPostSocial, ganchoEhPrevisao, CHECKLIST_REVISAO_REELS } from '../lib/socialEditorial.js';
 import { gerarRoteiroReels, lerRevisaoRoteiro, assuntoDoRoteiro } from '../lib/socialIA.js';
-import { dadosDoDia } from '../lib/social.js';
+import { dadosDoDia, CHAMADA_MAPA } from '../lib/social.js';
 
 // 26/11/2026: dia universal 2, Lua Cheia em Câncer; o narrado é sobre o número 7
 const DADOS_26 = dadosDoDia('2026-11-26', 6, 'numero');
@@ -111,15 +111,17 @@ const brutoBom = (ajuste = (x) => x) => ajuste({
 });
 const ctx = { energia: DADOS_26.energia, problemasDoTexto: problemasDoPostSocial, assunto: assuntoDoRoteiro(DADOS_26), ehPrevisao: ganchoEhPrevisao };
 
-test('narrado: contagem de palavras e fechamento alternado por dia', () => {
+test('narrado: contagem de palavras; fechamento "Comenta MAPA" com o bot, salvar/mandar sem', () => {
   assert.equal(contarPalavras('Hoje é dia universal 2 — e a Lua, cheia.'), 9);
   const tipos = ['2026-11-26', '2026-11-27', '2026-11-28'].map((d) => fechamentoDoDia(d).tipo);
-  assert.ok(tipos.every((t) => t === 'salva' || t === 'manda'), 'sem resposta automática, nada de "comenta"');
+  assert.ok(tipos.every((t) => t === 'salva' || t === 'manda'), 'sem resposta automática, nada de pedir comentário');
   assert.equal(new Set(tipos).size, 2);
-  const com = ['2026-11-26', '2026-11-27', '2026-11-28'].map((d) => fechamentoDoDia(d, { comentarios: true }).tipo);
-  assert.deepEqual(new Set(com), new Set(['comenta', 'salva', 'manda']), '3 dias seguidos, 3 fechamentos');
-  assert.equal(fechamentoDoDia('2026-11-26', { comentarios: true }).texto, FECHAMENTOS[com[0]]);
-  for (const f of Object.values(FECHAMENTOS)) assert.ok(contarPalavras(f) <= 8, `fechamento curto: ${f}`);
+  // com o bot: sempre o mesmo pedido da legenda (um só por post)
+  for (const d of ['2026-11-26', '2026-11-27', '2026-11-28', '2026-12-15']) {
+    assert.deepEqual(fechamentoDoDia(d, { comentarios: true }), { tipo: 'mapa', texto: FALA_MAPA });
+  }
+  assert.equal(FALA_MAPA, CHAMADA_MAPA, 'a fala é a mesma chamada da legenda');
+  for (const f of Object.values(FECHAMENTOS)) assert.ok(contarPalavras(f) <= 9, `fechamento curto: ${f}`);
 });
 
 test('narrado: prática precisa de gatilho + ação; âncora no dado do dia', () => {
@@ -322,6 +324,25 @@ test('narrado (ElevenLabs): pedido com timestamps, áudio + alinhamento, erros c
   assert.ok(cabeNoLimite({ usado: 24000, texto: 'x'.repeat(1000), limite: 25000 }));
   assert.ok(!cabeNoLimite({ usado: 24000, texto: 'x'.repeat(1001), limite: 25000 }));
   assert.equal(mesBrasilia(Date.parse('2026-12-01T02:00:00Z')), '2026-11', 'meia-noite em Brasília ainda é o mês anterior em UTC−3');
+});
+
+test('narrado (ElevenLabs): "MAPA" vai em minúscula pra voz (não soletra) e volta em maiúscula na legenda', async () => {
+  const { narrar, textoParaVoz, alinhamentoComOriginal } = await import('../lib/elevenlabs.js');
+  assert.equal(textoParaVoz(FALA_MAPA), 'Comenta mapa que a gente te manda o link.');
+  assert.equal(textoParaVoz('Vale pro TCC e pro mapa.'), 'Vale pro TCC e pro mapa.', 'sigla de verdade fica como está');
+  let enviado = null;
+  const fetchFn = async (url, o) => {
+    enviado = JSON.parse(o.body).text;
+    const chars = [...enviado];
+    return { ok: true, json: async () => ({ audio_base64: 'AA==', alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i * 0.05), character_end_times_seconds: chars.map((_, i) => i * 0.05 + 0.05) } }) };
+  };
+  const r = await narrar({ texto: FALA_MAPA, apiKey: 'k', voiceId: 'v', fetchFn });
+  assert.equal(enviado, 'Comenta mapa que a gente te manda o link.');
+  assert.ok(palavrasDoAlinhamento(r.alinhamento).some((p) => p.texto === 'MAPA'), 'a legenda mostra MAPA');
+  assert.equal(r.caracteres, FALA_MAPA.length);
+  // alinhamento que não ecoa o texto enviado: fica como veio
+  const outro = { characters: ['x'] };
+  assert.equal(alinhamentoComOriginal(outro, 'mapa', 'MAPA'), outro);
 });
 
 test('narrado (dez/2026): legenda grande em blocos de 2 a 3 linhas (até 9 palavras / 44 letras), quebra no fim da frase', () => {

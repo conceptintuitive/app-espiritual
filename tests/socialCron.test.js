@@ -327,11 +327,15 @@ test('comentários: responde 1x quem mandou data; guarda só o id', async () => 
   const r = await responderComentarios({ supabase: sb, pausaMs: 0 });
   assert.equal(r.respondidas, 2);
   assert.deepEqual(chamadas.respostas.map((x) => x.comentario), ['c1', 'c5']);
-  assert.ok(chamadas.respostas[0].mensagem.includes('Seu mapa é grátis: link na bio'));
-  // Direct (melhor esforço, com instagram_manage_messages): manda a MESMA resposta pros 2, contado em diretas/diretasFalhas.
+  // Direct primeiro (dez/2026): a mesma leitura + o link do mapa; em público,
+  // a leitura com o aviso de que o link foi pro direct
+  assert.ok(chamadas.respostas[0].mensagem.endsWith('Mandamos o link do seu mapa grátis no direct.'), chamadas.respostas[0].mensagem);
   assert.equal(r.diretas, 2);
   assert.equal(r.diretasFalhas, 0);
   assert.deepEqual(chamadas.diretas.map((x) => x.comentario), ['c1', 'c5']);
+  const leitura = chamadas.respostas[0].mensagem.replace(' Mandamos o link do seu mapa grátis no direct.', '');
+  assert.ok(chamadas.diretas[0].mensagem.startsWith(leitura), 'o direct leva a mesma leitura');
+  assert.match(chamadas.diretas[0].mensagem, /https:\/\/intuitiveconcept\.com\.br\/comecar\?.*utm_medium=comentario/);
   // guardado: só o id e o modelo
   // (created_at/tentativas são do banco falso; o código grava só id e modelo)
   // direto (migração 0041): true/false, sem dado da pessoa — ver o teste de diretas acima
@@ -351,6 +355,7 @@ test('comentários: direct falhou (sem permissão, comentário vencido etc.) →
   const r = await responderComentarios({ supabase: fakeSupabase(db), pausaMs: 0 });
   assert.equal(r.respondidas, 1, 'a resposta pública sai mesmo com o direct falhando');
   assert.equal(chamadas.respostas.length, 1);
+  assert.ok(chamadas.respostas[0].mensagem.endsWith('Seu mapa é grátis: link na bio.'), 'sem o direct, leva pra bio');
   assert.equal(r.diretas, 0);
   assert.equal(r.diretasFalhas, 1);
   assert.equal(chamadas.diretas.length, 0);
@@ -1341,7 +1346,11 @@ test('bot: no Reels interativo de carta publicado, "2" ganha o recado da carta 2
   assert.ok(chamadas.respostas[0].mensagem.includes(cartas[1].nome) && chamadas.respostas[0].mensagem.includes(carta2.central) && chamadas.respostas[0].mensagem.includes(carta2.pratica));
   assert.ok(carta2.perguntas.some((q) => chamadas.respostas[0].mensagem.includes(q)), '1 das 3 perguntas da carta');
   assert.ok(chamadas.respostas[1].mensagem.includes(cartas[2].nome));
-  assert.ok(chamadas.respostas.every((x) => x.mensagem.endsWith('Seu mapa é grátis: link na bio.')));
+  // o link do mapa foi no direct, junto com a leitura (k1, k2 e k7)
+  assert.ok(chamadas.respostas.every((x) => x.mensagem.endsWith('Mandamos o link do seu mapa grátis no direct.')));
+  assert.deepEqual(chamadas.diretas.map((x) => x.comentario), ['k1', 'k2', 'k7']);
+  assert.ok(chamadas.diretas.every((x) => /\/comecar\?/.test(x.mensagem)));
+  assert.ok(chamadas.diretas[0].mensagem.includes(carta2.central), 'o direct leva a leitura da carta');
   assert.equal(r.respondidas, 3);
   const salvo = JSON.stringify(db.social_respostas);
   for (const proibido of ['alguem', 'u1', 'carta 3', '1990']) assert.ok(!salvo.includes(proibido), `guardou ${proibido}`);
@@ -1443,6 +1452,21 @@ test('frase do dia: na sexta o Reel é a frase (voz: frase + crédito, depois "H
     const q = await trabalhoDoReels({ supabase: fakeSupabase(dbInterativo()), data: '2026-12-03', baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
     assert.equal(q.interativo, undefined);
     assert.equal(q.narrado, true);
+  });
+  bancoAtual = null;
+  // com o bot de comentários ligado: a fala fecha com "Comenta MAPA" (pra voz,
+  // "mapa" em minúscula, que não é soletrado; na legenda da tela, MAPA)
+  chamadas.eleven = [];
+  await comEnv({ ...ENV_NARRADO, ...ENV_FRASE, SOCIAL_REELS_NARRADO: 'on', SOCIAL_RESPOSTAS: 'on' }, async () => {
+    const db = dbInterativo();
+    bancoAtual = db;
+    const SEXTA = '2026-12-04';
+    const f = fraseDoDia(SEXTA);
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEXTA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.equal(t.interativo, 'frase', t.aviso);
+    assert.equal(chamadas.eleven.at(-1).corpo.text, `${f.hoje} Comenta mapa que a gente te manda o link.`);
+    assert.ok(t.narracao.palavras.some((p) => p.texto === 'MAPA'), 'a legenda da tela mostra MAPA');
+    assert.doesNotMatch(chamadas.eleven.map((c) => c.corpo.text).join(' '), /link na bio/);
   });
   bancoAtual = null;
   // desligada: a sexta é o narrado de antes

@@ -99,9 +99,9 @@ function blocoComentarios(diretas) {
     const extra = d.direto ? `<br><small>No direct: ${esc(d.direto).replace(/\n/g, '<br>')}</small>` : '';
     return `<tr><td>${esc(c.texto)}</td><td>${d.responder ? `<strong>Responde (modelo ${d.modelo + 1}):</strong> ${esc(d.texto)}${extra}` : `Não responde: ${esc(d.motivo)}`}</td></tr>`;
   }).join('');
-  // Direct (migração 0041): resposta privada além da pública, melhor esforço
-  // (nunca derruba a pública, que sempre sai primeiro).
-  const direct = diretas?.semMigracao ? 'Direct: sem a migração 0041, não dá pra contar (segue respondendo normalmente, só na pública).'
+  // Direct (migração 0041): toda resposta manda primeiro o direct com o link
+  // do mapa; se ele falhar, a pública termina em "link na bio".
+  const direct = diretas?.semMigracao ? 'Direct: sem a migração 0041, não dá pra contar (o bot segue respondendo e mandando o direct; só a contagem fica de fora).'
     : diretas?.erro ? `Direct: ${diretas.erro}`
       : diretas ? `Direct (além da pública, últimos ${diretas.dias} dias): ${diretas.enviados} enviados, ${diretas.falharam} falharam.` : '';
   return `<section class="dia" id="comentarios"><h2>Resposta automática a comentários <small>${chaveLigada(process.env.SOCIAL_RESPOSTAS) ? `ligada · até ${limiteRespostasPorHora()} por hora` : 'desligada (SOCIAL_RESPOSTAS)'} · guarda só o id do comentário</small></h2>
@@ -252,7 +252,7 @@ export async function GET(request) {
     // a prévia mostra o formato de cada dia como sai com as chaves ligadas
     const formato = guardado?.formato || formatoDoReel(d.data, { frase: true });
     if (!FORMATOS_INTERATIVOS.includes(formato)) return '';
-    const r = roteiroInterativo(d.data, formato, FONTES_INTERATIVO);
+    const r = roteiroInterativo(d.data, formato, FONTES_INTERATIVO, { respostas: respostasBot });
     const pronto = guardado?.formato === formato && guardado.linha?.palavras?.length;
     const trechos = r.segmentos.map((seg, k) => {
       const narr = pronto ? guardado.segmentos.find((x) => x.id === seg.id) : null;
@@ -274,14 +274,15 @@ export async function GET(request) {
     const exemplos = formato === 'carta' ? ['2', 'carta 3', 'escolhi a um!', 'amei', '14/07/1990'] : formato === 'numero' ? ['7', 'sou o 4', 'nasci dia 28', '1 ou 2?', '14/07/1990'] : formato === 'frase' ? [] : ['peguei a terceira', '3'];
     const bot = exemplos.map((texto, k) => {
       const dec = decidirResposta({ id: `previa-${d.data}-${k}`, texto, interativo: { formato, data: d.data } });
-      return `<tr><td>${esc(texto)}</td><td>${dec.responder ? esc(dec.texto) : `Não responde: ${esc(dec.motivo)}`}</td></tr>`;
+      const noDireto = dec.direto ? `<br><small>No direct: ${esc(dec.direto).replace(/\n/g, '<br>')}</small>` : '';
+      return `<tr><td>${esc(texto)}</td><td>${dec.responder ? `${esc(dec.texto)}${noDireto}` : `Não responde: ${esc(dec.motivo)}`}</td></tr>`;
     }).join('');
     const mp4 = previasMp4.get(d.data);
     return `<div class="narrado interativo">
       <h3>${formato === 'frase' ? `Reels da frase do dia ${fraseLigada() ? '(ligado)' : '(desligado: SOCIAL_FRASE_DO_DIA)'}` : 'Reels interativo'} · ${esc(NOME_FORMATO[formato])} · ${contarPalavras(textoDoRoteiro(r))} palavras · sem IA (tabelas do site)${pronto ? ` · vídeo de ${Number(guardado.linha.duracao).toFixed(1)}s` : ''}</h3>
       <div class="artes">
         <div class="textos">${trechos}${cena}
-          <p class="rot">Legenda do Reels interativo</p><pre>${esc(montarLegenda(legendaInterativa(r, { respostas: respostasBot })))}</pre>
+          <p class="rot">Legenda do Reels interativo</p><pre>${esc(montarLegenda(legendaInterativa(r, { respostas: respostasBot }), { respostas: respostasBot }))}</pre>
         </div>
         <div class="textos">
           ${pronto ? `<p><a href="${animacaoInterativa(d)}" target="_blank" rel="noreferrer">Assistir o vídeo com som</a> (a mesma página que o GitHub filma)</p>` : `<p class="meta">Sem narração ainda. <a href="${linkInterativo(d.data, formato)}">Narrar este dia</a> (uns ${textoDoRoteiro(r).length} caracteres do ElevenLabs, sem IA).</p>`}

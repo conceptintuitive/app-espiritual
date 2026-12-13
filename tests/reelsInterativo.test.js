@@ -5,7 +5,7 @@ import {
   FORMATO_POR_DIA, formatoDoDia, cartasDoDia, praticasDoDia, reduzirDia, exemploDoDia, numerosDoSite, essenciaCurta, porExtenso,
   roteiroInterativo, textoDoSegmento, textoDoRoteiro, linhaDoTempo, cenaCarta, cenaPausa, cenaNumero, legendaInterativa,
   CONTADOR_S, FLASH_S, N_FLASH,
-  hashtagsDoInterativo, CHAMADA_INTERATIVO,
+  hashtagsDoInterativo, CHAMADA_INTERATIVO, FALA_CARTA,
 } from '../lib/reelsInterativo.js';
 import { contarPalavras, palavrasDoAlinhamento } from '../lib/reelsRoteiro.js';
 import { problemasDoTexto, acharContrasteSocial, problemasDeTravessaoSocial, problemasDoPostSocial } from '../lib/socialEditorial.js';
@@ -13,9 +13,9 @@ import { acharContrastes } from '../lib/manualEstilo.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { TEMAS } from '../lib/seuDiaTextos.js';
 import { NUMERO_PROFUNDO } from '../lib/manualgenerator.js';
-import { numeroEscolhido, respostaInterativa, decidirResposta, CTA_RESPOSTA, ABERTURAS_CARTA, variacaoDaCarta } from '../lib/socialComentarios.js';
+import { numeroEscolhido, respostaInterativa, decidirResposta, CTA_RESPOSTA, CTA_NO_DIRETO, ABERTURAS_CARTA, variacaoDaCarta } from '../lib/socialComentarios.js';
 import { REFLEXAO_ARCANOS } from '../lib/tarotReflexao.js';
-import { montarLegenda } from '../lib/social.js';
+import { montarLegenda, CHAMADA_DIRETO } from '../lib/social.js';
 
 const F = { arcanos: ARCANOS_MAIORES, temasSeuDia: TEMAS, numeroProfundo: NUMERO_PROFUNDO };
 // 30/11/2026 = segunda
@@ -94,6 +94,30 @@ test('roteiros: estrutura, pausa no lugar certo, fecho (carta já fecha com o ma
     assert.ok(w >= 35 && w <= 95, `${r.formato}: ${w} palavras`);
   }
   assert.throws(() => roteiroInterativo('2026-12-01', 'xyz', F), /desconhecido/);
+});
+
+test('roteiros com o bot ligado (dez/2026): a fala troca o "link na bio" por um pedido de comentário, um só', () => {
+  const op = { respostas: true };
+  const carta = roteiroInterativo('2026-12-01', 'carta', F, op);
+  // a carta já pede o número: o pedido é o número, com o link do mapa (vai no direct)
+  assert.match(textoDoSegmento(carta.segmentos[1]), /Comenta o número da sua carta: a gente responde e manda o link do seu mapa\.$/);
+  assert.equal(carta.fechamento, FALA_CARTA);
+  const pausa = roteiroInterativo('2026-12-02', 'pausa', F, op);
+  assert.match(textoDoRoteiro(pausa), /Comenta MAPA que a gente te manda o link\.$/);
+  assert.doesNotMatch(textoDoRoteiro(pausa), /qual você pegou/);
+  const num = roteiroInterativo('2026-11-30', 'numero', F, op);
+  assert.match(textoDoRoteiro(num), /Comenta o seu número\.$/, 'o número não tinha "link na bio": fica igual');
+  for (const r of [carta, pausa, num]) {
+    const t = textoDoRoteiro(r);
+    assert.doesNotMatch(t, /link na bio/i);
+    assert.equal((t.match(/\bComenta\b/g) || []).length, 1, `${r.formato}: um pedido só`);
+    assert.deepEqual(problemasDoPostSocial(t), [], t);
+    assert.ok(!/\d/.test(t), 'a voz fala os números por extenso');
+    const w = contarPalavras(t);
+    assert.ok(w >= 35 && w <= 95, `${r.formato}: ${w} palavras`);
+  }
+  // os ids das partes não mudam (a linha do tempo marca os eventos por eles)
+  assert.deepEqual(carta.segmentos.map((s) => s.partes.map((p) => p.id)), roteiroInterativo('2026-12-01', 'carta', F).segmentos.map((s) => s.partes.map((p) => p.id)));
 });
 
 // narração falsa: 0,06s por caractere
@@ -193,7 +217,17 @@ test('bot: "2" só ganha resposta no Reels interativo do dia; ofensa e a própri
   assert.deepEqual(decidirResposta({ id: 'c1', texto: '2' }), { responder: false, motivo: 'sem data' }, 'fora do Reels interativo, "2" não é nada');
   const d = decidirResposta({ id: 'c1', texto: '2', interativo });
   assert.equal(d.responder, true);
-  assert.match(d.texto, /^.+ Seu mapa é grátis: link na bio\.$/);
+  // o link do mapa vai no direct junto com a leitura; em público, o aviso (ou a bio, se o direct falhar)
+  assert.match(d.texto, /^.+ Mandamos o link do seu mapa grátis no direct\.$/);
+  assert.match(d.textoSemDireto, /^.+ Seu mapa é grátis: link na bio\.$/);
+  assert.equal(d.texto.replace(CTA_NO_DIRETO, ''), d.textoSemDireto.replace(CTA_RESPOSTA, ''), 'a mesma leitura nos dois');
+  assert.ok(d.direto.startsWith(d.texto.replace(` ${CTA_NO_DIRETO}`, '')), 'o direct começa com a mesma leitura');
+  assert.match(d.direto, /https:\/\/intuitiveconcept\.com\.br\/comecar\?.*utm_medium=comentario/);
+  assert.equal(d.tipo, 'carta');
+  const dn = decidirResposta({ id: 'c9', texto: 'sou 4', interativo: { formato: 'numero', data: '2026-11-30' }, formatoPost: 'numero' });
+  assert.equal(dn.tipo, 'numero');
+  assert.match(dn.direto, /\/comecar\?.*utm_content=numero/);
+  assert.ok(dn.texto.endsWith(CTA_NO_DIRETO));
   assert.equal(decidirResposta({ id: 'c1', texto: '2', interativo, proprio: true }).responder, false);
   assert.equal(decidirResposta({ id: 'c1', texto: '2 porra', interativo }).motivo, 'ofensivo ou spam');
   assert.equal(decidirResposta({ id: 'c1', texto: 'que lindo', interativo }).motivo, 'sem escolha');
@@ -214,9 +248,19 @@ test('legenda do post: chamada pro comentário (pausa/número), promessa de resp
     assert.doesNotMatch(sem.texto.join(' '), /responde/, 'sem o bot, não promete resposta');
     if (formato !== 'pausa') assert.match(com.texto.join(' '), /a gente te responde/);
     const final = montarLegenda(sem);
-    // fecho = a frase do tema + "Link na bio." (sem o bot) ou "Comenta MAPA…" (com o bot)
+    // fecho = a frase do tema + "Link na bio." (sem o bot); com o bot, um pedido
+    // de comentário só: o número pede o número (e o link vai no direct), a pausa
+    // pede o "MAPA" (e não "qual você pegou", que ninguém responde)
     assert.ok(final.includes(`${CHAMADA_INTERATIVO[formato]} Link na bio.`), final);
-    assert.ok(montarLegenda(com, { respostas: true }).includes(`${CHAMADA_INTERATIVO[formato]} Comenta MAPA que a gente te manda o link.`));
+    const finalCom = montarLegenda(com, { respostas: true });
+    if (formato === 'pausa') {
+      assert.ok(finalCom.includes(`${CHAMADA_INTERATIVO.pausa} Comenta MAPA que a gente te manda o link.`), finalCom);
+      assert.doesNotMatch(finalCom, /qual você pegou/);
+    } else {
+      assert.ok(finalCom.includes(`${CHAMADA_INTERATIVO.numero} ${CHAMADA_DIRETO}`), finalCom);
+      assert.doesNotMatch(finalCom, /Comenta MAPA/);
+    }
+    assert.equal((finalCom.match(/\bComenta\b/g) || []).length, 1, `um pedido de comentário só: ${finalCom}`);
     assert.ok(sem.hashtags.length >= 3 && sem.hashtags.length <= 5);
     assert.ok(final.length < 2200, 'limite de legenda do Instagram');
     for (const t of [sem.gancho, ...sem.texto, ...com.texto]) assert.deepEqual(problemasDoTexto(t), [], t);
@@ -233,6 +277,10 @@ test('legenda da carta: Instagram pede comentário (bot responde com tarotReflex
   const comResp = legendaInterativa(r, { respostas: true });
   assert.ok(semResp.texto.includes('Comenta o número da sua carta.'), 'sem o bot, não promete resposta');
   assert.ok(comResp.texto.includes('Comenta o número da sua carta que a gente te manda a pergunta de reflexão dela.'));
+  // com o bot: a carta já pede o número, então a legenda não pede "MAPA" também
+  const finalCom = montarLegenda(comResp, { respostas: true });
+  assert.ok(finalCom.includes(`${CHAMADA_INTERATIVO.carta} ${CHAMADA_DIRETO}`), finalCom);
+  assert.doesNotMatch(finalCom, /Comenta MAPA/);
   for (const legenda of [semResp, comResp]) {
     const final = montarLegenda(legenda);
     assert.ok(final.includes(`${CHAMADA_INTERATIVO.carta} Link na bio.`), final);

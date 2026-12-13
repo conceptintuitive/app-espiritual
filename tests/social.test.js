@@ -6,7 +6,7 @@ import {
   validarConteudo, energiaDoDia, montarLegenda, nomeDaFase, luaDoDia, contaNumeroVida, universais, tituloCurto,
   assinarImagem, conferirAssinatura, caminhoImagem, versaoConteudo, redesLigadas, chaveLigada, proximaSegunda,
   CTA_FEED, CHAMADA_MAPA, CTA_SEM_BOT, diaDaSemana, slugHashtag, FORMATOS, TEMAS_FIXOS, temaDaQuarta,
-  chamadaDoTema, hashtagsDoPost, telaChamada, ehTelaChamada, fixosDoPost, ctaDaLegenda,
+  chamadaDoTema, hashtagsDoPost, telaChamada, ehTelaChamada, fixosDoPost, ctaDaLegenda, TEMAS_COM_PEDIDO, CHAMADA_DIRETO,
 } from '../lib/social.js';
 import {
   GUIA_EDITORIAL, CHECKLIST_REVISAO, MECANISMOS, PENSADORES, PARES_SIGNOS, GANCHO_SOMBRA,
@@ -557,6 +557,33 @@ test('legenda: gancho, texto, chamada do tema + "Comenta MAPA" (com o bot) e 3 a
   assert.ok(tituloCurto('a '.repeat(80)).length <= 90);
 });
 
+test('um pedido de comentário por post (dez/2026): data, número e carta não pedem "MAPA"; o resto pede', () => {
+  assert.equal(ctaDaLegenda('X.', { respostas: true, pedeComentario: true }), `X. ${CHAMADA_DIRETO}`);
+  assert.equal(ctaDaLegenda('X.', { respostas: false, pedeComentario: true }), `X. ${CTA_SEM_BOT}`);
+  assert.deepEqual(problemasDoPostSocial(CHAMADA_DIRETO), []);
+  const temas = ['numero', 'ponto_cego', 'compat', 'semana', 'comenta_ano', 'comenta_psico', 'carta', 'acha_numero', 'mente', 'pensador'];
+  for (let k = 0; k < 14; k++) {
+    const data = `2027-03-${String(1 + k).padStart(2, '0')}`;
+    for (const tema of temas) {
+      const dados = dadosDoDia(data, k, tema);
+      const c = reservaDoDia(dados, { respostas: true });
+      assert.equal(c.legenda.pedeComentario, TEMAS_COM_PEDIDO.includes(tema), tema);
+      const leg = montarLegenda(c.legenda, { respostas: true });
+      if (TEMAS_COM_PEDIDO.includes(tema)) {
+        assert.doesNotMatch(leg, /Comenta MAPA/, `${tema} ${data}`);
+        assert.ok(leg.includes(CHAMADA_DIRETO), `${tema} ${data}`);
+        assert.doesNotMatch(c.telas.at(-1).titulo, /Comenta MAPA/);
+      } else {
+        assert.ok(leg.includes(CHAMADA_MAPA), `${tema} ${data}`);
+      }
+      // o pedido do formato aparece uma vez só ("Comenta …"); a quinta pede
+      // pra marcar alguém, que não é comentário com resposta do bot
+      assert.ok((leg.match(/\bComenta\b/g) || []).length <= 1, `${tema} ${data}: ${leg}`);
+      assert.ok(validarConteudo(c, dados).ok, `${tema} ${data}: ${validarConteudo(c, dados).problemas}`);
+    }
+  }
+});
+
 test('chamada por tema: específica do assunto, nunca a mesma frase em todos os temas', () => {
   const temas = ['numero', 'ponto_cego', 'mente', 'compat', 'pensador', 'comenta_ano', 'comenta_psico', 'semana', 'carta', 'acha_numero'];
   const frases = new Set();
@@ -568,7 +595,15 @@ test('chamada por tema: específica do assunto, nunca a mesma frase em todos os 
     assert.doesNotMatch(ch, /link na bio|comenta mapa/i);
     const t = telaChamada(dados, { respostas: true });
     assert.ok(ehTelaChamada(t));
-    assert.equal(t.titulo, 'Comenta MAPA');
+    // um pedido de comentário por post: os temas que já pedem data, número ou
+    // carta não pedem "MAPA" (o link vai no direct junto com a resposta)
+    if (TEMAS_COM_PEDIDO.includes(tema)) {
+      assert.equal(t.titulo, 'Faz o seu mapa grátis');
+      assert.equal(t.texto, `${ch} ${CHAMADA_DIRETO}`);
+    } else {
+      assert.equal(t.titulo, 'Comenta MAPA');
+    }
+    assert.ok(t.texto.length <= 300);
   }
   assert.ok(frases.size >= 8, `${frases.size} frases diferentes`);
   assert.match(chamadaDoTema(dadosDoDia('2027-01-04', 6, 'numero')), /\b7\b/, 'a do número cita o número');
