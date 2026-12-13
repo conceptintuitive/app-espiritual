@@ -6,7 +6,7 @@ import { REGRA_SEM_CONTRASTE, REGRA_DE_CITACAO, REGRA_VOCABULARIO, acharContrast
 import { regeneracoesEstilo } from '../lib/manualEstiloServidor.js';
 import * as ia from '../lib/ia.js';
 import * as mg from '../lib/manualgenerator.js';
-import { cruzadoDaLinha } from '../lib/manualCruzadoServidor.js';
+import { cruzadoDaLinha, astroDaLinha } from '../lib/manualCruzadoServidor.js';
 import { buildSeuAnoCtx } from '../lib/seuAnoServidor.js';
 
 test('acharContrastes: pega o "não é X, é Y" e as variações', () => {
@@ -109,7 +109,7 @@ async function capturar(fn) {
   return { system: corpo?.system || '', user: corpo?.messages?.[0]?.content || '' };
 }
 
-const linha = { ...LINHA, __cruzado: cruzadoDaLinha(LINHA), __resumoAnterior: '' };
+const linha = { ...LINHA, __cruzado: cruzadoDaLinha(LINHA), __astro: astroDaLinha(LINHA), __resumoAnterior: '' };
 const SECOES = {
   sintese: () => ia.gerarSinteseIA(mg.buildMapaCtx(linha)),
   diagnostico: () => ia.gerarDiagnosticoIA(mg.buildDiagnosticoCtx(linha)),
