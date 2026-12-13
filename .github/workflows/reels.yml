@@ -21,7 +21,11 @@
 # (/api/cron/social-hora, cron-job.org) chama o workflow_dispatch a partir das
 # 7h se o Reels do dia ainda não saiu (GITHUB_TOKEN_REELS na Vercel; ver
 # lib/githubActions.js). O `schedule` abaixo ficou de reserva: o agendamento do
-# GitHub atrasava horas ou não rodava.
+# GitHub atrasava horas ou não rodava. Desde dez/2026 ele chegava a rodar depois
+# da meia-noite e publicar o Reels do dia de madrugada, então execução agendada
+# antes das 7h de Brasília recebe "pular" do site (o script manda agendada=1
+# quando GITHUB_EVENT_NAME é 'schedule'); o disparo do site e o manual
+# (workflow_dispatch) seguem sem trava.
 name: Reels diário
 
 on:

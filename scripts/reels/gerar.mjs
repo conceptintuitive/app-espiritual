@@ -4,7 +4,8 @@
 //   1. GET  {SITE_URL}/api/social/reels/trabalho   o que fazer hoje: a página da
 //      animação (assinada), a trilha e uma URL de upload assinada do Supabase
 //      Storage (o GitHub não precisa de chave do Supabase). Se o Reels de hoje
-//      já saiu, ou o motor não é o GitHub, para aqui.
+//      já saiu, ou o motor não é o GitHub, para aqui. Execução agendada
+//      (`schedule`) antes das 7h de Brasília também para aqui.
 //   2. Playwright abre a página com &captura=1 e fotografa os 270 quadros
 //      (9s × 30fps, 1080x1920), chamando window.__quadro(t) em cada um.
 //   3. ffmpeg monta o MP4 (H.264 veryfast, AAC 48 kHz, faststart) com a trilha:
@@ -60,6 +61,10 @@ const DATA = String(process.env.DATA || '').trim();
 const PREVIA = /^(sim|true|1|on)$/i.test(String(process.env.PREVIA || '').trim());
 const FORMATO = String(process.env.FORMATO || '').trim().toLowerCase(); // só na prévia
 const LOCAL = process.argv.includes('--local');
+// GITHUB_EVENT_NAME vem do próprio GitHub Actions: 'schedule' = o agendamento
+// de reserva (o site responde `pular` antes das 7h de Brasília);
+// 'workflow_dispatch' = o disparo do site ou a execução manual, sem trava.
+const AGENDADA = process.env.GITHUB_EVENT_NAME === 'schedule';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 async function api(caminho, { method = 'GET', body } = {}) {
@@ -221,6 +226,7 @@ async function principal() {
     if (DATA) q.set('data', DATA);
     if (PREVIA) q.set('previa', '1');
     if (PREVIA && FORMATO) q.set('formato', FORMATO);
+    if (AGENDADA) q.set('agendada', '1');
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);

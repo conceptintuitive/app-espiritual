@@ -1,7 +1,9 @@
-// GET /api/social/reels/trabalho[?data=AAAA-MM-DD][&card=1][&narrado=1][&previa=1][&formato=]   (Authorization: Bearer CRON_SECRET)
+// GET /api/social/reels/trabalho[?data=AAAA-MM-DD][&card=1][&narrado=1][&previa=1][&formato=][&agendada=1]   (Authorization: Bearer CRON_SECRET)
 // card=1: força o card de 9s (o workflow pede quando o vídeo narrado falha).
 // narrado=1: pula o interativo (o workflow pede quando o vídeo interativo falha).
 // semmapa=1: pula o "Por dentro do seu mapa" (o workflow pede quando ele falha).
+// agendada=1: a execução veio do `schedule` do GitHub; antes das 7h de
+// Brasília recebe { pular } (o disparo do site e o manual não mandam isso).
 // previa=1: Reels de prévia (workflow com previa=sim), nunca publicado; o
 // formato é o do rodízio do dia, ou `formato` (carta, pausa, numero, frase, narrado, mapa).
 // Com SOCIAL_REELS_NARRADO=on ou SOCIAL_REELS_INTERATIVO=on, gera o roteiro e
@@ -37,8 +39,9 @@ export async function GET(request) {
     const semInterativo = searchParams.get('narrado') === '1';
     const semMapa = searchParams.get('semmapa') === '1';
     const previa = searchParams.get('previa') === '1';
+    const agendada = searchParams.get('agendada') === '1';
     const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
-    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, previa, formato }), { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('❌ reels/trabalho:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
