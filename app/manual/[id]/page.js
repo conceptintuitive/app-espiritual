@@ -186,6 +186,10 @@ export default function ManualPage() {
   const [gerando, setGerando] = useState(false);
 
   const geracaoIniciada = useRef(false);
+  // "Seu <ano>" pra quem comprou antes da seção existir (ou se ela falhou na
+  // geração do Manual): pede só ela, sem esconder o Manual enquanto isso.
+  const [gerandoAno, setGerandoAno] = useState(false);
+  const geracaoAnoIniciada = useRef(false);
 
   // ==============================================
   // EFEITO: BUSCAR DADOS DO SUPABASE
@@ -443,6 +447,41 @@ export default function ManualPage() {
       });
   }, [row, hasPaid, id]);
 
+  // ==============================================
+  // EFEITO: "SEU <ANO>" SOB DEMANDA (migração 0044)
+  // Manual já gerado e a seção faltando: a mesma rota gera só o que falta.
+  // A chave seu_ano_gerado só vem da API quando a coluna existe (sem a
+  // migração, nunca pede). Uma tentativa por visita.
+  // ==============================================
+  useEffect(() => {
+    if (!row || !hasPaid || !row.fechamento_gerado) return;
+    if (!('seu_ano_gerado' in row) || row.seu_ano_gerado) return;
+    if (geracaoAnoIniciada.current) return;
+    geracaoAnoIniciada.current = true;
+    setGerandoAno(true);
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 270_000);
+    fetch('/api/gerar-manual-completo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ analiseId: id }),
+      signal: controller.signal,
+    })
+      .then((r) => r.json())
+      .then(async () => {
+        const data = await buscarAnalise(id);
+        if (data) setRow(data);
+      })
+      .catch((err) => {
+        if (err.name !== 'AbortError') console.error('[manual] Seu ano falhou:', err?.message);
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        setGerandoAno(false);
+      });
+  }, [row, hasPaid, id]);
+
   // "O que os seus sistemas repetem" (sem IA): astrologia chinesa, anjo e Kin
   // pesam, então entram por import() depois que a análise carregou.
   const [sistemasCruzados, setSistemasCruzados] = useState(null);
@@ -477,9 +516,12 @@ export default function ManualPage() {
     // ainda está null mostram "Preparando seu Manual..." em vez do texto
     // genérico de fallback — ver lib/manualgenerator.js (pend()).
     const iaPendente = isPaid(row) && !row.fechamento_gerado;
-    const pendingFields = iaPendente ? new Set(
-      CAMPOS_GERADOS_IA.filter((col) => !row[col])
-    ) : null;
+    const pendentes = iaPendente ? CAMPOS_GERADOS_IA.filter((col) => !row[col]) : [];
+    // "Seu <ano>": "Preparando…" enquanto a geração do Manual ou a dela roda
+    if (isPaid(row) && 'seu_ano_gerado' in row && !row.seu_ano_gerado && (iaPendente || gerandoAno)) {
+      pendentes.push('seu_ano_gerado');
+    }
+    const pendingFields = iaPendente || pendentes.length ? new Set(pendentes) : null;
 
     const params = {
       pendingFields,
@@ -516,6 +558,7 @@ export default function ManualPage() {
       sinteseGerada:             row.sintese_gerada              || null,
       cartaTarot:                row.carta_tarot                 || null,
       cartaTarotInterpretacao:   row.carta_tarot_interpretacao   || null,
+      seuAnoGerado:              row.seu_ano_gerado              || null,
       sistemasCruzados,
     };
 
@@ -528,7 +571,7 @@ export default function ManualPage() {
         params
       };
     }
-  }, [row, sistemasCruzados]);
+  }, [row, sistemasCruzados, gerandoAno]);
 
   // ==============================================
   // RENDERIZAR MARKDOWN
@@ -975,6 +1018,34 @@ export default function ManualPage() {
             </div>
           )}
           {section.fecho && <p className={m.p}>{section.fecho}</p>}
+        </>
+      );
+    }
+
+    // TIPO: SEU <ANO> (Ano Pessoal + meses + ano chinês, IA)
+    if (section.type === 'ano') {
+      const paragrafos = (t) => String(t || '').split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+      return (
+        <>
+          {cabeca}
+          {Array.isArray(section.blocos) && section.blocos.map((b) => (
+            <div key={b.titulo} className={m.bloco}>
+              <span className={m.rotuloOuro} style={{ marginTop: 0 }}>{b.titulo}</span>
+              {paragrafos(b.texto).map((p, i) => <p key={i} className={m.p}>{renderInline(p)}</p>)}
+            </div>
+          ))}
+          <div className={m.bloco}>
+            <span className={m.rotuloOuro} style={{ marginTop: 0 }}>Mês a mês</span>
+            {Array.isArray(section.meses) && section.meses.map((ms) => (
+              <p key={ms.rotulo} className={m.p}><strong>{ms.rotulo}.</strong> {renderInline(ms.texto)}</p>
+            ))}
+          </div>
+          {Array.isArray(section.praticas) && section.praticas.length > 0 && (
+            <div className={m.bloco}>
+              <span className={m.rotuloOuro} style={{ marginTop: 0 }}>Como atravessar {section.ano}</span>
+              <ul className={m.lista}>{section.praticas.map((p, i) => <li key={i}>{renderInline(p)}</li>)}</ul>
+            </div>
+          )}
         </>
       );
     }

@@ -17,7 +17,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
 
-const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js'];
+// lib/seuAno.js: os textos fixos da seção "Seu <ano>" do Manual, que vão pra pergunta da IA.
+const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js', 'lib/seuAno.js'];
 
 /** Strings literais do arquivo (aspas simples, duplas e crase), sem comentários. */
 function literais(caminho) {
@@ -113,4 +114,5 @@ test('a extração de textos enxerga os arquivos inteiros', () => {
   assert.ok(literais('lib/baziTextos.js').length > 150);
   assert.ok(literais('lib/seuDiaTextos.js').length > 100);
   assert.ok(literais('lib/baziCompatTextos.js').length > 30);
+  assert.ok(literais('lib/seuAno.js').length > 30);
 });
