@@ -336,8 +336,17 @@ test('narrado (dez/2026): legenda grande em blocos de 2 a 3 linhas (até 9 palav
     assert.ok(x.ate - x.de + 1 <= 9, `no máximo 9 palavras: ${linha}`);
     assert.ok(linha.length <= 44, `bloco grande: ${linha}`);
   }
-  // a vírgula não quebra o bloco; o ponto quebra
-  assert.equal(p.slice(b[0].de, b[0].ate + 1).map((w) => w.texto).join(' ').includes('7, pede'), true);
+  // o ponto sempre quebra
   assert.ok(b.some((x) => p[x.ate].texto === 'entende.'));
   assert.ok(b.length < blocosDaLegenda(p).length, 'menos blocos (texto maior por vez) que a legenda de 4 palavras');
+});
+
+test('narrado (dez/2026): frase longa vira blocos parecidos, nunca uma palavra sozinha na tela', () => {
+  const texto = 'Quem é 11 sente tudo antes e não consegue desligar. Quando a cabeça acelerar hoje, anota três coisas e escolhe só uma.';
+  const p = palavrasDoAlinhamento(alinhamento(texto));
+  const linhas = blocosDaLegenda(p, BLOCOS_NARRADO).map((x) => p.slice(x.de, x.ate + 1).map((w) => w.texto).join(' '));
+  assert.deepEqual(linhas, ['Quem é 11 sente tudo antes', 'e não consegue desligar.', 'Quando a cabeça acelerar hoje,', 'anota três coisas e escolhe só uma.']);
+  // o formato antigo (sem equilibrar) deixava "desligar." sozinho
+  const antigo = blocosDaLegenda(p, { ...BLOCOS_NARRADO, equilibrar: false }).map((x) => x.ate - x.de + 1);
+  assert.equal(antigo[1], 1);
 });
