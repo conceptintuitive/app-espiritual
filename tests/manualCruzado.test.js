@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const { dadosCruzados, secaoSistemas, blocoCruzadoParaIA, fusoDaAnalise, FOCO_CRUZADO } = await import('../lib/manualCruzado.js');
 const { cruzadoDaLinha } = await import('../lib/manualCruzadoServidor.js');
 const { calcularHumanDesign } = await import('../lib/humanDesign.js');
-const { generateManual, buildDiagnosticoCtx, buildTipoPessoaCtx, buildPontoCegoCtx, buildLeituraCtx, buildFechamentoCtx, buildAmorCtx } = await import('../lib/manualgenerator.js');
+const { generateManual, buildDiagnosticoCtx, buildTipoPessoaCtx, buildPontoCegoCtx, buildLeituraCtx, buildFechamentoCtx, buildAmorCtx, buildDinheiroCtx, buildRituaisCtx } = await import('../lib/manualgenerator.js');
 const { destaqueDaSecao, agruparEmCapitulos } = await import('../lib/manualLeitura.js');
 const { problemasDoTexto } = await import('../lib/socialEditorial.js');
 
@@ -82,7 +82,7 @@ test('blocoCruzadoParaIA: os dados certos, a regra de citação de cada seção'
   assert.equal(blocoCruzadoParaIA(null, 'diagnostico'), '');
   const hd = calcularHumanDesign('1994-12-21', '07:25', -2);
   const d = dadosCruzados({ ...PESSOA, hd });
-  assert.equal(blocoCruzadoParaIA(d, 'amor'), '', 'seção sem foco não recebe o bloco');
+  assert.equal(blocoCruzadoParaIA(d, 'rituais'), '', 'seção sem foco não recebe o bloco');
   for (const secao of Object.keys(FOCO_CRUZADO)) {
     const b = blocoCruzadoParaIA(d, secao);
     assert.match(b, /OUTROS SISTEMAS DO MAPA/);
@@ -117,14 +117,14 @@ test('cruzadoDaLinha: mesma conta do browser (fuso da análise) + Human Design c
   assert.equal(cruzadoDaLinha({ data_nascimento: '1994-12-21' }).hd, null);
 });
 
-test('build*Ctx: só as 5 seções que cruzam recebem os outros sistemas', () => {
+test('build*Ctx: só as 7 seções que cruzam recebem os outros sistemas', () => {
   const cruzado = { marca: 1 };
   const row = { nome: 'Ana Souza', signo: 'Leão', numero_vida: 7, __cruzado: cruzado };
-  for (const b of [buildDiagnosticoCtx, buildTipoPessoaCtx, buildPontoCegoCtx, buildLeituraCtx, buildFechamentoCtx]) {
+  for (const b of [buildDiagnosticoCtx, buildTipoPessoaCtx, buildPontoCegoCtx, buildLeituraCtx, buildFechamentoCtx, buildAmorCtx, buildDinheiroCtx]) {
     assert.equal(b(row).cruzado, cruzado, b.name);
   }
   assert.equal(buildDiagnosticoCtx({ ...row, __cruzado: undefined }).cruzado, null);
-  assert.equal(buildAmorCtx(row).cruzado, undefined);
+  assert.equal(buildRituaisCtx(row).cruzado, undefined);
 });
 
 test('generateManual: a seção entra logo depois do Mapa, no capítulo "Quem você é"', () => {
