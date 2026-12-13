@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   anoAlvo, inicioDoAnoChines, dadosDoAno, blocoDoAnoParaIA, metaDoAno, rotuloDoMes,
-  forcaNoAno, FORCA_NO_ANO, DEUS_DO_ANO,
+  forcaNoAno, FORCA_NO_ANO, DEUS_DO_ANO, semPra, semPraForaDeAspas,
 } from '../lib/seuAno.js';
 import { DEZ_DEUSES } from '../lib/bazi.js';
 import { problemasDeEstiloManual, acharContrastes } from '../lib/manualEstilo.js';
@@ -205,4 +205,86 @@ test('seuAnoPendente: só gera com a coluna existindo e vazia (sem a migração 
   assert.equal(await seuAnoPendente(fake({ data: { seu_ano_gerado: null }, error: null }), 'x'), true);
   assert.equal(await seuAnoPendente(fake({ data: { seu_ano_gerado: '{"a":1}' }, error: null }), 'x'), false);
   assert.equal(await seuAnoPendente(fake({ data: null, error: { message: 'column analises.seu_ano_gerado does not exist' } }), 'x'), false);
+});
+
+// ── "para" por extenso (revisão de dez/2026) ─────────────────────────────────
+
+const CONTRACAO = /(?<![a-zA-Zà-úÀ-Ú])(pras?|pros?)(?![a-zA-Zà-úÀ-Ú-])/i;
+/** Texto sem o que está entre aspas (frase proibida citada nas regras). */
+const foraDeAspas = (t) => String(t).replace(/"[^"\n]*"|“[^”\n]*”/g, '""');
+
+test('semPra: pra/pras/pro/pros por extenso, com a maiúscula do começo', () => {
+  assert.equal(semPra('Volte pra casa e pros vínculos.'), 'Volte para casa e para os vínculos.');
+  assert.equal(semPra('Pra hoje: pro trabalho, pras contas.'), 'Para hoje: para o trabalho, para as contas.');
+  // palavra que só começa igual fica
+  assert.equal(semPra('praticar, prazo, prova, próximo, pró-ativo, compra'), 'praticar, prazo, prova, próximo, pró-ativo, compra');
+  assert.equal(semPraForaDeAspas('proibido "você veio pra" e vale pra tudo'), 'proibido "você veio pra" e vale para tudo');
+});
+
+test('o bloco da IA sai sem "pra" em 3 mil mapas (as tabelas de fora usam, a seção não)', () => {
+  const com = [];
+  for (let i = 0; i < 1500 && com.length < 5; i++) {
+    const dia = new Date(Date.UTC(1950, 0, 1) + i * 13 * 86400000).toISOString().slice(0, 10);
+    for (const [hora, ano] of [[null, 2027], ['07:30', 2028]]) {
+      const b = blocoDoAnoParaIA(dadosDoAno({ dataNascimento: dia, hora, tz: 'America/Sao_Paulo', lon: -46.6, ano }));
+      const linha = b.split('\n').find((l) => CONTRACAO.test(l));
+      if (linha) com.push(`${dia} ${ano}: ${linha.slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(com, []);
+});
+
+async function capturarPergunta(ctx) {
+  const antes = { fetch: globalThis.fetch, key: process.env.ANTHROPIC_API_KEY };
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  let corpo;
+  globalThis.fetch = async (_url, opts) => {
+    corpo = JSON.parse(opts.body);
+    return { ok: true, json: async () => ({ content: [{ text: JSON.stringify(RESPOSTA_IA) }] }) };
+  };
+  try { await ia.gerarSeuAnoIA(ctx); } finally {
+    globalThis.fetch = antes.fetch;
+    if (antes.key === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = antes.key;
+  }
+  const system = typeof corpo.system === 'string' ? corpo.system : corpo.system.map((b) => b.text).join('\n');
+  const user = corpo.messages.map((m) => (typeof m.content === 'string' ? m.content : m.content.map((c) => c.text).join('\n'))).join('\n');
+  return { system, user };
+}
+
+test('a pergunta pede "para" por extenso; os dados e a instrução da seção não usam "pra"', async () => {
+  // O system leva as regras gerais do Manual iguais às outras seções (com "pra"
+  // no texto corrido); o texto próprio da seção, antes delas, não usa.
+  for (const linha of [LINHA, { ...LINHA, nome: 'Rafael Lima', data_nascimento: '1985-06-12', hora_nascimento: null, longitude: -43.2 }]) {
+    const { system, user } = await capturarPergunta(buildSeuAnoCtx(linha, new Date('2026-12-13T12:00:00Z')));
+    assert.match(system, /Escreva sempre "para" por extenso: nunca "pra"/);
+    const proprio = system.slice(0, system.indexOf('REGRA DE GÊNERO'));
+    assert.ok(proprio.length > 1000);
+    assert.ok(!CONTRACAO.test(foraDeAspas(proprio)));
+    assert.ok(!CONTRACAO.test(foraDeAspas(user)), foraDeAspas(user).match(CONTRACAO)?.input?.slice(0, 80));
+  }
+});
+
+test('o que a IA escrever com "pra" é salvo com "para"', async () => {
+  const ctx = buildSeuAnoCtx(LINHA, new Date('2026-12-13T12:00:00Z'));
+  const comPra = {
+    ...RESPOSTA_IA,
+    frase: 'Um ano pra ocupar o seu lugar.',
+    ano: 'Pra começar, volte pros números.',
+    meses: RESPOSTA_IA.meses.map((m) => ({ ...m, texto: `Separe uma tarde pra revisar o mês ${m.mes}.` })),
+    praticas: ['Ligue pras pessoas certas.', 'Anote pro mês seguinte.', 'Guarde pra reserva.'],
+  };
+  const r = await comIAFalsa(comPra, () => ia.gerarSeuAnoIA(ctx));
+  const tudo = [r.frase, r.ano, r.mapa, ...r.meses.map((m) => m.texto), ...r.praticas].join('\n');
+  assert.ok(!CONTRACAO.test(tudo), tudo);
+  assert.equal(r.frase, 'Um ano para ocupar o seu lugar.');
+  assert.equal(r.ano, 'Para começar, volte para os números.');
+  assert.equal(r.praticas[0], 'Ligue para as pessoas certas.');
+});
+
+test('pelo menos 3 meses ligados ao objetivo, sem forçar; sem objetivo, a regra some', async () => {
+  const { user } = await capturarPergunta(buildSeuAnoCtx(LINHA, new Date('2026-12-13T12:00:00Z')));
+  assert.match(user, /Pelo menos 3 dos 12 meses ligam a prática ao objetivo principal da pessoa \(Amor e Relacionamentos\)/);
+  assert.match(user, /nos outros, não force a ligação/);
+  const sem = await capturarPergunta(buildSeuAnoCtx({ ...LINHA, objetivo_principal: '' }, new Date('2026-12-13T12:00:00Z')));
+  assert.doesNotMatch(sem.user, /Pelo menos 3 dos 12 meses/);
 });
