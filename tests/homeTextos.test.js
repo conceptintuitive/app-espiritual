@@ -38,6 +38,8 @@ test('home: o código da página não tem travessão, "eixo", "rege" nem "não s
     .replace(/^\s*\/\/.*$/gm, '')
     .replace(/\s\/\/ .*$/gm, '');
   assert.deepEqual(problemasDaHome(fonte.replace(/sem misticismo/gi, '')), []);
+
+  assert.doesNotMatch(fonte, /\bdefine você/i, 'determinismo no topo da home');
 });
 
 test('home: o mapa grátis só promete o que o /resultado mostra de graça', () => {

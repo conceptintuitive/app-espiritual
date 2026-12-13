@@ -552,7 +552,7 @@ export default function Home() {
               Onde 5 sistemas <em>concordam sobre você</em>
             </h1>
             <p className={h.sub}>
-              Astrologia, numerologia, astrologia chinesa, anjo e Kin Maia, cruzados num mapa só. O{'\u00a0'}que se repete é o que mais define você.{' '}
+              Astrologia, numerologia, astrologia chinesa, anjo e Kin Maia, cruzados num mapa só. O{'\u00a0'}que se repete é o que mais aparece em você.{' '}
               <strong>Grátis, em 1 minuto.</strong>
             </p>
             <div className={h.heroAcoes}>
@@ -606,6 +606,9 @@ export default function Home() {
             </ul>
             <p className={h.manualPreco}>{MANUAL.preco}</p>
             <p className={h.manualNota}>{MANUAL.nota}</p>
+            <div className={h.acao}>
+              <a href="#quiz" className={h.btn} onClick={abrirQuiz}>{ROTULO_CTA}</a>
+            </div>
           </div>
         </section>
 
