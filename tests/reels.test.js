@@ -89,36 +89,39 @@ test('trilhas do repositório: arquivos existem, rodízio pelo dia, SOCIAL_TRILH
 // ── Reels NARRADO (lib/reelsRoteiro.js + gerarRoteiroReels) ─────────────────
 import {
   contarPalavras, fechamentoDoDia, FECHAMENTOS, ancorasDoDia, praticaTemGatilho, textoNarrado, normalizarRoteiro, validarRoteiro,
-  palavrasDoAlinhamento, blocosDaLegenda, legendaNoTempo, duracaoDoVideo, PALAVRAS_MIN, PALAVRAS_MAX,
+  palavrasDoAlinhamento, blocosDaLegenda, legendaNoTempo, duracaoDoVideo, PALAVRAS_MIN, PALAVRAS_MAX, BLOCOS_NARRADO,
+  ganchoNomeiaAssunto, GANCHO_MAX_PALAVRAS, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO, FALA_MAPA,
 } from '../lib/reelsRoteiro.js';
-import { problemasDoTexto, CHECKLIST_REVISAO_REELS } from '../lib/socialEditorial.js';
-import { gerarRoteiroReels, lerRevisaoRoteiro } from '../lib/socialIA.js';
-import { dadosDoDia } from '../lib/social.js';
+import { problemasDoPostSocial, ganchoEhPrevisao, CHECKLIST_REVISAO_REELS } from '../lib/socialEditorial.js';
+import { gerarRoteiroReels, lerRevisaoRoteiro, assuntoDoRoteiro } from '../lib/socialIA.js';
+import { dadosDoDia, CHAMADA_MAPA } from '../lib/social.js';
 
-// 26/11/2026: dia universal 2, Lua Cheia em Câncer
-const DADOS_26 = dadosDoDia('2026-11-26', 0);
+// 26/11/2026: dia universal 2, Lua Cheia em Câncer; o narrado é sobre o número 7
+const DADOS_26 = dadosDoDia('2026-11-26', 6, 'numero');
 const SALVA = { tipo: 'salva', texto: FECHAMENTOS.salva };
 const brutoBom = (ajuste = (x) => x) => ajuste({
   ganchos: [
-    'Hoje alguém vai te pedir algo e você vai dizer sim antes de pensar.',
-    'Hoje você vai sentir vontade de agradar alguém que nem pediu nada.',
-    'Hoje uma conversa simples vai mexer mais com você do que deveria.',
+    'Número de vida 7 sente tudo antes e fala por último.',
+    'Se você é 7, pede ajuda só quando já pensou em tudo.',
+    'O 7 guarda a dúvida até ela virar silêncio.',
   ],
-  porque: 'Isso tem nome na psicologia: a mente prefere evitar o desconforto do não, e responde rápido pra encerrar a tensão. Simbolicamente, o dia universal 2 é o número da parceria, e a Lua Cheia em Câncer aumenta a vontade de cuidar dos outros.',
-  virada: 'Dizer sim rápido não é gentileza: é pressa de se livrar do incômodo.',
-  pratica: 'Quando alguém te pedir algo hoje, respire uma vez e diga: me deixa ver e te respondo.',
-  legenda: { gancho: 'Hoje alguém vai te pedir algo e você vai dizer sim antes de pensar.', texto: ['Dizer sim rápido é pressa de encerrar o desconforto.', 'Dia universal 2 e Lua Cheia em Câncer: vontade de cuidar dos outros.', 'Hoje, antes de responder, respire e diga: me deixa ver.'] },
+  porque: 'A mente evita mostrar o que ainda não entende. E o dia universal 2 pede parceria.',
+  pratica: 'Quando a dúvida aparecer hoje, conta ela pra uma pessoa.',
+  legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['O 7 processa por dentro antes de mostrar.', 'Dia universal 2: um bom dia pra dividir a dúvida.'] },
 });
-const ctx = { energia: DADOS_26.energia, problemasDoTexto };
+const ctx = { energia: DADOS_26.energia, problemasDoTexto: problemasDoPostSocial, assunto: assuntoDoRoteiro(DADOS_26), ehPrevisao: ganchoEhPrevisao };
 
-test('narrado: contagem de palavras e fechamento alternado por dia', () => {
+test('narrado: contagem de palavras; fechamento "Comenta MAPA" com o bot, salvar/mandar sem', () => {
   assert.equal(contarPalavras('Hoje é dia universal 2 — e a Lua, cheia.'), 9);
   const tipos = ['2026-11-26', '2026-11-27', '2026-11-28'].map((d) => fechamentoDoDia(d).tipo);
-  assert.ok(tipos.every((t) => t === 'salva' || t === 'manda'), 'sem resposta automática, nada de "comenta"');
+  assert.ok(tipos.every((t) => t === 'salva' || t === 'manda'), 'sem resposta automática, nada de pedir comentário');
   assert.equal(new Set(tipos).size, 2);
-  const com = ['2026-11-26', '2026-11-27', '2026-11-28'].map((d) => fechamentoDoDia(d, { comentarios: true }).tipo);
-  assert.deepEqual(new Set(com), new Set(['comenta', 'salva', 'manda']), '3 dias seguidos, 3 fechamentos');
-  assert.equal(fechamentoDoDia('2026-11-26', { comentarios: true }).texto, FECHAMENTOS[com[0]]);
+  // com o bot: sempre o mesmo pedido da legenda (um só por post)
+  for (const d of ['2026-11-26', '2026-11-27', '2026-11-28', '2026-12-15']) {
+    assert.deepEqual(fechamentoDoDia(d, { comentarios: true }), { tipo: 'mapa', texto: FALA_MAPA });
+  }
+  assert.equal(FALA_MAPA, CHAMADA_MAPA, 'a fala é a mesma chamada da legenda');
+  for (const f of Object.values(FECHAMENTOS)) assert.ok(contarPalavras(f) <= 9, `fechamento curto: ${f}`);
 });
 
 test('narrado: prática precisa de gatilho + ação; âncora no dado do dia', () => {
@@ -135,25 +138,48 @@ test('narrado: prática precisa de gatilho + ação; âncora no dado do dia', ()
   assert.ok(!ok('Hoje o universo pede calma.'));
 });
 
-test('narrado: roteiro bom passa; total de 80 a 95 palavras com o fechamento', () => {
+test('narrado (dez/2026): até 20s; gancho = 1ª frase falada = capa = 1ª linha da legenda; sem virada', () => {
+  assert.equal(DURACAO_MAX_NARRADO, 20);
+  assert.ok(PALAVRAS_MAX <= 46, 'cabe em 20s com a voz do ElevenLabs');
   const r = normalizarRoteiro(brutoBom(), { fechamento: SALVA, escolhido: 1 });
+  assert.equal(r.versao, VERSAO_ROTEIRO);
   assert.equal(r.gancho, brutoBom().ganchos[1]);
+  assert.equal(r.legenda.gancho, r.gancho, 'a 1ª linha da legenda é o gancho falado');
+  assert.equal(r.virada, undefined);
   assert.equal(r.fechamento, FECHAMENTOS.salva);
   const v = validarRoteiro(r, ctx);
   assert.ok(v.ok, v.problemas.join('; '));
   assert.ok(v.palavras >= PALAVRAS_MIN && v.palavras <= PALAVRAS_MAX, `${v.palavras}`);
   const texto = textoNarrado(r);
   assert.ok(texto.startsWith(r.gancho) && texto.endsWith(FECHAMENTOS.salva));
+  // travessão vira dois-pontos
+  assert.doesNotMatch(normalizarRoteiro(brutoBom((b) => { b.porque = 'A mente evita mostrar — e o dia universal 2 pede parceria.'; return b; }), { fechamento: SALVA }).porque, /—/);
 });
 
-test('narrado: validação pega gancho pergunta/sem hoje, prática sem gatilho, sem âncora, tamanho e proibidos', () => {
+test('narrado: o gancho diz o assunto (número por algarismo ou extenso, signo) e nunca abre com previsão', () => {
+  assert.deepEqual(assuntoDoRoteiro(DADOS_26), ['7', 'sete']);
+  assert.deepEqual(assuntoDoRoteiro(dadosDoDia('2026-11-26', 2, 'ponto_cego')), ['Gêmeos']);
+  assert.ok(ganchoNomeiaAssunto('Se você é sete, pensa antes de falar.', ['7', 'sete']));
+  assert.ok(ganchoNomeiaAssunto('Quem tem Gemeos no mapa muda de ideia rápido.', ['Gêmeos']));
+  assert.ok(!ganchoNomeiaAssunto('Se você é 17, pensa antes.', ['7', 'sete']), '17 não é 7');
+  assert.ok(ganchoEhPrevisao('Hoje alguém vai te pedir algo.'));
+  assert.ok(ganchoEhPrevisao('Número 7: hoje você vai querer sumir.'));
+  assert.ok(ganchoEhPrevisao('Uma mensagem vai chegar pro 7.'));
+  assert.ok(!ganchoEhPrevisao('Se você é 7, sente tudo antes de falar.'));
+  assert.ok(!ganchoEhPrevisao('Quando a dúvida aparecer hoje, conta pra alguém.'));
+});
+
+test('narrado: validação pega pergunta, previsão, sem assunto, gancho longo, prática sem gatilho, sem âncora, tamanho e proibidos', () => {
   const problemas = (ajuste) => validarRoteiro(normalizarRoteiro(brutoBom(ajuste), { fechamento: SALVA }), ctx).problemas.join(' | ');
-  assert.match(problemas((b) => { b.ganchos[0] = 'Hoje você vai dizer sim pra quem?'; return b; }), /gancho 1 é pergunta/);
-  assert.match(problemas((b) => { b.ganchos[2] = 'Alguém vai te pedir algo e você vai aceitar.'; return b; }), /gancho 3 não fala de hoje/);
+  assert.match(problemas((b) => { b.ganchos[0] = 'Número 7, você divide a dúvida com quem?'; return b; }), /gancho 1 é pergunta/);
+  assert.match(problemas((b) => { b.ganchos[1] = 'Hoje alguém vai pedir um conselho pro 7.'; return b; }), /gancho 2 é previsão/);
+  assert.match(problemas((b) => { b.ganchos[2] = 'Você guarda a dúvida até ela virar silêncio.'; return b; }), /gancho 3 não diz o assunto/);
+  assert.match(problemas((b) => { b.ganchos[0] = 'Se você é 7, pensa em tudo antes, guarda pra você e só depois de muito tempo fala.'; return b; }), new RegExp(`gancho 1 longo \\(\\d+ palavras; máximo ${GANCHO_MAX_PALAVRAS}\\)`));
   assert.match(problemas((b) => { b.pratica = 'Respire fundo e diga que vai pensar com calma antes.'; return b; }), /prática sem gatilho/);
-  assert.match(problemas((b) => { b.porque = b.porque.replace('o dia universal 2', 'o dia').replace('a Lua Cheia em Câncer', 'o céu'); return b; }), /não cita nenhum dado do dia/);
+  assert.match(problemas((b) => { b.porque = b.porque.replace('o dia universal 2', 'o dia'); return b; }), /não cita nenhum dado do dia/);
   assert.match(problemas((b) => { b.porque += ' E isso se repete muito em quem vive cuidando de todo mundo ao redor sem parar nunca.'; return b; }), /palavras no total/);
-  assert.match(problemas((b) => { b.virada = 'Talvez dizer sim rápido seja só pressa de se livrar do incômodo.'; return b; }), /hedge no texto falado/);
+  assert.match(problemas((b) => { b.porque = 'Talvez a mente evite mostrar o que não entende. E o dia universal 2 pede parceria.'; return b; }), /hedge no texto falado/);
+  assert.match(problemas((b) => { b.porque = 'O número define quem você é. E o dia universal 2 pede parceria.'; return b; }), /determinismo/);
   assert.match(problemas((b) => { b.ganchos = b.ganchos.slice(0, 2); return b; }), /3 ganchos/);
 });
 
@@ -298,4 +324,50 @@ test('narrado (ElevenLabs): pedido com timestamps, áudio + alinhamento, erros c
   assert.ok(cabeNoLimite({ usado: 24000, texto: 'x'.repeat(1000), limite: 25000 }));
   assert.ok(!cabeNoLimite({ usado: 24000, texto: 'x'.repeat(1001), limite: 25000 }));
   assert.equal(mesBrasilia(Date.parse('2026-12-01T02:00:00Z')), '2026-11', 'meia-noite em Brasília ainda é o mês anterior em UTC−3');
+});
+
+test('narrado (ElevenLabs): "MAPA" vai em minúscula pra voz (não soletra) e volta em maiúscula na legenda', async () => {
+  const { narrar, textoParaVoz, alinhamentoComOriginal } = await import('../lib/elevenlabs.js');
+  assert.equal(textoParaVoz(FALA_MAPA), 'Comenta mapa que a gente te manda o link.');
+  assert.equal(textoParaVoz('Vale pro TCC e pro mapa.'), 'Vale pro TCC e pro mapa.', 'sigla de verdade fica como está');
+  let enviado = null;
+  const fetchFn = async (url, o) => {
+    enviado = JSON.parse(o.body).text;
+    const chars = [...enviado];
+    return { ok: true, json: async () => ({ audio_base64: 'AA==', alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i * 0.05), character_end_times_seconds: chars.map((_, i) => i * 0.05 + 0.05) } }) };
+  };
+  const r = await narrar({ texto: FALA_MAPA, apiKey: 'k', voiceId: 'v', fetchFn });
+  assert.equal(enviado, 'Comenta mapa que a gente te manda o link.');
+  assert.ok(palavrasDoAlinhamento(r.alinhamento).some((p) => p.texto === 'MAPA'), 'a legenda mostra MAPA');
+  assert.equal(r.caracteres, FALA_MAPA.length);
+  // alinhamento que não ecoa o texto enviado: fica como veio
+  const outro = { characters: ['x'] };
+  assert.equal(alinhamentoComOriginal(outro, 'mapa', 'MAPA'), outro);
+});
+
+test('narrado (dez/2026): legenda grande em blocos de 2 a 3 linhas (até 9 palavras / 44 letras), quebra no fim da frase', () => {
+  const texto = 'Se você é 7, pede ajuda só quando já pensou em tudo. A mente evita mostrar o que ainda não entende. Salva pra lembrar hoje à noite.';
+  const p = palavrasDoAlinhamento(alinhamento(texto));
+  const b = blocosDaLegenda(p, BLOCOS_NARRADO);
+  assert.equal(b[0].de, 0);
+  assert.equal(b.at(-1).ate, p.length - 1);
+  for (let k = 1; k < b.length; k++) assert.equal(b[k].de, b[k - 1].ate + 1);
+  for (const x of b) {
+    const linha = p.slice(x.de, x.ate + 1).map((w) => w.texto).join(' ');
+    assert.ok(x.ate - x.de + 1 <= 9, `no máximo 9 palavras: ${linha}`);
+    assert.ok(linha.length <= 44, `bloco grande: ${linha}`);
+  }
+  // o ponto sempre quebra
+  assert.ok(b.some((x) => p[x.ate].texto === 'entende.'));
+  assert.ok(b.length < blocosDaLegenda(p).length, 'menos blocos (texto maior por vez) que a legenda de 4 palavras');
+});
+
+test('narrado (dez/2026): frase longa vira blocos parecidos, nunca uma palavra sozinha na tela', () => {
+  const texto = 'Quem é 11 sente tudo antes e não consegue desligar. Quando a cabeça acelerar hoje, anota três coisas e escolhe só uma.';
+  const p = palavrasDoAlinhamento(alinhamento(texto));
+  const linhas = blocosDaLegenda(p, BLOCOS_NARRADO).map((x) => p.slice(x.de, x.ate + 1).map((w) => w.texto).join(' '));
+  assert.deepEqual(linhas, ['Quem é 11 sente tudo antes', 'e não consegue desligar.', 'Quando a cabeça acelerar hoje,', 'anota três coisas e escolhe só uma.']);
+  // o formato antigo (sem equilibrar) deixava "desligar." sozinho
+  const antigo = blocosDaLegenda(p, { ...BLOCOS_NARRADO, equilibrar: false }).map((x) => x.ate - x.de + 1);
+  assert.equal(antigo[1], 1);
 });

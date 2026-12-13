@@ -2,7 +2,8 @@
 // roteiro do Reels (lib/socialReels.js) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, CTA_RESPOSTA } from '../lib/socialComentarios.js';
+import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
+import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
@@ -162,4 +163,32 @@ test('tabela dos números (a do bot, do Manual e das páginas): nenhum campo for
   for (const data of ['1990-07-16', '1990-07-12']) {
     for (const m of [0, 1, 2, 3]) assert.deepEqual(problemasDoTexto(respostaParaData(data, m).texto), [], `${data} modelo ${m}`);
   }
+});
+
+test('"Comenta MAPA" (dez/2026): reconhece "mapa" sem diferenciar maiúscula nem acento; público curto + link do /comecar no direct', () => {
+  for (const t of ['MAPA', 'mapa', 'Mapa!', 'Mápa 🙏', 'quero o mapa por favor', 'mapas', ' MAPA. ']) assert.ok(pedeMapa(t), t);
+  for (const t of ['amei', 'meu mapa astral diz que sou de leão e eu sempre fui muito assim desde criança', 'mapeamento', '']) assert.ok(!pedeMapa(t), t);
+  const d = decidirResposta({ id: 'c-mapa-1', texto: 'MAPA', formatoPost: 'carrossel' });
+  assert.equal(d.responder, true);
+  assert.equal(d.tipo, 'mapa');
+  assert.ok(RESPOSTAS_MAPA.includes(d.texto));
+  assert.equal(d.textoSemDireto, CTA_RESPOSTA, 'sem o direct, a resposta pública leva pra bio');
+  assert.match(d.direto, /https:\/\/intuitiveconcept\.com\.br\/comecar\?/);
+  assert.match(d.direto, /utm_source=instagram/);
+  assert.match(d.direto, /utm_medium=comentario/);
+  assert.match(linkDoMapa('narrado'), /utm_campaign=narrado/);
+  assert.match(linkDoMapa('carrossel'), /utm_campaign=carrossel/);
+  assert.equal(diretoDoMapa('carrossel').split('\n').length, 3);
+  for (const t of [...RESPOSTAS_MAPA, diretoDoMapa('carrossel').split('\n')[0], diretoDoMapa('carrossel').split('\n')[2]]) {
+    assert.deepEqual(problemasDoPostSocial(t), [], t);
+  }
+  // a data continua respondendo como sempre (número de vida), mesmo com "mapa" junto
+  const data = decidirResposta({ id: 'c-mapa-2', texto: 'mapa 14/07/1990' });
+  assert.notEqual(data.tipo, 'mapa');
+  assert.match(data.texto, /Deu \d|número de vida|→/i);
+  // ofensa e a própria conta continuam fora
+  assert.equal(decidirResposta({ id: 'c-mapa-3', texto: 'MAPA', proprio: true }).responder, false);
+  // 4 respostas públicas, escolhidas pelo id do comentário
+  const usadas = new Set(Array.from({ length: 40 }, (_, k) => decidirResposta({ id: `id-${k}`, texto: 'mapa' }).texto));
+  assert.equal(usadas.size, 4);
 });

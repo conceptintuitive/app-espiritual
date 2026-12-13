@@ -4,7 +4,8 @@
 // pra você assistir no navegador (link na prévia). A URL é assinada com o
 // CRON_SECRET (lib/social.js); sem a assinatura certa, 404.
 //   sem n: o card de 9s (céu + textos r1–r3, ReelsAnimacao)
-//   n=1:   o Reels NARRADO (céu + legenda palavra por palavra, ReelsNarrado).
+//   n=1:   o Reels NARRADO (céu + número/glifo do assunto + legenda grande,
+//          palavra por palavra, ReelsNarrado; até 20s).
 //          Na captura, o workflow entrega a narração por window.__carregar;
 //          pra assistir, a página lê a narração guardada (migração 0028) e
 //          toca o MP3 junto.
@@ -33,10 +34,10 @@ async function narracaoGuardada(data) {
   if (!url || !key) return null;
   try {
     const sb = createClient(url, key, { auth: { persistSession: false } });
-    const { data: row } = await sb.from('social_reels_narrados').select('palavras, duracao, audio_caminho').eq('data', data).maybeSingle();
+    const { data: row } = await sb.from('social_reels_narrados').select('palavras, duracao, audio_caminho, roteiro').eq('data', data).maybeSingle();
     if (!row?.palavras?.length || !row.audio_caminho) return null;
     const { data: pub } = sb.storage.from(process.env.SOCIAL_REELS_BUCKET || 'reels').getPublicUrl(row.audio_caminho);
-    return { palavras: row.palavras, duracao: Number(row.duracao), audio: pub?.publicUrl || null };
+    return { palavras: row.palavras, duracao: Number(row.duracao), audio: pub?.publicUrl || null, visual: row.roteiro?.visual || null };
   } catch {
     return null;
   }

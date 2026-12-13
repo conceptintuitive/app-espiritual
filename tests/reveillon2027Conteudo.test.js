@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {
   DATA_REEL, DATA_CARROSSEL, DATA_STORY_LEMBRETE, TELAS_CARROSSEL, legendaCarrossel,
   ROTEIRO_REEL, CENAS_REEL, EXEMPLO_REEL, legendaReel, STORY_LEMBRETE, CORES_ANO_PESSOAL,
+  textosDoReveillon, problemasDoReveillon,
 } from '../lib/reveillon2027Conteudo.js';
-import { problemasDoTexto } from '../lib/socialEditorial.js';
+import { problemasDoTexto, problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { contarPalavras } from '../lib/reelsRoteiro.js';
 import { formatoDoDia } from '../lib/reelsInterativo.js';
 
@@ -90,4 +91,15 @@ test('story lembrete: sem emoji, nada proibido (link só em texto — Stories n�
   assert.deepEqual(problemasDoTexto(STORY_LEMBRETE.titulo), []);
   assert.deepEqual(problemasDoTexto(STORY_LEMBRETE.cta), []);
   assert.match(STORY_LEMBRETE.cta, /link na bio/);
+});
+
+test('detector (dez/2026): todo texto fixo do Réveillon passa nas regras do post social', () => {
+  for (const peca of ['reel', 'carrossel', 'story']) {
+    assert.ok(textosDoReveillon(peca).length > 0, peca);
+    assert.deepEqual(problemasDoReveillon(peca), [], peca);
+  }
+  assert.deepEqual(problemasDoReveillon('outra'), []);
+  // as frases que saíram no ar seriam barradas pelo mesmo detector
+  assert.ok(problemasDoPostSocial('A cor do réveillon não é sorte, é intenção.').length > 0);
+  assert.ok(problemasDoPostSocial('Ano Pessoal 8 — o ano que define a sua colheita.').length >= 2);
 });

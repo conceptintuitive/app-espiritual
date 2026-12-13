@@ -163,13 +163,19 @@ function TelaDias({ tela }) {
   );
 }
 
-function Tela({ k, dados, conteudo, ceu, data }) {
+// `tiktok` = a última tela na versão do TikTok (formato ctt): sem o bot de
+// comentários lá, "Faz o seu mapa grátis · link no perfil" no lugar do
+// "Comenta MAPA" (lib/social.js, telaChamada).
+function Tela({ k, dados, conteudo, ceu, data, tiktok = false }) {
   const { width: W, height: H } = FORMATOS.feed;
   const telas = conteudo.telas;
-  const tela = telas[k];
+  const base = telas[k];
   const total = telas.length;
   const capa = k === 0;
   const cta = k === total - 1;
+  const tela = cta && tiktok && base.tiktok ? { ...base, ...base.tiktok } : base;
+  // conteúdo guardado antes de dez/2026 não tem rodapé: era sempre "Link na bio"
+  const rodapeCta = tela.rodape || `Link na bio · ${SITE}`;
   return (
     <div style={{ width: W, height: H, display: 'flex', position: 'relative', backgroundColor: '#07040d' }}>
       <Fundo svg={ceu.svg} W={W} H={H} escurecer={capa || cta ? 0.42 : 0.6} />
@@ -177,11 +183,14 @@ function Tela({ k, dados, conteudo, ceu, data }) {
         <span style={mono(23, OURO)}>{capa ? dados.kicker : tela.rotulo}</span>
         <div style={{ display: 'flex', flexGrow: 1 }} />
         {capa && dados.grande && <span style={serif(tamanhoGrande(dados), OURO, { lineHeight: 1, marginBottom: 18 })}>{dados.grande}</span>}
+        {/* quarta interativa: as 3 cartas ou a grade 1–9 na capa, como na capa do Reels */}
+        {capa && dados.visual === 'cartas' && <div style={{ display: 'flex', marginBottom: 44 }}><CartasCapa /></div>}
+        {capa && dados.visual === 'numeros' && <div style={{ display: 'flex', marginBottom: 44 }}><NumeroCapa n={null} /></div>}
         {cta ? (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={serif(104, OURO, { lineHeight: 1 })}>{tela.titulo}</span>
-            <span style={serif(44, TEXTO, { marginTop: 28, lineHeight: 1.2 })}>{tela.texto}</span>
-            <span style={mono(26, OURO, { marginTop: 40 })}>Link na bio · {SITE}</span>
+            <span style={serif(porTamanho(tela.texto, [[90, 48], [140, 44], [200, 40]]), TEXTO, { marginTop: 28, lineHeight: 1.2 })}>{tela.texto}</span>
+            <span style={mono(26, OURO, { marginTop: 40 })}>{rodapeCta}</span>
           </div>
         ) : tela.dias ? (
           <TelaDias tela={tela} />
@@ -205,7 +214,7 @@ function Tela({ k, dados, conteudo, ceu, data }) {
 // escurecimento é mais forte e a letra bem maior que a Sobreposicao do r1.
 // kicker vazio ("") quando repete o nome que já está no texto (ver
 // kickerRedundante) ou quando o gancho é de outro assunto (narrado/interativo).
-function Capa({ ceu, kicker, texto, destaque, cartas, numero }) {
+function Capa({ ceu, kicker, texto, destaque, cartas, numero, grande = null }) {
   const { width: W, height: H } = FORMATOS.capa;
   return (
     <div style={{ width: W, height: H, display: 'flex', position: 'relative', backgroundColor: '#07040d' }}>
@@ -214,7 +223,8 @@ function Capa({ ceu, kicker, texto, destaque, cartas, numero }) {
         {kicker && <span style={mono(30, OURO, { letterSpacing: '0.16em', marginBottom: 40 })}>{kicker}</span>}
         {cartas && <CartasCapa />}
         {numero != null && <NumeroCapa n={numero} />}
-        <TextoComDestaque texto={texto} destaque={destaque} style={serif(porTamanho(texto, [[40, 132], [70, 108], [110, 92], [200, 72]]), TEXTO, { lineHeight: 1.06, marginTop: cartas || numero != null ? 48 : 0 })} />
+        {grande && <span style={serif(/^\d+$/.test(grande) ? 300 : 240, OURO, { lineHeight: 1 })}>{grande}</span>}
+        <TextoComDestaque texto={texto} destaque={destaque} style={serif(porTamanho(texto, [[40, 132], [70, 108], [110, 92], [200, 72]]), TEXTO, { lineHeight: 1.06, marginTop: cartas || numero != null || grande ? 48 : 0 })} />
       </div>
       <div style={{ position: 'absolute', left: 80, right: 80, bottom: 64, display: 'flex' }}>
         <span style={mono(22, 'rgba(217,203,184,.7)')}>{SITE}</span>
@@ -364,7 +374,9 @@ export async function gerarArte({ data, formato, dados, conteudo, indice = null,
     const destaque = texto ? null : destaqueDaCapa(dados, ganchoCapa);
     const cartas = visual === 'cartas';
     const mNumero = /^numero:([1-9])$/.exec(visual || '');
-    el = <Capa ceu={ceu} kicker={kicker} texto={ganchoCapa} destaque={destaque} cartas={cartas} numero={mNumero ? Number(mNumero[1]) : null} />;
+    // narrado: o número de vida (1–9, 11, 22, 33) ou o glifo do signo, grande
+    const mGrande = /^grande:([1-9]|11|22|33|[\u2648-\u2653])$/u.exec(visual || '');
+    el = <Capa ceu={ceu} kicker={kicker} texto={ganchoCapa} destaque={destaque} cartas={cartas} numero={mNumero ? Number(mNumero[1]) : null} grande={mGrande ? mGrande[1] : null} />;
   } else if (/^r[123]$/.test(formato)) {
     transparente = true;
     const r = conteudo.reels;
@@ -372,9 +384,10 @@ export async function gerarArte({ data, formato, dados, conteudo, indice = null,
       : formato === 'r2' ? <Sobreposicao rotulo="A virada" texto={r.virada} />
         : <Sobreposicao rotulo="Agora é você" cta />;
   } else {
-    const k = formato === 'feed' ? 0 : Number(formato.slice(1)) - 1;
+    const tiktok = formato === 'ctt';
+    const k = formato === 'feed' ? 0 : tiktok ? conteudo.telas.length - 1 : Number(formato.slice(1)) - 1;
     if (!conteudo.telas[k]) return null;
-    el = <Tela k={k} dados={dados} conteudo={conteudo} ceu={svgDoCeu(sky, data, { W, H, rotulos: false })} data={data} />;
+    el = <Tela k={k} dados={dados} conteudo={conteudo} ceu={svgDoCeu(sky, data, { W, H, rotulos: false })} data={data} tiktok={tiktok} />;
   }
 
   const png = Buffer.from(await new ImageResponse(el, { width: W, height: H, fonts }).arrayBuffer());
