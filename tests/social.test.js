@@ -758,3 +758,58 @@ test('validação: "Comenta MAPA"/"link na bio" só na última tela; travessão 
   assert.ok(ehTelaChamada(ia.telas[5]));
   assert.doesNotMatch(ia.telas[4].texto, /—/);
 });
+
+// ── TikTok sem bot (dez/2026) ─────────────────────────────────────────────
+import { comVersaoTikTok, telasDoTikTok, versaoTikTok, TEMAS_COM_PEDIDO as TEMAS_PEDIDO_TT, fixosDoPost as fixosTT, reservaDoDia as reservaTT, dadosDoDia as dadosTT, validarConteudo as validarTT, TEMAS as TEMAS_TT } from '../lib/social.js';
+import { legendaTikTokCarrossel, mencionaBot, problemasDaLegendaTikTok } from '../lib/tiktokLegendas.js';
+
+test('TikTok: nenhuma tela nem legenda do carrossel fala do bot; termina em "link no perfil" (28 dias × todos os temas)', () => {
+  const temas = Object.keys(TEMAS_TT);
+  for (let d = 0; d < 28; d++) {
+    const data = new Date(Date.UTC(2026, 11, 14 + d)).toISOString().slice(0, 10);
+    for (const tema of temas) {
+      const dados = dadosTT(data, d, tema);
+      // no Instagram o bot está ligado: o post pode prometer resposta
+      const c = comVersaoTikTok(reservaTT(dados, { respostas: true }), dados);
+      const telas = telasDoTikTok(c);
+      telas.forEach((t, k) => {
+        const tela = k === telas.length - 1 && t.tiktok ? { ...t, ...t.tiktok } : t;
+        const texto = [tela.titulo, tela.texto, tela.rodape, ...(tela.dias || []).map((x) => x.conselho)].join(' ');
+        assert.ok(!mencionaBot(texto), `${data} ${tema} t${k + 1}: ${texto}`);
+        assert.doesNotMatch(texto, /link na bio/i, `${data} ${tema} t${k + 1}`);
+      });
+      assert.match(telas.at(-1).tiktok.rodape, /^Link no perfil/);
+      const leg = legendaTikTokCarrossel({ conteudo: c, tema });
+      assert.ok(!mencionaBot(leg), `${data} ${tema}: ${leg}`);
+      assert.match(leg, /Link no perfil\./);
+      assert.deepEqual(problemasDaLegendaTikTok(leg), [], `${data} ${tema}`);
+      if (TEMAS_PEDIDO_TT.includes(tema)) {
+        assert.ok(c.tiktok, `${tema}: tem versão própria no TikTok`);
+        assert.deepEqual(validarTT(reservaTT(dados, { respostas: false }), dados).problemas || [], [], `${data} ${tema}: a versão sem bot passa nas regras`);
+      } else {
+        assert.equal(versaoTikTok(dados), null, `${tema}: as telas são as do Instagram`);
+      }
+    }
+  }
+});
+
+test('TikTok: o detector pega a promessa do bot, o direct e o Comenta MAPA, e deixa pedir comentário sem promessa', () => {
+  for (const s of ['A gente te responde com o que ela pede hoje.', 'Comenta o seu número que a gente te responde.', 'O link vai no seu direct junto com a resposta.',
+    'Comenta MAPA que a gente te manda o link.', 'Dia, mês e ano. A resposta vem aqui nos comentários.', 'Comenta sua data de nascimento que a gente te diz o seu Ano Pessoal de 2027.']) {
+    assert.ok(mencionaBot(s), s);
+  }
+  for (const s of ['Comenta qual você escolheu.', 'Comenta o número da sua carta.', 'É de Leão? Marca quem é de Peixes.', 'Faz o seu mapa grátis. Link no perfil.']) {
+    assert.ok(!mencionaBot(s), s);
+  }
+});
+
+test('sem o bot, os posts que pedem a data saem na versão "faz a conta" (o texto da IA prometeria resposta)', () => {
+  for (const [data, tema] of [['2026-12-19', 'comenta_ano'], ['2026-12-18', 'comenta_psico']]) {
+    const dados = dadosTT(data, 0, tema);
+    const daIA = reservaTT(dados, { respostas: true }); // com "a gente te diz…"
+    assert.ok(mencionaBot(daIA.telas[0].titulo));
+    const semBot = fixosTT(daIA, dados, { respostas: false });
+    assert.ok(semBot.telas.every((t) => !mencionaBot(`${t.titulo} ${t.texto}`)), tema);
+    assert.ok(!mencionaBot([semBot.legenda.gancho, ...semBot.legenda.texto].join(' ')), tema);
+  }
+});
