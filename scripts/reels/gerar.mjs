@@ -24,16 +24,20 @@
 // uma com o segundo em que entra). Mesma filmagem; o ffmpeg põe cada trecho no
 // seu tempo. Falhou aqui = pede &narrado=1 (o narrado do dia) e, se esse
 // também falhar, &card=1.
+// "POR DENTRO DO SEU MAPA" (SOCIAL_REELS_MAPA=on, domingo): o trabalho vem com
+// mapa: 'numero:7'|'signo:Câncer' e duracao: 15, sem narração (só a trilha).
+// Falhou aqui = pede &semmapa=1 (o formato de sempre do domingo).
 // Variáveis: SITE_URL, CRON_SECRET (secret do repositório), DATA (opcional,
 // AAAA-MM-DD; vazio = hoje em Brasília), PREVIA ("sim" = Reels narrado de
 // prévia, salvo como AAAA-MM-DD-previa.mp4 e NUNCA publicado), FORMATO (só com
-// PREVIA: carta, pausa, numero ou narrado; vazio = o formato do dia).
+// PREVIA: carta, pausa, numero, frase, narrado ou mapa; vazio = o formato do dia).
 //
 // Teste local, sem servidor de verdade (só filma e monta):
 //   PAGINA_URL='http://localhost:3000/social/reels/…' SAIDA=/tmp/r.mp4 [TRILHA=/tmp/t.mp3] node gerar.mjs --local
 //   narrado: + NARRACAO_JSON=/tmp/n.json ({ palavras, duracao }) NARRACAO_MP3=/tmp/n.mp3
 //   interativo: + NARRACAO_JSON=/tmp/i.json ({ formato, cena, eventos, palavras,
 //     duracao, vozes: [{ arquivo: '/tmp/v0.mp3', inicio }] }), sem NARRACAO_MP3
+//   mapa: PAGINA_URL assinada no formato reels-mapa (&n=3&m=numero:7) + DURACAO=15
 
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -41,7 +45,7 @@ import { mkdtemp, readdir, writeFile, readFile, rm, stat, access } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REELS, totalQuadros, tempoDoQuadro, quadrosDe } from '../../lib/reelsAnimacao.js';
+import { REELS, tempoDoQuadro, quadrosDe } from '../../lib/reelsAnimacao.js';
 import { argumentosFfmpeg, argumentosFfmpegNarrado, TRILHAS_DO_REPOSITORIO, itemDoDia } from '../../lib/reelsVideo.js';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -83,7 +87,8 @@ async function capturar(pagina, pasta, { narracao = null, duracao = REELS.duraca
       await p.evaluate((n) => window.__carregar(n), narracao);
     }
     await p.waitForFunction(() => window.__pronto === true, null, { timeout: 90000 });
-    const n = narracao ? quadrosDe(duracao) : totalQuadros();
+    // card: 270 quadros (9s); mapa: 15s sem voz; narrado/interativo: a fala
+    const n = quadrosDe(duracao);
     for (let i = 0; i < n; i++) {
       await p.evaluate((t) => window.__quadro(t), tempoDoQuadro(i));
       const foto = await p.screenshot({ type: 'jpeg', quality: 92 });
@@ -127,7 +132,7 @@ async function montar({ pasta, trilha, saida, vozes = null, duracao }) {
   const padraoQuadros = join(pasta, 'q%04d.jpg');
   await ffmpeg(vozes?.length
     ? argumentosFfmpegNarrado({ padraoQuadros, vozes, trilha, saida, duracao })
-    : argumentosFfmpeg({ padraoQuadros, trilha, saida }));
+    : argumentosFfmpeg({ padraoQuadros, trilha, saida, duracao }));
   const { size } = await stat(saida);
   log(`MP4 pronto: ${(size / 1024 / 1024).toFixed(1)} MB`);
 }
@@ -167,7 +172,8 @@ async function principal() {
       if (!pagina) throw new Error('PAGINA_URL é obrigatória no --local');
       const narracao = process.env.NARRACAO_JSON ? JSON.parse(await readFile(process.env.NARRACAO_JSON, 'utf8')) : null;
       // interativo: a duração já vem pronta da linha do tempo; narrado: fala + ~1s
-      const duracao = narracao ? Number(process.env.DURACAO || narracao.duracaoVideo || (narracao.formato ? narracao.duracao : narracao.duracao + 1)) : REELS.duracao;
+      // sem narração: o card (9s) ou, com DURACAO=15, o "Por dentro do seu mapa"
+      const duracao = narracao ? Number(process.env.DURACAO || narracao.duracaoVideo || (narracao.formato ? narracao.duracao : narracao.duracao + 1)) : Number(process.env.DURACAO || REELS.duracao);
       await capturar(pagina, pasta, { narracao, duracao });
       const trilha = process.env.TRILHA || (process.env.DATA ? await trilhaDoRepositorio(process.env.DATA) : null);
       const vozes = narracao?.vozes?.length
@@ -185,7 +191,7 @@ async function principal() {
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -198,8 +204,23 @@ async function principal() {
     log(`trilha: ${trilha ? trilha.split('/').pop() : 'nenhuma'}`);
     const saida = join(pasta, 'reels.mp4');
 
-    // interativo → narrado → card: nunca fica sem post
+    // mapa → (formato de sempre do dia) e interativo → narrado → card: nunca fica sem post
     let feito = null;
+    if (trabalho.mapa) {
+      try {
+        await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
+        await montar({ pasta, trilha, saida, duracao: trabalho.duracao });
+        feito = 'mapa';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ "Por dentro do seu mapa" falhou aqui (${err.message}); tentando o formato de sempre do dia`);
+        await limparQuadros(pasta);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semmapa: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
     while (trabalho.narrado && !feito) {
       try {
         await fazerNarrado(trabalho, { pasta, trilha, saida });
@@ -221,7 +242,11 @@ async function principal() {
     }
     await subir(trabalho.upload, saida);
     if (trabalho.previa) { log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`); return; }
-    const body = { data: trabalho.data, caminho: trabalho.upload.caminho, narrado: !!feito, ...(feito === 'interativo' && { interativo: trabalho.interativo }) };
+    const body = {
+      data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo',
+      ...(feito === 'interativo' && { interativo: trabalho.interativo }),
+      ...(feito === 'mapa' && { mapa: trabalho.mapa }),
+    };
     const r = await api('/api/social/reels/publicar', { method: 'POST', body });
     log(r.pulado ? `não publicado: ${r.pulado}` : `enviado pro Instagram (container ${r.container}); o site termina a publicação`);
   } finally {

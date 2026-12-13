@@ -11,12 +11,18 @@
 //   n=2:   o Reels INTERATIVO (carta, pausa ou número, ReelsInterativo). Igual:
 //          captura recebe por window.__carregar; pra assistir, lê o guardado
 //          (migração 0029) e toca cada trecho de voz no seu segundo.
+//   n=3:   o Reels "Por dentro do seu mapa" (ReelsMapa, lib/reelsMapa.js), 15s
+//          sem voz. &m=numero:7 | signo:Câncer (assinado no campo `visual`):
+//          o roteiro sai inteiro daqui (perfil fictício + quiz + resultado),
+//          sem banco.
 import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { conferirAssinatura, dataValida, caminhoImagem } from '@/lib/social';
 import ReelsAnimacao from './ReelsAnimacao';
 import ReelsNarrado from './ReelsNarrado';
 import ReelsInterativo from './ReelsInterativo';
+import ReelsMapa from './ReelsMapa';
+import { roteiroMapa, itemDoCodigo } from '@/lib/reelsMapa';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Reels do dia', robots: { index: false, follow: false } };
@@ -64,12 +70,19 @@ export default async function Pagina({ params, searchParams }) {
   const v = /^[0-9a-f]{0,16}$/.test(sp.v || '') ? sp.v || '' : null;
   const narrado = sp.n === '1';
   const interativo = sp.n === '2';
+  const mapa = sp.n === '3';
   const segredo = process.env.CRON_SECRET;
-  const formato = interativo ? 'reels-interativo' : narrado ? 'reels-narrado' : 'reels';
-  if (!dataValida(data) || v == null || !conferirAssinatura({ data, formato, indice, v, t: sp.t }, segredo)) notFound();
+  const formato = mapa ? 'reels-mapa' : interativo ? 'reels-interativo' : narrado ? 'reels-narrado' : 'reels';
+  const visual = mapa ? String(sp.m || '') : '';
+  if (!dataValida(data) || v == null || !conferirAssinatura({ data, formato, indice, v, visual, t: sp.t }, segredo)) notFound();
 
   const img = (f) => caminhoImagem({ data, formato: f, indice, v }, segredo);
   const captura = sp.captura === '1';
+  if (mapa) {
+    const item = itemDoCodigo(visual);
+    if (!item) notFound();
+    return <ReelsMapa ceu={img('ceu')} roteiro={roteiroMapa(data, item)} captura={captura} dataRotulo={rotuloDaData(data)} />;
+  }
   if (interativo) return <ReelsInterativo ceu={img('ceu')} dados={captura ? null : await interativoGuardado(data)} captura={captura} dataRotulo={rotuloDaData(data)} />;
   if (narrado) return <ReelsNarrado ceu={img('ceu')} narracao={captura ? null : await narracaoGuardada(data)} captura={captura} />;
   return <ReelsAnimacao ceu={img('ceu')} camadas={['r1', 'r2', 'r3'].map((id) => ({ id, src: img(id) }))} captura={captura} />;
