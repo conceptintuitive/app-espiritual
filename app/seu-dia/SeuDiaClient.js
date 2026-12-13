@@ -33,6 +33,7 @@ import { precisaConfirmar, marcaConfirmacao } from '@/lib/minhaArea';
 import { consumirEmailSeuDia } from '@/lib/seuDiaRepasse';
 import { utmGuardada, coletarMeta } from '@/app/components/CapturaAtribuicao';
 import { CHAVE_JORNADA, lerJornada, diaDaJornada, hojeBrasilia } from '@/lib/manualLeitura';
+import { linhaDoManual } from '@/lib/seuDiaManual';
 import ma from './minhaArea.module.css';
 
 // "Esta é você?": a confirmação também fica no aparelho (migração 0021 opcional).
@@ -519,6 +520,27 @@ function LinhaJornada() {
   );
 }
 
+// "Do seu Manual" (lib/seuDiaManual.js): pra quem tem o Manual pago, o tema
+// do dia ligado ao ponto cego ou ao padrão que o Manual já escreveu (frases
+// salvas, sem IA nova). Mesma regra de link da LinhaJornada.
+function LinhaManual({ manual, l }) {
+  const linha = useMemo(() => linhaDoManual(manual, l), [manual, l]);
+  if (!linha) return null;
+  const abrir = () => {
+    try { window.localStorage.setItem(`ic_olho_visto_${manual.id}`, '1'); } catch {}
+    evento('sd_manual_linha_clique', { fonte: linha.fonte, tema: l.tema });
+  };
+  return (
+    <div className={ma.doManual}>
+      <span className={ma.eyebrow}>Do seu Manual · {linha.rotulo}</span>
+      <p className={ma.doManualTexto}>
+        {linha.ponte} <span className={ma.doManualFrase}>“{linha.frase}”</span>
+      </p>
+      <a className={ma.jornadaLink} href={linha.href} onClick={abrir}>Ler no seu Manual →</a>
+    </div>
+  );
+}
+
 function BannerAcesso({ perfil, onDesbloquear }) {
   if (perfil.motivoAcesso === 'assinatura') {
     return <p className={ma.linhaMono}>Intuitive Completo ativo até {dataBR(perfil.assinatura?.acessoAte)}.</p>;
@@ -582,6 +604,7 @@ function AbaHoje({ perfil, leitura, completo, onDesbloquear }) {
       <div className={ma.duas}>
         <div className={ma.coluna}>
           <DiaResumo l={l} rotuloTom={tom.rotulo} />
+          <LinhaManual manual={perfil.manual} l={l} />
 
           {completo ? (
             <>

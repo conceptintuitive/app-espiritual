@@ -19,7 +19,8 @@ import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
 
 // lib/seuAno.js: os textos fixos da seção "Seu <ano>" do Manual, que vão pra pergunta da IA.
 // lib/astroNatal.js e lib/manualCruzadoFoco.js: também vão pra pergunta da IA do Manual.
-const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js', 'lib/seuAno.js', 'lib/astroNatal.js', 'lib/manualCruzadoFoco.js'];
+// lib/seuDiaManual.js: as pontes da linha "Do seu Manual" do Seu Dia.
+const ARQUIVOS = ['lib/baziTextos.js', 'lib/seuDiaTextos.js', 'lib/baziCompatTextos.js', 'lib/seuAno.js', 'lib/astroNatal.js', 'lib/manualCruzadoFoco.js', 'lib/seuDiaManual.js'];
 
 /** Strings literais do arquivo (aspas simples, duplas e crase), sem comentários. */
 function literais(caminho) {

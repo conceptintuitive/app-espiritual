@@ -409,3 +409,8 @@
 .jornadaTitulo { font-family: var(--serif); font-size: 22px; line-height: 1.2; color: var(--texto); }
 .jornadaLink { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ouro); }
 .jornada:hover .jornadaTitulo { color: var(--ouro-2); }
+/* "Do seu Manual" na aba Hoje (lib/seuDiaManual.js) */
+.doManual { display: flex; flex-direction: column; gap: 10px; padding: 24px 0; border-bottom: 1px solid var(--linha); }
+.doManualTexto { margin: 0; font-family: var(--serif); font-size: 20px; line-height: 1.3; color: var(--texto); }
+.doManualFrase { font-style: italic; color: var(--ouro-2); }
+.ma a.jornadaLink { color: var(--ouro); text-decoration: none; }
