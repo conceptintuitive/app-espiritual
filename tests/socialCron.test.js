@@ -6,7 +6,7 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas, garantirLegendasTikTok } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
@@ -830,6 +830,47 @@ test('publicarReelsDoArquivo: TikTok tem trava própria — falha mesmo com o In
     assert.equal(tt().status, 'erro');
     assert.equal(tt().tentativas, 2, 'o TikTok tentou de novo, independente do Instagram já estar pronto');
   } finally {
+    delete process.env.SOCIAL_AUTOMACAO;
+    bancoAtual = null;
+  }
+});
+
+test('legenda do TikTok: a semana gerada já grava (carrossel + vídeo); o Reels que vai pro TikTok grava o formato real; guardada não muda', async () => {
+  const db = { ...novoDb(), storage: { reels: new Set(['2026-12-05-abc123.mp4']) } };
+  bancoAtual = db;
+  const sb = fakeSupabase(db);
+  try {
+    await gerarSemana({ supabase: sb, inicio: '2026-11-30', chamar: async () => null }); // IA fora: reserva
+    assert.equal(db.social_conteudos.length, 7);
+    for (const c of db.social_conteudos) {
+      const l = c.tiktok_legendas;
+      assert.ok(l, `${c.data}: legenda do TikTok gravada junto`);
+      assert.equal(l.versao_conteudo, c.versao);
+      assert.match(l.carrossel, /link no perfil/);
+      assert.doesNotMatch(l.carrossel, /link na bio/);
+      assert.equal(l.formato_previsto, 'card', 'chaves do Reels desligadas = card de 9s');
+      assert.equal(l.video.card, l.carrossel);
+    }
+
+    // com o interativo ligado, a terça (carta) ganha a legenda das 3 cartas, sem mexer na do carrossel
+    process.env.SOCIAL_REELS_INTERATIVO = 'on';
+    const antes = db.social_conteudos.find((c) => c.data === '2026-12-01').tiktok_legendas;
+    const l = await garantirLegendasTikTok(sb, '2026-12-01');
+    assert.equal(l.formato_previsto, 'carta');
+    assert.match(l.video.carta, /Comenta qual você escolheu\./);
+    assert.equal(l.carrossel, antes.carrossel);
+    assert.equal(l.gerado_em, antes.gerado_em);
+    assert.deepEqual(db.social_conteudos.find((c) => c.data === '2026-12-01').tiktok_legendas, l, 'gravada no banco');
+
+    // sábado: o vídeo saiu como card (sem roteiro interativo guardado) e foi pro TikTok
+    process.env.SOCIAL_AUTOMACAO = 'instagram,tiktok';
+    await publicarReelsDoArquivo({ supabase: sb, data: '2026-12-05', caminho: '2026-12-05-abc123.mp4' });
+    const sab = db.social_conteudos.find((c) => c.data === '2026-12-05').tiktok_legendas;
+    assert.equal(sab.formato_real, 'card');
+    assert.equal(sab.formato_previsto, 'carta');
+    assert.ok(sab.video.card && sab.video.carta);
+  } finally {
+    delete process.env.SOCIAL_REELS_INTERATIVO;
     delete process.env.SOCIAL_AUTOMACAO;
     bancoAtual = null;
   }

@@ -7,7 +7,8 @@ import {
   CONTADOR_S, FLASH_S, N_FLASH,
 } from '../lib/reelsInterativo.js';
 import { contarPalavras, palavrasDoAlinhamento } from '../lib/reelsRoteiro.js';
-import { problemasDoTexto } from '../lib/socialEditorial.js';
+import { problemasDoTexto, acharContrasteSocial, problemasDeTravessaoSocial } from '../lib/socialEditorial.js';
+import { acharContrastes } from '../lib/manualEstilo.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { TEMAS } from '../lib/seuDiaTextos.js';
 import { NUMERO_PROFUNDO } from '../lib/manualgenerator.js';
@@ -263,6 +264,10 @@ test('tabela das 22 cartas pro bot: significado em 1–2 frases, prática de hoj
     for (const t of [r.central, r.pratica, ...r.perguntas]) {
       assert.deepEqual(problemasDoTexto(t), [], `${c.nome}: ${t}`);
       assert.doesNotMatch(t, GENERO, `${c.nome}: sem marcar gênero: ${t}`);
+      // vai também pra legenda do TikTok (lib/tiktokLegendas.js): sem "não é X, é Y" nem travessão
+      assert.deepEqual(acharContrasteSocial(t), [], `${c.nome}: contraste: ${t}`);
+      assert.deepEqual(acharContrastes(t), [], `${c.nome}: contraste: ${t}`);
+      assert.deepEqual(problemasDeTravessaoSocial(t), [], `${c.nome}: travessão: ${t}`);
     }
     // todas as 15 combinações de cada carta passam e cabem
     for (let a = 0; a < ABERTURAS_CARTA.length; a++) {

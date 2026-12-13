@@ -7,6 +7,9 @@
 // divulgação de conteúdo comercial desligada por padrão, e o consentimento
 // com a Confirmação de Uso de Música antes de qualquer botão de postar.
 // "Aprovar" agenda pro cron das 7h (com estas escolhas); "Postar agora" envia já.
+// Em cima de cada dia, a legenda do TikTok do carrossel e do vídeo com
+// "Copiar legenda": a caixa de entrada do TikTok não leva a legenda junto,
+// então ela é colada à mão no app (lib/tiktokLegendas.js).
 
 import { useEffect, useState } from 'react';
 
@@ -23,6 +26,57 @@ const cor = { fundo: '#07040d', texto: '#f3e9da', ouro: '#f2c77b', apagado: '#b9
 const btn = (principal) => ({ padding: '11px 18px', borderRadius: 999, border: principal ? 0 : `1px solid ${cor.ouro}`, background: principal ? cor.ouro : 'transparent', color: principal ? '#1a1020' : cor.texto, fontWeight: 600, cursor: 'pointer' });
 const campo = { width: '100%', padding: 10, borderRadius: 8, border: `1px solid ${cor.linha}`, background: '#140c22', color: cor.texto, font: 'inherit', boxSizing: 'border-box' };
 const dataBR = (d) => d.split('-').reverse().slice(0, 2).join('/');
+
+/** Copia pro celular também: clipboard da API e, sem ela (http, Safari antigo), o textarea escondido. */
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch { /* cai no jeito antigo */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.setAttribute('readonly', '');
+    Object.assign(ta.style, { position: 'fixed', top: '0', left: '0', opacity: '0', fontSize: '16px' });
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, texto.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function Legenda({ titulo, aviso, legenda }) {
+  const [copiada, setCopiada] = useState('');
+  if (!legenda?.texto) return null;
+  async function copiar() {
+    const ok = await copiarTexto(legenda.texto);
+    setCopiada(ok ? 'Legenda copiada. Agora é só colar no TikTok.' : 'Não consegui copiar: segure o dedo no texto e copie à mão.');
+    setTimeout(() => setCopiada(''), 4000);
+  }
+  return (
+    <div style={{ border: `1px solid ${cor.linha}`, borderRadius: 12, padding: 14, background: '#0e0819', minWidth: 0 }}>
+      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: cor.ouro }}>{titulo}</h3>
+      {aviso && <p style={{ margin: '4px 0 0', fontSize: 14, color: cor.apagado }}>{aviso}</p>}
+      <button type="button" onClick={copiar} style={{ ...btn(true), display: 'block', width: '100%', marginTop: 12, padding: '14px 18px', fontSize: 16 }}>Copiar legenda</button>
+      <p role="status" aria-live="polite" style={{ margin: copiada ? '8px 0 0' : 0, fontSize: 14, color: cor.ouro }}>{copiada}</p>
+      {legenda.problemas?.length > 0 && (
+        <p style={{ margin: '8px 0 0', fontSize: 14, color: '#ffb4a8' }}>Conferir antes de colar: {legenda.problemas.join('; ')}.</p>
+      )}
+      <div style={{ marginTop: 12, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 15, lineHeight: 1.5, color: cor.texto }}>{legenda.texto}</div>
+    </div>
+  );
+}
+
+function avisoDoVideo(v) {
+  if (!v.vaiProTikTok) return `${v.nome}: esse formato não vai pro TikTok automaticamente (pede o bot de comentário do Instagram).`;
+  if (v.enviado) return `${v.nome} · já na sua caixa de entrada do TikTok.`;
+  if (v.saiu) return `${v.nome} · saiu no Instagram, ainda não chegou no TikTok.`;
+  return `${v.nome} · o vídeo ainda não saiu (sai de manhã; o formato pode cair no de reserva, aí a legenda muda junto).`;
+}
 
 function Dia({ dia, criador, aoMudar }) {
   const [f, setF] = useState({
@@ -74,8 +128,19 @@ function Dia({ dia, criador, aoMudar }) {
         ))}
       </div>
 
+      {dia.legendas && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: 12, margin: '12px 0 4px' }}>
+          <Legenda
+            titulo="Legenda do carrossel"
+            aviso={dia.legendas.carrossel.enviado ? 'Já na sua caixa de entrada do TikTok.' : 'As fotos chegam na caixa de entrada do TikTok às 7h.'}
+            legenda={dia.legendas.carrossel}
+          />
+          <Legenda titulo="Legenda do vídeo" aviso={avisoDoVideo(dia.legendas.video)} legenda={dia.legendas.video} />
+        </div>
+      )}
+
       {dia.postado?.status === 'ok' ? (
-        <p style={{ color: cor.ouro }}>Já enviado pro TikTok (id {dia.postado.post_id}).</p>
+        <p style={{ color: cor.ouro }}>Carrossel já enviado pro TikTok (id {dia.postado.post_id}).</p>
       ) : (
         <div style={{ display: 'grid', gap: 14, maxWidth: 640, marginTop: 12 }}>
           <label>Título<input style={campo} maxLength={90} value={f.titulo} onChange={(e) => set('titulo', e.target.value)} /></label>
@@ -152,6 +217,7 @@ export default function AprovarTikTok() {
     <main style={{ minHeight: '100vh', background: cor.fundo, color: cor.texto, fontFamily: 'system-ui, sans-serif' }}>
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '32px 16px 80px' }}>
         <h1 style={{ fontWeight: 400, color: cor.ouro, margin: '0 0 8px' }}>Postar no TikTok</h1>
+        <p style={{ color: cor.apagado, margin: '0 0 8px' }}>A caixa de entrada do TikTok não leva a legenda junto: copie aqui e cole no app na hora de publicar.</p>
         {estado.carregando && <p>Carregando…</p>}
         {estado.erro && <p style={{ color: '#ffb4a8' }}>{estado.erro}</p>}
         {estado.erroCriador && <p style={{ color: '#ffb4a8' }}>Não consegui ler a sua conta do TikTok ({estado.erroCriador}). Conecte de novo em /api/tiktok/connect. Enquanto isso, nada é postado direto.</p>}

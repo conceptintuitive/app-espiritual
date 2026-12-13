@@ -3,6 +3,9 @@
 //   GET ?status=<publish_id> status de um post já enviado
 //   POST { data, acao: 'aprovar' | 'desfazer' | 'postar_agora', privacy_level, … }
 // Sessão: cookie ic_admin (lib/adminSessao.js).
+// Cada dia leva também a legenda do TikTok do carrossel e do vídeo (a caixa de
+// entrada do TikTok não leva a legenda junto: a autora copia daqui e cola),
+// guardada em social_conteudos.tiktok_legendas (lib/tiktokLegendas.js).
 // 'aprovar' grava em social_conteudos.tiktok_aprovacao: o cron das 7h posta
 // direto (se TIKTOK_DIRECT_POST=on) com exatamente essas escolhas.
 import { NextResponse } from 'next/server';
@@ -10,7 +13,8 @@ import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { COOKIE_ADMIN, sessaoAdminValida, problemasDaAprovacao } from '@/lib/adminSessao';
 import { hojeBrasilia, somarDias, montarLegenda, tituloCurto, TEMAS, chaveLigada } from '@/lib/social';
-import { garantirConteudoDoDia, lerConteudo, urlsDoDia, reivindicar } from '@/lib/socialServidor';
+import { garantirConteudoDoDia, lerConteudo, urlsDoDia, reivindicar, garantirLegendasTikTok } from '@/lib/socialServidor';
+import { videoDoDia, problemasDaLegendaTikTok } from '@/lib/tiktokLegendas';
 import { getValidAccessToken } from '@/lib/tiktokOAuth';
 import { consultarCreatorInfo, postarFotoDireto, fetchPublishStatus } from '@/lib/tiktokContentPosting';
 import { getBaseUrl } from '@/lib/baseUrl';
@@ -58,11 +62,23 @@ export async function GET(request) {
     const row = await lerConteudo(sb, data);
     if (!row) { dias.push({ data, pronto: false }); continue; }
     const urls = urlsDoDia(getBaseUrl(), segredo, row);
-    const { data: postado } = await sb.from('social_posts').select('status, post_id').eq('data', data).eq('rede', 'tiktok').eq('tipo', 'feed').maybeSingle();
+    // `formato` é da migração 0030; sem ela, lê sem a coluna
+    let { data: posts, error: ePosts } = await sb.from('social_posts').select('rede, tipo, status, post_id, formato').eq('data', data).in('tipo', ['feed', 'reels']);
+    if (ePosts) ({ data: posts } = await sb.from('social_posts').select('rede, tipo, status, post_id').eq('data', data).in('tipo', ['feed', 'reels']));
+    const postado = (posts || []).find((p) => p.rede === 'tiktok' && p.tipo === 'feed') || null;
+    const reelsIg = (posts || []).find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    const reelsTt = (posts || []).find((p) => p.rede === 'tiktok' && p.tipo === 'reels');
+    let legendas = null;
+    try { legendas = await garantirLegendasTikTok(sb, data, { row }); } catch (err) { console.warn('⚠️ legenda do TikTok:', err.message); }
+    const video = videoDoDia(legendas, reelsIg?.formato || null);
     dias.push({
       data, pronto: true, tema: TEMAS[row.tema]?.rotulo, item: row.item, imagens: urls.telas,
-      titulo: tituloCurto(row.conteudo.legenda.gancho), descricao: montarLegenda(row.conteudo.legenda),
-      aprovacao: row.tiktok_aprovacao || null, postado: postado || null,
+      titulo: tituloCurto(row.conteudo.legenda.gancho), descricao: legendas?.carrossel || montarLegenda(row.conteudo.legenda),
+      aprovacao: row.tiktok_aprovacao || null, postado: postado ? { status: postado.status, post_id: postado.post_id } : null,
+      legendas: legendas && {
+        carrossel: { texto: legendas.carrossel, problemas: problemasDaLegendaTikTok(legendas.carrossel), enviado: postado?.status === 'ok' },
+        video: { ...video, problemas: problemasDaLegendaTikTok(video.texto), enviado: reelsTt?.status === 'ok', saiu: !!reelsIg },
+      },
     });
   }
   const c = await criador();
