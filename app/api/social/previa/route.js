@@ -40,11 +40,13 @@ import {
   planoDaPrevia, limiteRespostasPorHora, motorReels, narradoLigado, TABELA_NARRADOS, garantirRoteiroNarrado, garantirNarracao,
   usoDoMes, bucketReels, caminhoDaPrevia, interativoLigado, TABELA_INTERATIVOS, garantirInterativo, FONTES_INTERATIVO,
   fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels, contadorDiretas,
+  mapaLigado, itemDoMapaDoDia, contarMapasFeitos,
 } from '@/lib/socialServidor';
+import { roteiroMapa, legendaMapa, escolherItemDoMapa, codigoDoItem } from '@/lib/reelsMapa';
 import { fraseDoDia, creditoDaFrase, frasesNoRodizio, FRASES, ehDominioPublico } from '@/lib/frases';
 import { METRICAS_REELS } from '@/lib/instagram';
 import {
-  FORMATO_POR_DIA, FORMATOS_INTERATIVOS, NOME_FORMATO, formatoDoDia, formatoDoReel, DIA_FRASE, roteiroInterativo, textoDoSegmento, textoDoRoteiro, legendaInterativa,
+  FORMATO_POR_DIA, FORMATOS_INTERATIVOS, NOME_FORMATO, formatoDoDia, formatoDoReel, DIA_FRASE, DIA_MAPA, roteiroInterativo, textoDoSegmento, textoDoRoteiro, legendaInterativa,
 } from '@/lib/reelsInterativo';
 import { narracaoConfigurada, limiteMensal, mesBrasilia } from '@/lib/elevenlabs';
 import { contarPalavras, duracaoDoVideo } from '@/lib/reelsRoteiro';
@@ -288,14 +290,15 @@ export async function GET(request) {
     </div>`;
   };
   const formatoDoReels = (d) => {
-    const f = formatoDoReel(d.data, { frase: fraseLigada() });
+    const f = formatoDoReel(d.data, { frase: fraseLigada(), mapa: mapaLigado() });
+    if (f === 'mapa') return 'Por dentro do seu mapa (15s, sem voz)';
     if (f === 'frase') return 'Frase do dia';
     if (interativoLigado() && FORMATOS_INTERATIVOS.includes(f)) return `interativo, ${NOME_FORMATO[f]}`;
     if (narradoLigado() || interativoLigado()) return 'narrado';
     return motor ? 'card de 9s' : `sem Reels (SOCIAL_REELS) · no rodízio: ${NOME_FORMATO[f]}`;
   };
   const rodizio = `<section class="dia"><h2>Reels da semana <small>${interativoLigado() ? 'interativo ligado (SOCIAL_REELS_INTERATIVO=on): carta, pausa e número nos dias abaixo, narrado nos outros; falhou = narrado, depois card' : 'interativo desligado (SOCIAL_REELS_INTERATIVO): o rodízio abaixo é o que sai quando ligar'}</small></h2>
-  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table></section>`;
+  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${k === DIA_MAPA ? `Por dentro do seu mapa ${mapaLigado() ? '(ligado)' : '(com SOCIAL_REELS_MAPA=on; desligado, sai o narrado)'}` : k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table></section>`;
 
   // Frase do dia: o Story das 21h de cada dia (mesma frase do Reel da sexta)
   const verificadas = frasesNoRodizio();
@@ -399,7 +402,27 @@ export async function GET(request) {
     diretas = { dias: diasDireto, ...(await contadorDiretas({ supabase, dias: diasDireto }).catch((err) => ({ erro: err.message }))) };
   }
 
+  // "Por dentro do seu mapa" (domingo): o item da semana, a página pra assistir
+  // e a legenda com a contagem real de mapas (mostrado mesmo com a chave desligada)
+  const mapasDoDia = new Map();
+  const domingos = dias.filter((d) => formatoDoReel(d.data, { mapa: true }) === 'mapa');
+  if (domingos.length) {
+    const mapasFeitos = supabase ? await contarMapasFeitos(supabase) : null;
+    for (const d of domingos) {
+      const item = supabase ? await itemDoMapaDoDia(supabase, d.data) : escolherItemDoMapa(d.data);
+      const codigo = codigoDoItem(item);
+      const q = new URLSearchParams();
+      if (d.indice != null) q.set('i', String(d.indice));
+      if (d.versao) q.set('v', d.versao);
+      q.set('n', '3');
+      q.set('m', codigo);
+      q.set('t', assinarImagem({ data: d.data, formato: 'reels-mapa', indice: d.indice, v: d.versao || '', visual: codigo }, segredo));
+      mapasDoDia.set(d.data, { codigo, mapasFeitos, link: `/social/reels/${d.data}?${q.toString()}`, legenda: montarLegenda(legendaMapa(roteiroMapa(d.data, item), { mapasFeitos })) });
+    }
+  }
+
   const blocos = dias.map((d) => {
+    const m = mapasDoDia.get(d.data);
     const e = energiaDoDia(d.data, d.conteudo.story);
     const c = d.conteudo;
     const telas = c.telas.map((_, k) => `<img src="${img(d, `c${k + 1}`)}" width="288" height="360" alt="Tela ${k + 1}" loading="lazy">`).join('');
@@ -411,6 +434,9 @@ export async function GET(request) {
     return `
     <section class="dia" id="d-${d.data}">
       <h2>${DIAS[diaDaSemana(d.data)]} ${dataCurta(d.data)} · ${esc(TEMAS[d.tema].rotulo)} <small>Reels: ${esc(formatoDoReels(d))} · ${esc(d.dados.item)}${d.dados.posicao ? ` · item ${d.dados.posicao} de ${d.dados.total}` : ''} · texto: ${esc(d.fonte)}${rev ? ` · ${esc(rev)}` : ''}${d.aprovacao?.aprovado ? ' · TikTok: aprovado pra Direct Post' : ''}</small></h2>
+      ${m ? `<h3>Reels: Por dentro do seu mapa · 15s, sem voz, perfil fictício ${mapaLigado() ? '(ligado)' : '(desligado: SOCIAL_REELS_MAPA; sai o formato de sempre)'}</h3>
+      <p><a href="${esc(m.link)}" target="_blank" rel="noreferrer">Assistir o vídeo</a> (a mesma página que o GitHub filma) · item da semana: ${esc(m.codigo)} · mapas feitos: ${m.mapasFeitos == null ? 'contagem indisponível (a legenda sai sem o número)' : m.mapasFeitos}</p>
+      <pre>${esc(m.legenda)}</pre>` : ''}
       <h3>Carrossel (Instagram + TikTok)</h3>
       <div class="fila">${telas}</div>
       <div class="artes">

@@ -15,6 +15,8 @@
 # interativo = narrado; falha no narrado = card. Na prévia, `formato` escolhe
 # qual filmar (vazio = o do dia). Com SOCIAL_FRASE_DO_DIA=on, a sexta é a
 # "Frase do dia" (a voz lê a frase da tabela fixa, o "Hoje, …" e a chamada).
+# Com SOCIAL_REELS_MAPA=on, o domingo é o "Por dentro do seu mapa" (15s, sem
+# voz, perfil fictício); falha nele = o formato de sempre do domingo.
 # Quem dispara de verdade é o site (nov/2026): o cron de hora em hora
 # (/api/cron/social-hora, cron-job.org) chama o workflow_dispatch a partir das
 # 7h se o Reels do dia ainda não saiu (GITHUB_TOKEN_REELS na Vercel; ver
@@ -44,7 +46,7 @@ on:
         required: false
         default: ''
         type: choice
-        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado']
+        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa']
 
 concurrency:
   group: reels-diario

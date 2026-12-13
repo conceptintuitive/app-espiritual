@@ -1,7 +1,9 @@
-// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo? }   (Authorization: Bearer CRON_SECRET)
+// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa? }   (Authorization: Bearer CRON_SECRET)
 // narrado: true = o vídeo é o narrado; a legenda vem do roteiro (social_reels_narrados).
 // interativo: 'carta'|'pausa'|'numero' = o vídeo é o interativo; a legenda pede
 // o comentário e o Reels fica marcado pro bot responder "1/2/3" e "1–9".
+// mapa: 'numero:7'|'signo:Câncer' = o vídeo é o "Por dentro do seu mapa"; a
+// legenda é a do formato (lib/reelsMapa.js), com a contagem real de mapas.
 // O workflow do GitHub subiu o MP4 no bucket: cria o Reels no Instagram com a
 // URL pública do vídeo (share_to_feed). Responde assim que o Instagram aceita
 // o vídeo; a publicação, que sai quando o Instagram termina de processar, é
@@ -28,7 +30,7 @@ export async function POST(request) {
   const supabase = createClient(url, key, { auth: { persistSession: false } });
 
   try {
-    const r = await publicarReelsDoArquivo({ supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, interativo: typeof body.interativo === 'string' ? body.interativo : null });
+    const r = await publicarReelsDoArquivo({ supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null });
     if (r.ok) after(() => avancarReels({ supabase, esperarMs: 240000 }).catch((e) => console.error('❌ reels/avançar:', e.message)));
     return NextResponse.json(r);
   } catch (err) {

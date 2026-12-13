@@ -16,7 +16,7 @@ import { dadosDoDia, reservaDoDia, validarConteudo } from '../lib/social.js';
 const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'] };
 class Q {
   constructor(db, t) { Object.assign(this, { db, t, f: [], op: 'select', unico: false }); }
-  select() { return this; }
+  select(_, o = {}) { this.head = !!o.head; return this; }
   insert(row) { this.op = 'insert'; this.row = row; return this; }
   update(v) { this.op = 'update'; this.vals = v; return this; }
   upsert(row, o = {}) { this.op = 'upsert'; this.row = row; this.ign = o.ignoreDuplicates; return this; }
@@ -27,6 +27,7 @@ class Q {
   lt(c, v) { this.f.push((r) => r[c] < v); return this; }
   gte(c, v) { this.f.push((r) => r[c] >= v); return this; }
   or(expr) {
+    if (expr === 'origem.is.null,origem.neq.teste') { this.f.push((r) => r.origem == null || r.origem !== 'teste'); return this; }
     const m = /^status\.eq\.erro,and\(status\.eq\.enviando,updated_at\.lt\.(.+)\)$/.exec(expr);
     assert.ok(m, `or() inesperado: ${expr}`);
     this.f.push((r) => r.status === 'erro' || (r.status === 'enviando' && r.updated_at < m[1]));
@@ -52,6 +53,7 @@ class Q {
       return { data: null, error: null };
     }
     const achados = tab.filter((r) => this.f.every((fn) => fn(r)));
+    if (this.head) return { data: null, count: achados.length, error: null };
     if (this.op === 'delete') { this.db[this.t] = tab.filter((r) => !achados.includes(r)); return { data: null, error: null }; }
     if (this.op === 'update') { for (const r of achados) Object.assign(r, this.vals); return { data: achados.map((r) => ({ ...r })), error: null }; }
     return { data: this.unico ? (achados[0] || null) : achados.map((r) => JSON.parse(JSON.stringify(r))), error: null };
@@ -1482,4 +1484,87 @@ test('desempenho dos Reels: média por dia da semana (segunda primeiro) e format
   assert.equal(r2.reels, 0);
   assert.match(r2.erro, /permission/);
   assert.ok(chamadas.insights.length <= 5, 'sem permissão, para no 1º lote');
+});
+
+test('"Por dentro do seu mapa": domingo com a chave = trabalho de 15s com o item da semana; publicar usa a legenda com a contagem real', async () => {
+  process.env.SOCIAL_REELS = 'on';
+  process.env.SOCIAL_AUTOMACAO = 'instagram';
+  process.env.SOCIAL_REELS_MAPA = 'on';
+  process.env.TEST_EMAILS = 'teste@exemplo.com';
+  try {
+    const db = { ...novoDb(), storage: { reels: new Set() } };
+    // a série da semana: número 7 na segunda, Câncer na terça
+    db.social_conteudos.push(
+      { data: '2026-12-14', tema: 'numero', item: '7', conteudo: { legenda: {} } },
+      { data: '2026-12-15', tema: 'ponto_cego', item: 'Câncer', conteudo: { legenda: {} } },
+    );
+    // 1.753 mapas: 2 compras de teste e 1 quiz de e-mail de teste ficam fora = 1.750
+    db.analises = [
+      ...Array.from({ length: 1750 }, (_, i) => ({ id: `a${i}`, email: `p${i}@x.com`, origem: i % 3 ? null : 'venda' })),
+      { id: 't1', email: 'a@x.com', origem: 'teste' }, { id: 't2', email: 'b@x.com', origem: 'teste' },
+      { id: 't3', email: 'teste@exemplo.com', origem: null },
+    ];
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+
+    const t = await trabalhoDoReels({ supabase: sb, data: '2026-12-20', baseUrl: BASE, segredo: 'segredo' });
+    assert.equal(t.mapa, 'numero:7');
+    assert.equal(t.duracao, 15);
+    assert.equal(t.narrado, false);
+    const pag = new URL(t.pagina);
+    assert.equal(pag.searchParams.get('n'), '3');
+    assert.equal(pag.searchParams.get('m'), 'numero:7');
+    const versao = db.social_conteudos.find((c) => c.data === '2026-12-20').versao;
+    const indice = db.social_conteudos.find((c) => c.data === '2026-12-20').indice;
+    assert.ok(conferirAssinatura({ data: '2026-12-20', formato: 'reels-mapa', indice, v: versao, visual: 'numero:7', t: pag.searchParams.get('t') }, 'segredo'));
+    // o item não pode ser trocado na URL sem quebrar a assinatura
+    assert.equal(conferirAssinatura({ data: '2026-12-20', formato: 'reels-mapa', indice, v: versao, visual: 'numero:8', t: pag.searchParams.get('t') }, 'segredo'), false);
+
+    // falhou lá no GitHub: &semmapa=1 = o formato de sempre do domingo (aqui, o card)
+    const t2 = await trabalhoDoReels({ supabase: sb, data: '2026-12-20', baseUrl: BASE, segredo: 'segredo', semMapa: true });
+    assert.equal(t2.mapa, undefined);
+    assert.equal(t2.duracao, 9);
+    // segunda-feira nunca é o mapa
+    assert.equal((await trabalhoDoReels({ supabase: sb, data: '2026-12-21', baseUrl: BASE, segredo: 'segredo' })).mapa, undefined);
+
+    db.storage.reels.add(t.upload.caminho);
+    await assert.rejects(publicarReelsDoArquivo({ supabase: sb, data: '2026-12-20', caminho: t.upload.caminho, mapa: 'numero:99' }), /inválido/);
+    const r = await publicarReelsDoArquivo({ supabase: sb, data: '2026-12-20', caminho: t.upload.caminho, mapa: 'numero:7' });
+    assert.ok(r.ok);
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.match(c.legenda, /^Número de vida 7\? Olha como fica um mapa assim por dentro\./);
+    assert.match(c.legenda, /Mais de 1\.700 mapas já foram feitos no site\./);
+    assert.match(c.legenda, /perfil é fictício/);
+    assert.match(c.legenda, /Seu mapa é grátis: link na bio\./);
+    assert.equal(db.social_posts.find((p) => p.data === '2026-12-20' && p.tipo === 'reels').formato, 'mapa');
+  } finally {
+    for (const k of ['SOCIAL_REELS', 'SOCIAL_AUTOMACAO', 'SOCIAL_REELS_MAPA', 'TEST_EMAILS']) delete process.env[k];
+    bancoAtual = null;
+  }
+});
+
+test('"Por dentro do seu mapa": chave desligada, o domingo segue no formato de sempre; sem a contagem, a legenda sai sem número', async () => {
+  process.env.SOCIAL_REELS = 'on';
+  process.env.SOCIAL_AUTOMACAO = 'instagram';
+  try {
+    const db = { ...novoDb(), storage: { reels: new Set() } };
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const t = await trabalhoDoReels({ supabase: sb, data: '2026-12-20', baseUrl: BASE, segredo: 'segredo' });
+    assert.equal(t.mapa, undefined);
+    assert.equal(t.duracao, 9);
+    // prévia pedida com formato=mapa funciona com a chave desligada; sem a série no banco, o item sai do sorteio da data
+    const p = await trabalhoDoReels({ supabase: sb, data: '2026-12-20', baseUrl: BASE, segredo: 'segredo', previa: true, formato: 'mapa' });
+    assert.match(p.mapa, /^(numero|signo):/);
+    // sem a tabela analises (contagem falha): sem a frase da prova social
+    db.storage.reels.add(t.upload.caminho);
+    await publicarReelsDoArquivo({ supabase: sb, data: '2026-12-20', caminho: t.upload.caminho, mapa: p.mapa });
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.doesNotMatch(c.legenda, /mapas já foram feitos/);
+    assert.match(c.legenda, /Olha como fica um mapa assim por dentro/);
+  } finally {
+    delete process.env.SOCIAL_REELS;
+    delete process.env.SOCIAL_AUTOMACAO;
+    bancoAtual = null;
+  }
 });
