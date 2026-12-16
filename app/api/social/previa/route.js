@@ -212,7 +212,8 @@ export async function GET(request) {
       <div class="artes">
         <div class="textos">
           <p class="rot">3 ganchos</p><ol class="ganchos">${ganchos}</ol>
-          <p class="rot">O porquê</p><p>${esc(rt.porque)}</p>
+          ${rt.redefinicao ? `<p class="rot">A redefinição (virada)</p><p>${esc(rt.redefinicao)}</p>` : ''}
+          ${rt.porque ? `<p class="rot">O porquê (roteiro antigo)</p><p>${esc(rt.porque)}</p>` : ''}
           ${rt.virada ? `<p class="rot">A virada (roteiro antigo)</p><p>${esc(rt.virada)}</p>` : ''}
           <p class="rot">A prática</p><p>${esc(rt.pratica)}</p>
           <p class="rot">Fechamento (${esc(rt.fechamentoTipo)})</p><p>${esc(rt.fechamento)}</p>

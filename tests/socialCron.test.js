@@ -966,11 +966,10 @@ test('GitHub: sem token o aviso das 12h ensina a configurar; disparo com erro en
 import { TABELA_NARRADOS, caminhoDaPrevia } from '../lib/socialServidor.js';
 import { textoNarrado, duracaoDoVideo, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO } from '../lib/reelsRoteiro.js';
 
-// Roteiro falso que passa nas regras de QUALQUER dia (formato de dez/2026,
+// Roteiro falso que passa nas regras de QUALQUER dia (formato de 16/12/2026,
 // até 20s): o gancho diz o número ou o signo do pedido (identificação, nunca
-// previsão) e o porquê cita o dia universal que o site mandou pra IA.
+// previsão) e a redefinição troca o jeito de ver isso por uma imagem concreta.
 function roteiroDoPedido(usuario) {
-  const n = /"dia_universal": (\d+)/.exec(usuario)?.[1] || '1';
   const numero = /"numero_de_vida": (\d+)/.exec(usuario)?.[1];
   const signo = /"signo": "([^"]+)"/.exec(usuario)?.[1];
   const quem = numero ? `Se você é ${numero}` : `Quem é de ${signo || 'Leão'}`;
@@ -981,9 +980,9 @@ function roteiroDoPedido(usuario) {
   ];
   return {
     ganchos,
-    porque: `A mente evita mostrar o que ainda não entende. E o dia universal ${n} pede parceria.`,
+    redefinicao: 'O que parece travar é maré baixa: o fundo aparece sem pressa nenhuma.',
     pratica: 'Quando a dúvida aparecer hoje, conta ela pra uma pessoa.',
-    legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['Processar por dentro antes de mostrar cansa.', `Dia universal ${n}: um bom dia pra dividir a dúvida.`] },
+    legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['Processar por dentro antes de mostrar cansa.', 'A dúvida guardada é só o fundo aparecendo.'] },
   };
 }
 // IA falsa: post → null (sai a reserva); roteiro → o roteiro acima; revisão → aprova com o gancho 2.
