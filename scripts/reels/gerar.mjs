@@ -36,6 +36,12 @@
 // AAAA-MM-DD; vazio = hoje em Brasília), PREVIA ("sim" = Reels narrado de
 // prévia, salvo como AAAA-MM-DD-previa.mp4 e NUNCA publicado), FORMATO (só com
 // PREVIA: carta, pausa, numero, frase, narrado ou mapa; vazio = o formato do dia).
+// VERCEL_AUTOMATION_BYPASS_SECRET (opcional, secret do repositório): testar
+// contra um preview da Vercel com proteção de deploy (SITE_URL apontando pra
+// lá via o input `site_url` do workflow_dispatch) — segredo gerado em Project
+// Settings → Deployment Protection → "Protection Bypass for Automation",
+// mandado como header em toda chamada à SITE e na navegação do Playwright.
+// Vazio (SITE_URL de produção, sem proteção) não muda nada.
 //
 // Teste local, sem servidor de verdade (só filma e monta):
 //   PAGINA_URL='http://localhost:3000/social/reels/…' SAIDA=/tmp/r.mp4 [TRILHA=/tmp/t.mp3] node gerar.mjs --local
@@ -61,6 +67,12 @@ const DATA = String(process.env.DATA || '').trim();
 const PREVIA = /^(sim|true|1|on)$/i.test(String(process.env.PREVIA || '').trim());
 const FORMATO = String(process.env.FORMATO || '').trim().toLowerCase(); // só na prévia
 const LOCAL = process.argv.includes('--local');
+// Testar contra um preview da Vercel com proteção de deploy (ex.: SITE_URL de
+// uma branch): o segredo de "Protection Bypass for Automation" vai no header
+// em toda chamada à SITE e na navegação do Playwright. Vazio = sem header,
+// como sempre (a produção não tem proteção).
+const BYPASS_VERCEL = process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '';
+const headersBypass = () => (BYPASS_VERCEL ? { 'x-vercel-protection-bypass': BYPASS_VERCEL, 'x-vercel-set-bypass-cookie': 'true' } : {});
 // GITHUB_EVENT_NAME vem do próprio GitHub Actions: 'schedule' = o agendamento
 // de reserva (o site responde `pular` antes das 7h de Brasília);
 // 'workflow_dispatch' = o disparo do site ou a execução manual, sem trava.
@@ -70,7 +82,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 async function api(caminho, { method = 'GET', body } = {}) {
   const res = await fetch(`${SITE}${caminho}`, {
     method,
-    headers: { Authorization: `Bearer ${SEGREDO}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Authorization: `Bearer ${SEGREDO}`, ...headersBypass(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
@@ -86,6 +98,7 @@ async function capturar(pagina, pasta, { narracao = null, duracao = REELS.duraca
   const navegador = await chromium.launch();
   try {
     const p = await navegador.newPage({ viewport: { width: REELS.largura, height: REELS.altura }, deviceScaleFactor: 1 });
+    if (BYPASS_VERCEL) await p.setExtraHTTPHeaders(headersBypass());
     // aviso de cookies respondido "só o essencial": sem medição, sem banner
     await p.addInitScript(() => { try { localStorage.setItem('ic_consent', 'nao'); } catch { /* */ } });
     const url = `${pagina}${pagina.includes('?') ? '&' : '?'}captura=1`;
