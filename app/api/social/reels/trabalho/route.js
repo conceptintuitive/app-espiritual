@@ -5,7 +5,11 @@
 // agendada=1: a execução veio do `schedule` do GitHub; antes das 7h de
 // Brasília recebe { pular } (o disparo do site e o manual não mandam isso).
 // previa=1: Reels de prévia (workflow com previa=sim), nunca publicado; o
-// formato é o do rodízio do dia, ou `formato` (carta, pausa, numero, frase, narrado, mapa).
+// formato é o do rodízio do dia, ou `formato` (carta, pausa, numero, frase,
+// narrado, mapa, respira). Com formato=respira, `variacao` (tecnica, jogo,
+// especifica, visualizacao) e `vezes` (nº de vezes anteriores, pro gancho)
+// forçam um teste específico; sem eles, a variação da semana e a contagem
+// real do banco.
 // Com SOCIAL_REELS_NARRADO=on ou SOCIAL_REELS_INTERATIVO=on, gera o roteiro e
 // a narração aqui se faltarem (IA + ElevenLabs, por isso maxDuration 300).
 // Chamado pelo workflow do GitHub (scripts/reels/gerar.mjs): devolve a página
@@ -18,6 +22,7 @@ import { createClient } from '@supabase/supabase-js';
 import { hojeBrasilia, dataValida } from '@/lib/social';
 import { trabalhoDoReels } from '@/lib/socialServidor';
 import { getBaseUrl } from '@/lib/baseUrl';
+import { VARIACOES_RESPIRA } from '@/lib/reelsRespira';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,8 +45,10 @@ export async function GET(request) {
     const semMapa = searchParams.get('semmapa') === '1';
     const previa = searchParams.get('previa') === '1';
     const agendada = searchParams.get('agendada') === '1';
-    const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
-    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
+    const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa', 'respira'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
+    const variacao = VARIACOES_RESPIRA.includes(searchParams.get('variacao')) ? searchParams.get('variacao') : null;
+    const vezes = /^\d{1,3}$/.test(searchParams.get('vezes') || '') ? Number(searchParams.get('vezes')) : null;
+    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, previa, formato, variacao, vezes, agendada }), { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('❌ reels/trabalho:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });

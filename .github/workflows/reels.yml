@@ -17,6 +17,10 @@
 # "Frase do dia" (a voz lê a frase da tabela fixa, o "Hoje, …" e a chamada).
 # Com SOCIAL_REELS_MAPA=on, o domingo é o "Por dentro do seu mapa" (15s, sem
 # voz, perfil fictício); falha nele = o formato de sempre do domingo.
+# Com SOCIAL_REELS_RESPIRA=on, a quinta é o "Respira" (micro-meditação
+# guiada, lib/reelsRespira.js); falha nele = o narrado. Na prévia com
+# formato=respira, `variacao` e `vezes` forçam um teste específico (vazio = a
+# variação da semana e a contagem real do banco).
 # Quem dispara de verdade é o site (nov/2026): o cron de hora em hora
 # (/api/cron/social-hora, cron-job.org) chama o workflow_dispatch a partir das
 # 7h se o Reels do dia ainda não saiu (GITHUB_TOKEN_REELS na Vercel; ver
@@ -50,7 +54,17 @@ on:
         required: false
         default: ''
         type: choice
-        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa']
+        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa', 'respira']
+      variacao:
+        description: 'Só na prévia com formato=respira: qual variação (vazio = a da semana)'
+        required: false
+        default: ''
+        type: choice
+        options: ['', 'tecnica', 'jogo', 'especifica', 'visualizacao']
+      vezes:
+        description: 'Só na prévia com formato=respira: nº de vezes anteriores, pro gancho (vazio = a contagem real do banco)'
+        required: false
+        default: ''
       site_url:
         description: 'Testar contra outra URL (ex.: preview da Vercel de uma branch). Vazio = a SITE_URL de sempre (produção). Produção nunca muda.'
         required: false
@@ -95,6 +109,8 @@ jobs:
           DATA: ${{ inputs.data }}
           PREVIA: ${{ inputs.previa }}
           FORMATO: ${{ inputs.formato }}
+          VARIACAO: ${{ inputs.variacao }}
+          VEZES: ${{ inputs.vezes }}
           # Preview da Vercel com proteção de deploy: segredo gerado em Project
           # Settings → Deployment Protection → "Protection Bypass for
           # Automation". Vazio (SITE_URL de produção, sem proteção) = sem efeito.
