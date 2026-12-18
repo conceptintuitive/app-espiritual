@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   VARIACOES_RESPIRA, variacaoDaSemana, TECNICAS, tecnicaDaSemana, SITUACOES_RESPIRA, situacaoDaSemana, CORES_RESPIRA,
-  problemasDeSaudeRespira, roteiroRespira, textoDoRoteiroRespira, validarRespira, linhaDoTempoRespira, cenaRespiraCirculo,
-  legendaRespira, hashtagsRespira, HASHTAGS_RESPIRA_FIXAS,
+  GANCHOS_RESPIRA, indiceDoGancho, problemasDeSaudeRespira, roteiroRespira, textoDoRoteiroRespira, validarRespira,
+  linhaDoTempoRespira, cenaRespiraCirculo, legendaRespira, hashtagsRespira, HASHTAGS_RESPIRA_FIXAS,
 } from '../lib/reelsRespira.js';
 import { FALA_MAPA, contarPalavras } from '../lib/reelsRoteiro.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
@@ -47,60 +47,95 @@ test('SAUDE_RESPIRA_RE: pega cura/trata/ansiedade/insônia/cortisol/sistema nerv
 
 const ctx = { problemasDoTexto: problemasDoPostSocial };
 
-test('roteiro "tecnica": gancho (nome falado por extenso) + fases da técnica da semana + fechamento com FALA_MAPA; passa na validação', () => {
-  const r = roteiroRespira('2026-01-05', 'tecnica');
-  const tecnica = TECNICAS.find((t) => t.id === r.tecnica);
+test('indiceDoGancho: alterna 0/1 a cada vez que a variação sai', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map(indiceDoGancho), [0, 1, 0, 1, 0]);
+});
+
+test('roteiro "tecnica": gancho (um dos 2, alternando) + apresenta a técnica por extenso + fases da semana + FALA_MAPA; passa na validação', () => {
+  const r0 = roteiroRespira('2026-01-05', 'tecnica', { vezesAnteriores: 0 });
+  const r1 = roteiroRespira('2026-01-05', 'tecnica', { vezesAnteriores: 1 });
+  assert.equal(r0.gancho, GANCHOS_RESPIRA.tecnica[0]);
+  assert.equal(r1.gancho, GANCHOS_RESPIRA.tecnica[1]);
+  assert.notEqual(r0.gancho, r1.gancho);
+  const tecnica = TECNICAS.find((t) => t.id === r0.tecnica);
   assert.ok(tecnica, 'a técnica do roteiro existe na tabela');
-  assert.equal(r.segmentos[0].id, 'gancho');
-  assert.equal(r.segmentos[0].partes[0].texto, tecnica.ganchoFalado);
-  assert.ok(!/\d-\d/.test(r.segmentos[0].partes[0].texto), 'nunca número com traço na fala');
-  const fases = r.segmentos.filter((s) => /^f_c\d+_\d+_/.test(s.id));
+  assert.equal(r0.segmentos[0].id, 'gancho');
+  assert.equal(r0.segmentos[0].partes[0].texto, r0.gancho);
+  assert.equal(r0.segmentos[1].id, 'apresenta');
+  assert.equal(r0.segmentos[1].partes[0].texto, tecnica.apresentacaoFalada);
+  assert.ok(!/\d-\d/.test(textoDoRoteiroRespira(r0)), 'nunca número com traço na fala');
+  const fases = r0.segmentos.filter((s) => /^f_c\d+_\d+_/.test(s.id));
   assert.equal(fases.length, tecnica.ciclos * tecnica.fases.length);
   assert.deepEqual(fases.slice(0, tecnica.fases.length).map((s) => s.partes[0].texto), tecnica.fases.map((f) => ({ inspira: 'Inspira.', segura: 'Segura.', solta: 'Solta.' }[f.fase])));
-  assert.equal(r.segmentos.at(-1).partes.at(-1).texto, FALA_MAPA);
-  const v = validarRespira(r, ctx);
-  assert.ok(v.ok, v.problemas.join('; '));
+  assert.equal(r0.segmentos.at(-1).partes.at(-1).texto, FALA_MAPA);
+  for (const r of [r0, r1]) {
+    const v = validarRespira(r, ctx);
+    assert.ok(v.ok, v.problemas.join('; '));
+  }
 });
 
-test('roteiro "jogo": padrão leve (4/2/4), nunca mais de 4s de pausa, 3 ciclos, fecho "Comenta: conseguiu?"', () => {
-  const r = roteiroRespira('2026-12-21', 'jogo');
-  assert.equal(r.fechamento, 'Comenta: conseguiu?');
-  const fases = r.segmentos.filter((s) => /^f_c\d+_\d+_/.test(s.id));
+test('roteiro "jogo": gancho alterna, padrão leve (4/2/4), nunca mais de 4s de pausa, 3 ciclos, fecho "Comenta: conseguiu?"', () => {
+  const r0 = roteiroRespira('2026-12-21', 'jogo', { vezesAnteriores: 0 });
+  const r1 = roteiroRespira('2026-12-21', 'jogo', { vezesAnteriores: 1 });
+  assert.equal(r0.gancho, GANCHOS_RESPIRA.jogo[0]);
+  assert.equal(r1.gancho, GANCHOS_RESPIRA.jogo[1]);
+  assert.equal(r0.fechamento, 'Comenta: conseguiu?');
+  const fases = r0.segmentos.filter((s) => /^f_c\d+_\d+_/.test(s.id));
   assert.equal(fases.length, 9); // 3 ciclos × 3 fases
-  assert.deepEqual(r.cena.fases.map((f) => f.seg), [4, 2, 4]);
-  assert.ok(r.cena.fases.every((f) => f.seg <= 4), 'nunca mais de 4s de pausa');
-  const v = validarRespira(r, ctx);
-  assert.ok(v.ok, v.problemas.join('; '));
-  assert.ok(textoDoRoteiroRespira(r).endsWith('Comenta: conseguiu?'));
+  assert.deepEqual(r0.cena.fases.map((f) => f.seg), [4, 2, 4]);
+  assert.ok(r0.cena.fases.every((f) => f.seg <= 4), 'nunca mais de 4s de pausa');
+  for (const r of [r0, r1]) {
+    const v = validarRespira(r, ctx);
+    assert.ok(v.ok, v.problemas.join('; '));
+    assert.ok(textoDoRoteiroRespira(r).endsWith('Comenta: conseguiu?'));
+  }
 });
 
-test('roteiro "especifica": situação da semana + 2 respirações guiadas, tom leve, sem diagnóstico', () => {
+test('roteiro "especifica": a situação da semana é o próprio gancho (2ª pessoa, presente) + 2 respirações guiadas, sem diagnóstico', () => {
   const r = roteiroRespira('2026-12-21', 'especifica');
-  assert.ok(r.segmentos[0].partes[0].texto.startsWith('30 segundos pra quem'));
+  assert.equal(r.gancho, r.cena.situacao);
+  assert.equal(r.segmentos[0].partes[0].texto, r.cena.situacao);
+  assert.ok(r.cena.situacao.startsWith('Você'), r.cena.situacao);
   assert.equal(r.cena.ciclos, 2);
   const v = validarRespira(r, ctx);
   assert.ok(v.ok, v.problemas.join('; '));
 });
 
-test('roteiro "visualizacao": 2 respirações + revelação das 3 cores como reflexo, nunca previsão; fecho pede a cor', () => {
-  const r = roteiroRespira('2026-12-21', 'visualizacao');
-  const texto = textoDoRoteiroRespira(r);
-  assert.ok(texto.includes('Qual cor apareceu primeiro?'));
-  assert.ok(texto.includes('é reflexo, não resposta'));
-  for (const c of CORES_RESPIRA) assert.ok(texto.includes(c.cor));
-  assert.ok(texto.endsWith('Comenta a cor que apareceu pra você.'));
-  const v = validarRespira(r, ctx);
-  assert.ok(v.ok, v.problemas.join('; '));
+test('roteiro "visualizacao": gancho alterna; o gancho 2 já convida e pula o convite/pergunta repetidos; revelação sempre com as 3 cores como reflexo', () => {
+  const r0 = roteiroRespira('2026-12-21', 'visualizacao', { vezesAnteriores: 0 });
+  const r1 = roteiroRespira('2026-12-21', 'visualizacao', { vezesAnteriores: 1 });
+  assert.equal(r0.gancho, GANCHOS_RESPIRA.visualizacao[0]);
+  assert.equal(r1.gancho, GANCHOS_RESPIRA.visualizacao[1]);
+  const t0 = textoDoRoteiroRespira(r0);
+  const t1 = textoDoRoteiroRespira(r1);
+  assert.ok(t0.includes('Qual cor apareceu primeiro?'), 'gancho 1 não convida sozinho: precisa do pedido separado');
+  assert.ok(!t1.includes('Qual cor apareceu primeiro?'), 'gancho 2 já perguntou a cor: não repete');
+  assert.ok(!t1.includes('Respira comigo'), 'gancho 2 já convidou a respirar: não repete o pedido');
+  for (const texto of [t0, t1]) {
+    assert.ok(texto.includes('é reflexo, não resposta'));
+    for (const c of CORES_RESPIRA) assert.ok(texto.includes(c.cor));
+    assert.ok(texto.endsWith('Comenta a cor que apareceu pra você.'));
+  }
+  for (const r of [r0, r1]) {
+    const v = validarRespira(r, ctx);
+    assert.ok(v.ok, v.problemas.join('; '));
+  }
 });
 
-test('todas as situações e as 3 técnicas passam nas regras da marca e no detector de saúde (fora da contagem de palavras, que vale pro roteiro inteiro)', () => {
+test('os 2 ganchos de cada variação, a apresentação de cada técnica e todas as situações passam nas regras da marca e no detector de saúde', () => {
   const semContagem = (texto) => [...problemasDeSaudeRespira(texto), ...problemasDoPostSocial(texto)];
+  for (const lista of Object.values(GANCHOS_RESPIRA)) {
+    for (const g of lista) {
+      const problemas = semContagem(g);
+      assert.deepEqual(problemas, [], `${g}: ${problemas.join('; ')}`);
+    }
+  }
   for (const s of SITUACOES_RESPIRA) {
-    const problemas = semContagem(`30 segundos ${s}.`);
+    const problemas = semContagem(s);
     assert.deepEqual(problemas, [], `${s}: ${problemas.join('; ')}`);
   }
   for (const t of TECNICAS) {
-    const problemas = semContagem(t.ganchoFalado);
+    const problemas = semContagem(t.apresentacaoFalada);
     assert.deepEqual(problemas, [], `${t.id}: ${problemas.join('; ')}`);
   }
 });
@@ -147,10 +182,32 @@ test('linha do tempo: as fases de respiração têm início e fim reais (não a 
   assert.equal(cenaRespiraCirculo(linha.eventos, -1).fase, null, 'antes de tudo, fora de fase');
 });
 
-test('legenda: gancho = o mesmo da fala, hashtags fixas primeiro, TikTok sem bot termina em "Link no perfil"', () => {
+test('círculo: já respira desde o quadro 0 (contínuo, antes da 1ª fase real sincronizada com a fala)', () => {
+  const r = roteiroRespira('2026-12-21', 'jogo');
+  const narrados = r.segmentos.map(narrarFalso);
+  const linha = linhaDoTempoRespira(r, narrados);
+  const primeira = linha.eventos.fases[0];
+  assert.ok(primeira.ini > 0, 'a 1ª fase real só começa depois do gancho falado');
+  // sem fasesPadrao: continua null antes da 1ª fase (comportamento de sempre)
+  assert.equal(cenaRespiraCirculo(linha.eventos, 0, null).fase, null);
+  // com fasesPadrao (r.cena.fases): já respira no quadro 0 (inspira, progresso 0 = começando a crescer)
+  const c0 = cenaRespiraCirculo(linha.eventos, 0, r.cena.fases);
+  assert.equal(c0.fase, 'inspira');
+  assert.equal(c0.progresso, 0);
+  assert.ok(c0.continuo, 'marcado como o ciclo contínuo, não a fase real');
+  const meio = cenaRespiraCirculo(linha.eventos, 2, r.cena.fases); // 2s: metade do inspira de 4s
+  assert.equal(meio.fase, 'inspira');
+  assert.ok(meio.progresso > 0.3 && meio.progresso < 0.7);
+  // na 1ª fase real, o contínuo some e vale a marca de verdade
+  const real = cenaRespiraCirculo(linha.eventos, primeira.ini, r.cena.fases);
+  assert.equal(real.fase, primeira.fase);
+  assert.ok(!real.continuo);
+});
+
+test('legenda: gancho = o mesmo da fala (a capa é sempre o gancho da vez), hashtags fixas primeiro, TikTok sem bot termina em "Link no perfil"', () => {
   const jogo = roteiroRespira('2026-12-21', 'jogo');
   const comBot = legendaRespira(jogo, { comBot: true });
-  assert.equal(comBot.gancho, 'Consegue acompanhar o círculo 3 vezes sem se perder?');
+  assert.equal(comBot.gancho, jogo.gancho);
   assert.ok(comBot.pedeComentario);
   const semBot = legendaRespira(jogo, { comBot: false });
   assert.equal(semBot.cta, 'Link no perfil.');
