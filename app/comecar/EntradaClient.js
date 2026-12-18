@@ -153,6 +153,7 @@ function Frase({ conteudo }) {
 function Narrado({ conteudo }) {
   return (
     <div className={c.bloco}>
+      {conteudo.redefinicao && <p className={c.virada}>{conteudo.redefinicao}</p>}
       {conteudo.porque && <p className={c.texto}>{conteudo.porque}</p>}
       {conteudo.virada && <p className={c.virada}>{conteudo.virada}</p>}
       <p className={c.rotulo}>Pra hoje</p>

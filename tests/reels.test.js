@@ -90,7 +90,7 @@ test('trilhas do repositório: arquivos existem, rodízio pelo dia, SOCIAL_TRILH
 import {
   contarPalavras, fechamentoDoDia, FECHAMENTOS, ancorasDoDia, praticaTemGatilho, textoNarrado, normalizarRoteiro, validarRoteiro,
   palavrasDoAlinhamento, blocosDaLegenda, legendaNoTempo, duracaoDoVideo, PALAVRAS_MIN, PALAVRAS_MAX, BLOCOS_NARRADO,
-  ganchoNomeiaAssunto, GANCHO_MAX_PALAVRAS, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO, FALA_MAPA,
+  ganchoNomeiaAssunto, GANCHO_MAX_PALAVRAS, DURACAO_MAX_NARRADO, VERSAO_ROTEIRO, FALA_MAPA, cruzamentoGenerico,
 } from '../lib/reelsRoteiro.js';
 import { problemasDoPostSocial, ganchoEhPrevisao, CHECKLIST_REVISAO_REELS } from '../lib/socialEditorial.js';
 import { gerarRoteiroReels, lerRevisaoRoteiro, assuntoDoRoteiro } from '../lib/socialIA.js';
@@ -105,11 +105,11 @@ const brutoBom = (ajuste = (x) => x) => ajuste({
     'Se você é 7, pede ajuda só quando já pensou em tudo.',
     'O 7 guarda a dúvida até ela virar silêncio.',
   ],
-  porque: 'A mente evita mostrar o que ainda não entende. E o dia universal 2 pede parceria.',
+  redefinicao: 'O que parece travar é maré baixa: o fundo aparece pra quem for paciente.',
   pratica: 'Quando a dúvida aparecer hoje, conta ela pra uma pessoa.',
-  legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['O 7 processa por dentro antes de mostrar.', 'Dia universal 2: um bom dia pra dividir a dúvida.'] },
+  legenda: { gancho: 'ignorado: a 1ª linha é sempre o gancho falado', texto: ['O 7 processa por dentro antes de mostrar.', 'A dúvida guardada é o fundo aparecendo.'] },
 });
-const ctx = { energia: DADOS_26.energia, problemasDoTexto: problemasDoPostSocial, assunto: assuntoDoRoteiro(DADOS_26), ehPrevisao: ganchoEhPrevisao };
+const ctx = { problemasDoTexto: problemasDoPostSocial, assunto: assuntoDoRoteiro(DADOS_26), ehPrevisao: ganchoEhPrevisao };
 
 test('narrado: contagem de palavras; fechamento "Comenta MAPA" com o bot, salvar/mandar sem', () => {
   assert.equal(contarPalavras('Hoje é dia universal 2 — e a Lua, cheia.'), 9);
@@ -138,22 +138,24 @@ test('narrado: prática precisa de gatilho + ação; âncora no dado do dia', ()
   assert.ok(!ok('Hoje o universo pede calma.'));
 });
 
-test('narrado (dez/2026): até 20s; gancho = 1ª frase falada = capa = 1ª linha da legenda; sem virada', () => {
+test('narrado (16/12/2026): até 20s; gancho = 1ª frase falada = capa = 1ª linha da legenda; redefinição (virada) no lugar do porquê', () => {
   assert.equal(DURACAO_MAX_NARRADO, 20);
   assert.ok(PALAVRAS_MAX <= 46, 'cabe em 20s com a voz do ElevenLabs');
   const r = normalizarRoteiro(brutoBom(), { fechamento: SALVA, escolhido: 1 });
   assert.equal(r.versao, VERSAO_ROTEIRO);
   assert.equal(r.gancho, brutoBom().ganchos[1]);
   assert.equal(r.legenda.gancho, r.gancho, 'a 1ª linha da legenda é o gancho falado');
-  assert.equal(r.virada, undefined);
+  assert.equal(r.porque, undefined, 'o campo antigo não existe mais');
+  assert.equal(r.virada, undefined, 'não é um campo separado: a virada é a própria redefinição');
   assert.equal(r.fechamento, FECHAMENTOS.salva);
   const v = validarRoteiro(r, ctx);
   assert.ok(v.ok, v.problemas.join('; '));
   assert.ok(v.palavras >= PALAVRAS_MIN && v.palavras <= PALAVRAS_MAX, `${v.palavras}`);
   const texto = textoNarrado(r);
   assert.ok(texto.startsWith(r.gancho) && texto.endsWith(FECHAMENTOS.salva));
+  assert.ok(texto.includes(r.redefinicao), 'a redefinição entra no texto falado, no lugar do porquê');
   // travessão vira dois-pontos
-  assert.doesNotMatch(normalizarRoteiro(brutoBom((b) => { b.porque = 'A mente evita mostrar — e o dia universal 2 pede parceria.'; return b; }), { fechamento: SALVA }).porque, /—/);
+  assert.doesNotMatch(normalizarRoteiro(brutoBom((b) => { b.redefinicao = 'O que trava — na verdade é maré baixa.'; return b; }), { fechamento: SALVA }).redefinicao, /—/);
 });
 
 test('narrado: o gancho diz o assunto (número por algarismo ou extenso, signo) e nunca abre com previsão', () => {
@@ -169,18 +171,28 @@ test('narrado: o gancho diz o assunto (número por algarismo ou extenso, signo) 
   assert.ok(!ganchoEhPrevisao('Quando a dúvida aparecer hoje, conta pra alguém.'));
 });
 
-test('narrado: validação pega pergunta, previsão, sem assunto, gancho longo, prática sem gatilho, sem âncora, tamanho e proibidos', () => {
+test('narrado: validação pega pergunta, previsão, sem assunto, gancho longo, prática sem gatilho, redefinição faltando, tamanho e proibidos', () => {
   const problemas = (ajuste) => validarRoteiro(normalizarRoteiro(brutoBom(ajuste), { fechamento: SALVA }), ctx).problemas.join(' | ');
   assert.match(problemas((b) => { b.ganchos[0] = 'Número 7, você divide a dúvida com quem?'; return b; }), /gancho 1 é pergunta/);
   assert.match(problemas((b) => { b.ganchos[1] = 'Hoje alguém vai pedir um conselho pro 7.'; return b; }), /gancho 2 é previsão/);
   assert.match(problemas((b) => { b.ganchos[2] = 'Você guarda a dúvida até ela virar silêncio.'; return b; }), /gancho 3 não diz o assunto/);
   assert.match(problemas((b) => { b.ganchos[0] = 'Se você é 7, pensa em tudo antes, guarda pra você e só depois de muito tempo fala.'; return b; }), new RegExp(`gancho 1 longo \\(\\d+ palavras; máximo ${GANCHO_MAX_PALAVRAS}\\)`));
   assert.match(problemas((b) => { b.pratica = 'Respire fundo e diga que vai pensar com calma antes.'; return b; }), /prática sem gatilho/);
-  assert.match(problemas((b) => { b.porque = b.porque.replace('o dia universal 2', 'o dia'); return b; }), /não cita nenhum dado do dia/);
-  assert.match(problemas((b) => { b.porque += ' E isso se repete muito em quem vive cuidando de todo mundo ao redor sem parar nunca.'; return b; }), /palavras no total/);
-  assert.match(problemas((b) => { b.porque = 'Talvez a mente evite mostrar o que não entende. E o dia universal 2 pede parceria.'; return b; }), /hedge no texto falado/);
-  assert.match(problemas((b) => { b.porque = 'O número define quem você é. E o dia universal 2 pede parceria.'; return b; }), /determinismo/);
+  assert.match(problemas((b) => { b.redefinicao = ''; return b; }), /faltou redefinicao/);
+  assert.match(problemas((b) => { b.redefinicao += ' E isso se repete muito em quem vive cuidando de todo mundo ao redor sem parar nunca.'; return b; }), /palavras no total/);
+  assert.match(problemas((b) => { b.redefinicao = 'Talvez isso seja só maré baixa, nada mais que isso.'; return b; }), /hedge no texto falado/);
+  assert.match(problemas((b) => { b.redefinicao = 'O número define quem você é, sem deixar espaço pra mudar.'; return b; }), /determinismo/);
+  assert.match(problemas((b) => { b.redefinicao = 'A demora do 7 é um poço enchendo: o Kin confirma essa profundidade.'; return b; }), /cruzamento de sistema genérico na redefinição/);
+  assert.match(problemas((b) => { b.legenda.texto[0] = 'A astrologia chinesa confirma o mesmo peso.'; return b; }), /cruzamento de sistema genérico na legenda/);
   assert.match(problemas((b) => { b.ganchos = b.ganchos.slice(0, 2); return b; }), /3 ganchos/);
+});
+
+test('narrado (16/12/2026): cruzar sistema é opcional; "confirma"/"diz o mesmo" sem dizer o que o sistema mostra é reprovado', () => {
+  assert.ok(cruzamentoGenerico('O Kin confirma essa profundidade.'));
+  assert.ok(cruzamentoGenerico('Numerologia e astrologia chinesa dizem o mesmo.'));
+  assert.ok(cruzamentoGenerico('O anjo destes dias aponta na mesma direção.'));
+  assert.ok(!cruzamentoGenerico('O Kin de hoje é regido pela Lua, que também pede pausa.'), 'cruzamento com conteúdo concreto não é reprovado');
+  assert.ok(!cruzamentoGenerico('A demora do 7 é um poço enchendo.'), 'sem cruzar sistema nenhum, passa');
 });
 
 // alinhamento falso: cada caractere dura 0,05s
