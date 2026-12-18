@@ -78,8 +78,11 @@ test('conteudoDoBloco: os mesmos textos do Reel e do bot, só os do post', () =>
   assert.equal(frase.frase, fraseDoDia(HOJE).frase);
   assert.match(frase.credito, /^— /);
   assert.equal(conteudoDoBloco({ data: '2026-11-26', formato: 'narrado' }, FONTES), null, 'sem roteiro, sem bloco');
-  const roteiro = { gancho: 'Hoje alguém vai te interromper.', porque: 'x', virada: 'y', pratica: 'Quando acontecer hoje, respira.' };
-  assert.deepEqual(conteudoDoBloco({ data: '2026-11-26', formato: 'narrado' }, { ...FONTES, roteiros: { '2026-11-26': roteiro } }), roteiro);
+  const roteiro = { gancho: 'Ano 7 pede desacelerar, não correr mais.', redefinicao: 'x', pratica: 'Quando acontecer hoje, respira.' };
+  assert.deepEqual(conteudoDoBloco({ data: '2026-11-26', formato: 'narrado' }, { ...FONTES, roteiros: { '2026-11-26': roteiro } }), { ...roteiro, porque: undefined, virada: undefined });
+  // roteiro antigo (porque/virada, sem redefinicao): continua passando pro navegador
+  const antigo = { gancho: 'Hoje alguém vai te interromper.', porque: 'x', virada: 'y', pratica: 'Quando acontecer hoje, respira.' };
+  assert.deepEqual(conteudoDoBloco({ data: '2026-11-27', formato: 'narrado' }, { ...FONTES, roteiros: { '2026-11-27': antigo } }), { ...antigo, redefinicao: undefined });
   // só strings e números: vai como prop pro navegador
   assert.doesNotThrow(() => JSON.stringify(carta));
 });
