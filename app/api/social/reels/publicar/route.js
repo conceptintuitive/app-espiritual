@@ -1,4 +1,4 @@
-// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa?, caminhoTikTok?, semTikTok? }   (Authorization: Bearer CRON_SECRET)
+// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa?, respira?, caminhoTikTok?, semTikTok? }   (Authorization: Bearer CRON_SECRET)
 // caminhoTikTok: o vídeo cortado antes da chamada falada (lá não tem bot), que
 // vai pro TikTok no lugar do do Instagram; semTikTok: o corte falhou, o TikTok
 // fica sem o vídeo hoje.
@@ -7,6 +7,9 @@
 // o comentário e o Reels fica marcado pro bot responder "1/2/3" e "1–9".
 // mapa: 'numero:7'|'signo:Câncer' = o vídeo é o "Por dentro do seu mapa"; a
 // legenda é a do formato (lib/reelsMapa.js), com a contagem real de mapas.
+// respira: 'tecnica'|'jogo'|'especifica'|'visualizacao' = o vídeo é o
+// "Respira"; a legenda é a do formato (lib/reelsRespira.js) e o Reels fica
+// marcado (publicado_em), pra indiceDoGancho contar certo da próxima vez.
 // O workflow do GitHub subiu o MP4 no bucket: cria o Reels no Instagram com a
 // URL pública do vídeo (share_to_feed). Responde assim que o Instagram aceita
 // o vídeo; a publicação, que sai quando o Instagram termina de processar, é
@@ -36,6 +39,7 @@ export async function POST(request) {
     const r = await publicarReelsDoArquivo({
       supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true,
       interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null,
+      respira: typeof body.respira === 'string' ? body.respira : null,
       caminhoTikTok: typeof body.caminhoTikTok === 'string' ? body.caminhoTikTok : null, semTikTok: body.semTikTok === true,
     });
     if (r.ok) after(() => avancarReels({ supabase, esperarMs: 240000 }).catch((e) => console.error('❌ reels/avançar:', e.message)));

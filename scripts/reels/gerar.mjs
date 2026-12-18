@@ -32,10 +32,17 @@
 // "POR DENTRO DO SEU MAPA" (SOCIAL_REELS_MAPA=on, domingo): o trabalho vem com
 // mapa: 'numero:7'|'signo:Câncer' e duracao: 15, sem narração (só a trilha).
 // Falhou aqui = pede &semmapa=1 (o formato de sempre do domingo).
+// "RESPIRA" (SOCIAL_REELS_RESPIRA=on, quinta, no lugar do narrado): o trabalho
+// vem com respira: 'tecnica'|'jogo'|'especifica'|'visualizacao' e a narração
+// em trechos (vozes), igual ao interativo — mesma filmagem e montagem.
+// Falhou aqui = pede &narrado=1 (o narrado do dia).
 // Variáveis: SITE_URL, CRON_SECRET (secret do repositório), DATA (opcional,
 // AAAA-MM-DD; vazio = hoje em Brasília), PREVIA ("sim" = Reels narrado de
 // prévia, salvo como AAAA-MM-DD-previa.mp4 e NUNCA publicado), FORMATO (só com
-// PREVIA: carta, pausa, numero, frase, narrado ou mapa; vazio = o formato do dia).
+// PREVIA: carta, pausa, numero, frase, narrado, mapa ou respira; vazio = o
+// formato do dia). Com FORMATO=respira: VARIACAO (tecnica, jogo, especifica,
+// visualizacao; vazio = a da semana) e VEZES (nº de vezes anteriores, pro
+// gancho; vazio = a contagem real do banco) forçam um teste específico.
 // VERCEL_AUTOMATION_BYPASS_SECRET (opcional, secret do repositório): testar
 // contra um preview da Vercel com proteção de deploy (SITE_URL apontando pra
 // lá via o input `site_url` do workflow_dispatch) — segredo gerado em Project
@@ -66,6 +73,8 @@ const SEGREDO = process.env.CRON_SECRET || '';
 const DATA = String(process.env.DATA || '').trim();
 const PREVIA = /^(sim|true|1|on)$/i.test(String(process.env.PREVIA || '').trim());
 const FORMATO = String(process.env.FORMATO || '').trim().toLowerCase(); // só na prévia
+const VARIACAO = String(process.env.VARIACAO || '').trim().toLowerCase(); // só na prévia, com FORMATO=respira
+const VEZES = String(process.env.VEZES || '').trim(); // idem
 const LOCAL = process.argv.includes('--local');
 // Testar contra um preview da Vercel com proteção de deploy (ex.: SITE_URL de
 // uma branch): o segredo de "Protection Bypass for Automation" vai no header
@@ -85,7 +94,16 @@ async function api(caminho, { method = 'GET', body } = {}) {
     headers: { Authorization: `Bearer ${SEGREDO}`, ...headersBypass(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const json = await res.json().catch(() => ({}));
+  const texto = await res.text();
+  let json;
+  try {
+    json = JSON.parse(texto);
+  } catch {
+    // resposta não é JSON: normalmente a página de login da Vercel (preview
+    // protegido sem VERCEL_AUTOMATION_BYPASS_SECRET válido) — antes isso
+    // virava {} em silêncio e quebrava mais adiante por outro motivo confuso.
+    throw new Error(`${caminho}: resposta não é JSON (HTTP ${res.status}; a SITE_URL está protegida por SSO da Vercel? falta ou está errado o VERCEL_AUTOMATION_BYPASS_SECRET?) — início: ${texto.slice(0, 200).replace(/\s+/g, ' ')}`);
+  }
   if (!res.ok) throw new Error(`${caminho}: HTTP ${res.status} ${json.error || ''}`.trim());
   return json;
 }
@@ -190,11 +208,13 @@ async function subir(upload, arquivo) {
  * Vídeo do TikTok (dez/2026): o mesmo MP4 cortado antes da chamada falada (lá
  * não tem bot). Devolve os campos pro publicar: { caminhoTikTok } ou, se o
  * corte era preciso e falhou, { semTikTok: true } (o site não manda o vídeo
- * do Instagram pro TikTok).
+ * do Instagram pro TikTok). `trabalho.tiktok` só vem preenchido quando há
+ * algo a fazer; na prévia, só o Respira (comCorteRespira) o preenche, pra dar
+ * pra ouvir/ver a versão cortada antes de ligar a chave — sem publicar nada.
  */
 async function fazerTikTok(trabalho, { pasta, saida }) {
   const tt = trabalho.tiktok;
-  if (!tt || trabalho.previa) return {};
+  if (!tt) return {};
   try {
     if (!tt.upload) throw new Error('o site não mandou a URL de upload do vídeo do TikTok');
     const saidaTt = join(pasta, 'tiktok.mp4');
@@ -215,9 +235,9 @@ async function principal() {
       const pagina = process.env.PAGINA_URL;
       if (!pagina) throw new Error('PAGINA_URL é obrigatória no --local');
       const narracao = process.env.NARRACAO_JSON ? JSON.parse(await readFile(process.env.NARRACAO_JSON, 'utf8')) : null;
-      // interativo: a duração já vem pronta da linha do tempo; narrado: fala + ~1s
+      // interativo/respira: a duração já vem pronta da linha do tempo; narrado: fala + ~1s
       // sem narração: o card (9s) ou, com DURACAO=15, o "Por dentro do seu mapa"
-      const duracao = narracao ? Number(process.env.DURACAO || narracao.duracaoVideo || (narracao.formato ? narracao.duracao : narracao.duracao + 1)) : Number(process.env.DURACAO || REELS.duracao);
+      const duracao = narracao ? Number(process.env.DURACAO || narracao.duracaoVideo || (narracao.formato || narracao.variacao ? narracao.duracao : narracao.duracao + 1)) : Number(process.env.DURACAO || REELS.duracao);
       await capturar(pagina, pasta, { narracao, duracao });
       const trilha = process.env.TRILHA || (process.env.DATA ? await trilhaDoRepositorio(process.env.DATA) : null);
       const vozes = narracao?.vozes?.length
@@ -239,11 +259,13 @@ async function principal() {
     if (DATA) q.set('data', DATA);
     if (PREVIA) q.set('previa', '1');
     if (PREVIA && FORMATO) q.set('formato', FORMATO);
+    if (PREVIA && FORMATO === 'respira' && VARIACAO) q.set('variacao', VARIACAO);
+    if (PREVIA && FORMATO === 'respira' && VEZES) q.set('vezes', VEZES);
     if (AGENDADA) q.set('agendada', '1');
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.respira ? `Respira "${t.respira}", ${t.duracao.toFixed(1)}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -276,11 +298,11 @@ async function principal() {
     while (trabalho.narrado && !feito) {
       try {
         await fazerNarrado(trabalho, { pasta, trilha, saida });
-        feito = trabalho.interativo ? 'interativo' : 'narrado';
+        feito = trabalho.interativo ? 'interativo' : trabalho.respira ? 'respira' : 'narrado';
       } catch (err) {
         if (trabalho.previa) throw err;
-        const proximo = trabalho.interativo ? { narrado: '1' } : { card: '1' };
-        log(`⚠️ ${trabalho.interativo ? 'interativo' : 'narrado'} falhou aqui (${err.message}); tentando o ${proximo.narrado ? 'narrado' : 'card de 9s'}`);
+        const proximo = trabalho.interativo || trabalho.respira ? { narrado: '1' } : { card: '1' };
+        log(`⚠️ ${trabalho.interativo ? 'interativo' : trabalho.respira ? 'Respira' : 'narrado'} falhou aqui (${err.message}); tentando o ${proximo.narrado ? 'narrado' : 'card de 9s'}`);
         await limparQuadros(pasta);
         const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, ...proximo })}`);
         if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
@@ -293,11 +315,15 @@ async function principal() {
       await montar({ pasta, trilha, saida });
     }
     await subir(trabalho.upload, saida);
-    if (trabalho.previa) { log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`); return; }
     const tiktok = await fazerTikTok(trabalho, { pasta, saida });
+    if (trabalho.previa) {
+      log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)${tiktok.caminhoTikTok ? ` · TikTok cortado: ${tiktok.caminhoTikTok}` : ''}`);
+      return;
+    }
     const body = {
-      data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo',
+      data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo' || feito === 'respira',
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
+      ...(feito === 'respira' && { respira: trabalho.respira }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
       ...tiktok,
     };

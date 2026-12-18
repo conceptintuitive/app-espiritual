@@ -345,7 +345,20 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0043
   ('0043_tiktok_legendas', 'coluna', 'social_conteudos', 'tiktok_legendas'),
   -- 0044
-  ('0044_seu_ano', 'coluna', 'analises', 'seu_ano_gerado')
+  ('0044_seu_ano', 'coluna', 'analises', 'seu_ano_gerado'),
+  -- 0045
+  ('0045_reels_respira', 'tabela', 'social_reels_respira', null),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'data'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'variacao'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'gancho_indice'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'roteiro'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'texto'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'segmentos'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'linha'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'gerado_em'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'narrado_em'),
+  ('0045_reels_respira', 'coluna', 'social_reels_respira', 'publicado_em'),
+  ('0045_reels_respira', 'rls', 'social_reels_respira', null)
 ),
 conferido as (
   select e.*,
