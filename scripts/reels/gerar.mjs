@@ -199,11 +199,13 @@ async function subir(upload, arquivo) {
  * Vídeo do TikTok (dez/2026): o mesmo MP4 cortado antes da chamada falada (lá
  * não tem bot). Devolve os campos pro publicar: { caminhoTikTok } ou, se o
  * corte era preciso e falhou, { semTikTok: true } (o site não manda o vídeo
- * do Instagram pro TikTok).
+ * do Instagram pro TikTok). `trabalho.tiktok` só vem preenchido quando há
+ * algo a fazer; na prévia, só o Respira (comCorteRespira) o preenche, pra dar
+ * pra ouvir/ver a versão cortada antes de ligar a chave — sem publicar nada.
  */
 async function fazerTikTok(trabalho, { pasta, saida }) {
   const tt = trabalho.tiktok;
-  if (!tt || trabalho.previa) return {};
+  if (!tt) return {};
   try {
     if (!tt.upload) throw new Error('o site não mandou a URL de upload do vídeo do TikTok');
     const saidaTt = join(pasta, 'tiktok.mp4');
@@ -304,8 +306,11 @@ async function principal() {
       await montar({ pasta, trilha, saida });
     }
     await subir(trabalho.upload, saida);
-    if (trabalho.previa) { log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`); return; }
     const tiktok = await fazerTikTok(trabalho, { pasta, saida });
+    if (trabalho.previa) {
+      log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)${tiktok.caminhoTikTok ? ` · TikTok cortado: ${tiktok.caminhoTikTok}` : ''}`);
+      return;
+    }
     const body = {
       data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo' || feito === 'respira',
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
