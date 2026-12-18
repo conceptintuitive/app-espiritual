@@ -94,7 +94,16 @@ async function api(caminho, { method = 'GET', body } = {}) {
     headers: { Authorization: `Bearer ${SEGREDO}`, ...headersBypass(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const json = await res.json().catch(() => ({}));
+  const texto = await res.text();
+  let json;
+  try {
+    json = JSON.parse(texto);
+  } catch {
+    // resposta não é JSON: normalmente a página de login da Vercel (preview
+    // protegido sem VERCEL_AUTOMATION_BYPASS_SECRET válido) — antes isso
+    // virava {} em silêncio e quebrava mais adiante por outro motivo confuso.
+    throw new Error(`${caminho}: resposta não é JSON (HTTP ${res.status}; a SITE_URL está protegida por SSO da Vercel? falta ou está errado o VERCEL_AUTOMATION_BYPASS_SECRET?) — início: ${texto.slice(0, 200).replace(/\s+/g, ' ')}`);
+  }
   if (!res.ok) throw new Error(`${caminho}: HTTP ${res.status} ${json.error || ''}`.trim());
   return json;
 }
