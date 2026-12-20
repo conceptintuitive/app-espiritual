@@ -1709,7 +1709,7 @@ function roteiroRemotionDoPedido(usuario) {
   return {
     formato: 'identificacao',
     gancho: 'Você visualiza e responde só amanhã?',
-    narracao: `Você visualiza e responde só amanhã? Isso tem cara de número de vida ${n}. O ${n} pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. Quem cobra resposta na hora perde a melhor versão dele. ${cta}`,
+    narracao: `Você visualiza e responde só amanhã? Isso tem cara de número de vida ${n}. O ${n} pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. Quem cobra resposta na hora perde a melhor versão dessa pessoa. ${cta}`,
     cenas: [
       { texto_tela: 'visto', visual: 'mensagem' }, { texto_tela: n, visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' },
       { texto_tela: '', visual: 'grupo' }, { texto_tela: 'sem pressa', visual: 'silencio' }, { texto_tela: '', visual: 'aviao' },

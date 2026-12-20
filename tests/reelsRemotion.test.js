@@ -18,7 +18,7 @@ const CTA = ctaDoDia(DATA, ASSUNTO);
 const BOM = {
   formato: 'identificacao',
   gancho: 'Você visualiza e responde só amanhã?',
-  narracao: 'Você visualiza e responde só amanhã? Isso tem cara de número de vida 7. O 7 pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. Quem cobra resposta na hora perde a melhor versão dele. Comenta o seu número.',
+  narracao: 'Você visualiza e responde só amanhã? Isso tem cara de número de vida 7. O 7 pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. Quem cobra resposta na hora perde a melhor versão dessa pessoa. Comenta o seu número.',
   cenas: [
     { texto_tela: 'visto', visual: 'mensagem' },
     { texto_tela: '7', visual: 'estrela' },
@@ -55,6 +55,13 @@ test('genérico, hedge, nota sem explicação e link na bio são reprovados', ()
   }
   const hedge = { ...BOM, narracao: BOM.narracao.replace('O 7 pensa', 'O 7 pode pensar') };
   assert.ok(validar(hedge).problemas.some((p) => p.includes('hedge')));
+  // gênero neutro: nada de dele/dela pro número ou pra pessoa (narração e legendas)
+  const dele = { ...BOM, narracao: BOM.narracao.replace('versão dessa pessoa', 'versão dele') };
+  assert.ok(validar(dele).problemas.some((p) => p.includes('dele/dela')));
+  const dela = { ...BOM, legenda_instagram: ['A demora dela é decidir com calma.', ...BOM.legenda_instagram.slice(1)] };
+  assert.ok(validar(dela).problemas.some((p) => p.includes('dele/dela')));
+  assert.equal(problemasRemotion('Some do grupo e volta com tudo resolvido.').length, 0, '"delas" só como palavra inteira');
+  assert.equal(problemasRemotion('O modelo é delicado.').length, 0);
 });
 
 test('narração fora de 35–50 palavras é reprovada', () => {
