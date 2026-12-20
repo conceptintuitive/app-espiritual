@@ -29,6 +29,21 @@ test('montarEmailPixAbandonado: sem nome, saudação neutra', () => {
   assert.match(m.html, /^(?!.*,\s*,)/s); // nunca ", seu Pix" com vírgula solta
 });
 
+test('montarEmailPixAbandonado: dentro da janela de 24h, mostra o preço e a hora (Brasília) em que fecha', () => {
+  const expiraJanelaEm = Date.parse('2026-12-11T11:00:00.000Z'); // 08:00 em Brasília (UTC-3)
+  const m = montarEmailPixAbandonado({ nome: 'Ana', link: 'https://x.com', descadastro: 'https://x.com/d', expiraJanelaEm });
+  assert.match(m.html, /ainda está por R\$ 27 até as 08:00/);
+  assert.match(m.text, /ainda está por R\$ 27 até as 08:00/);
+  assert.deepEqual(problemasDoTexto('O Manual do seu Mapa ainda está por R$ 27 até as 08:00.'), []);
+  assert.deepEqual(problemasDeEstiloManual('O Manual do seu Mapa ainda está por R$ 27 até as 08:00.'), []);
+});
+
+test('montarEmailPixAbandonado: sem expiraJanelaEm (já passou das 24h), não fala de preço', () => {
+  const m = montarEmailPixAbandonado({ nome: 'Ana', link: 'https://x.com', descadastro: 'https://x.com/d' });
+  assert.ok(!m.html.includes('R$'));
+  assert.ok(!m.text.includes('R$'));
+});
+
 // Supabase falso: só o que o lote usa. `unsubscribed.is.null,unsubscribed.eq.false`
 // é o único filtro `or()` usado no projeto pra essa coluna — tratado à parte.
 function fakeSupabase(linhas) {
@@ -86,6 +101,30 @@ test('lote: manda só pra quem gerou Pix há 55-70 min, não pagou, sem e-mail a
   assert.deepEqual(enviados.map((m) => m.to), ['ana@x.com']);
   assert.ok(enviados[0].html.includes('https://x.com/resultado/a1#comprar'));
   assert.ok(linhas.find((l) => l.id === 'a1').pix_abandonado_email_em);
+});
+
+test('lote: dentro das 24h desde created_at, o e-mail mostra o preço até a hora certa', async () => {
+  const linhas = [{
+    id: 'a1', nome: 'Ana', email: 'ana@x.com', payment_status: 'pending',
+    pix_gerado_em: minutosAtras(60), pix_abandonado_email_em: null, unsubscribed: false,
+    created_at: new Date(AGORA - 60 * MIN).toISOString(), // 1h atrás -> dentro da janela de 24h
+  }];
+  const enviados = [];
+  const resend = { emails: { send: async (m) => { enviados.push(m); return { error: null }; } } };
+  await processarLotePixAbandonado({ supabase: fakeSupabase(linhas), resend, baseUrl: 'https://x.com', agora: AGORA });
+  assert.match(enviados[0].html, /ainda está por R\$ 27 até as 08:00/);
+});
+
+test('lote: depois das 24h desde created_at, o e-mail não fala de preço', async () => {
+  const linhas = [{
+    id: 'a1', nome: 'Ana', email: 'ana@x.com', payment_status: 'pending',
+    pix_gerado_em: minutosAtras(60), pix_abandonado_email_em: null, unsubscribed: false,
+    created_at: new Date(AGORA - 25 * 60 * MIN).toISOString(), // 25h atrás -> fora da janela
+  }];
+  const enviados = [];
+  const resend = { emails: { send: async (m) => { enviados.push(m); return { error: null }; } } };
+  await processarLotePixAbandonado({ supabase: fakeSupabase(linhas), resend, baseUrl: 'https://x.com', agora: AGORA });
+  assert.ok(!enviados[0].html.includes('R$'));
 });
 
 test('lote: trava evita reenvio — 2ª execução não manda de novo pra quem já recebeu', async () => {
