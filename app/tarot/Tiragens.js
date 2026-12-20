@@ -1,20 +1,24 @@
 'use client';
 
-// "Tiragens" (/tarot, fase 2): 4 leituras com mais de uma carta — Sim ou não,
-// 3 cartas por tema (amor, trabalho, dinheiro), Decisão (2 caminhos) e
-// Relacionamento. Sem IA (lib/tarotTiragens.js). Guarda a tiragem do dia no
-// aparelho (por tipo, +tema quando houver): reabrir a página no mesmo dia
-// mostra a mesma leitura, sem sortear de novo.
+// "Tiragens" (/tarot, fase 2): 4 leituras — Sim ou não, 3 cartas por tema
+// (Amor, Trabalho e dinheiro, Você), Decisão (2 caminhos) e Relacionamento.
+// Sem IA (lib/tarotTiragens.js). Guarda a tiragem do dia no aparelho (por
+// tipo, +tema quando houver): reabrir a página no mesmo dia mostra a mesma
+// leitura, sem sortear de novo. Nas 3 tiragens de mais de 1 carta, termina
+// com a síntese "O que as suas cartas dizem juntas" (sinteseDaLeitura); Sim
+// ou não não tem (1 carta só). O botão final é sempre <CtaMapa>, que já
+// resolve sozinho o texto certo pra quem não tem mapa, tem mapa ou tem
+// Manual — não precisa de lógica própria aqui.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { TIRAGENS, TEMAS_TIRAGEM, tirarLeitura, lerTiragemDoDia, salvarTiragemDoDia, ctaDaTiragem } from '@/lib/tarotTiragens';
+import { TIRAGENS, TEMAS_TIRAGEM, tirarLeitura, lerTiragemDoDia, salvarTiragemDoDia, ctaDaTiragem, sinteseDaLeitura } from '@/lib/tarotTiragens';
 import ImagemCarta from './ImagemCarta';
 import CtaMapa from '@/app/components/CtaMapa';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
 
-const ROTULO_TEMA = { amor: 'Amor', trabalho: 'Trabalho', dinheiro: 'Dinheiro' };
+const ROTULO_TEMA = { amor: 'Amor', trabalhoDinheiro: 'Trabalho e dinheiro', voce: 'Você' };
 
 function evento(nome, params = {}) {
   try { window.gtag?.('event', nome, { event_category: 'tarot_tiragens', ...params }); } catch {}
@@ -59,6 +63,7 @@ export default function Tiragens() {
 
   const config = tipo ? TIRAGENS[tipo] : null;
   const precisaDeTema = tipo === 'tema' && !tema;
+  const sintese = leitura ? sinteseDaLeitura(leitura) : null;
 
   return (
     <section className={b.bloco} aria-label="Tiragens de tarô">
@@ -117,6 +122,15 @@ export default function Tiragens() {
                   </div>
                 </div>
               ))}
+
+              {sintese && (
+                <div style={{ borderTop: '1px solid var(--linha)', paddingTop: 18 }}>
+                  <p className={b.eyebrow} style={{ marginBottom: 10 }}>O que as suas cartas dizem juntas</p>
+                  {sintese.map((linha, i) => (
+                    <p key={i} className={b.blocoTexto}>{linha}</p>
+                  ))}
+                </div>
+              )}
 
               <div style={{ borderTop: '1px solid var(--linha)', paddingTop: 18 }}>
                 <p className={s.ritual} style={{ fontSize: 17 }}>{ctaDaTiragem(tipo, tema)}</p>
