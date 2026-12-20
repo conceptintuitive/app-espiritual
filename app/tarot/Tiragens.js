@@ -1,20 +1,25 @@
 'use client';
 
-// "Tiragens" (/tarot, fase 2): 4 leituras — Sim ou não, 3 cartas por tema
-// (Amor, Trabalho e dinheiro, Você), Decisão (2 caminhos) e Relacionamento.
-// Sem IA (lib/tarotTiragens.js). Guarda a tiragem do dia no aparelho (por
-// tipo, +tema quando houver): reabrir a página no mesmo dia mostra a mesma
-// leitura, sem sortear de novo. Nas 3 tiragens de mais de 1 carta, termina
-// com a síntese "O que as suas cartas dizem juntas" (sinteseDaLeitura); Sim
-// ou não não tem (1 carta só). O botão final é sempre <CtaMapa>, que já
+// "Tiragens" (/tarot): 4 leituras — Sim ou não, 3 cartas e Decisão (as duas
+// com o seletor de tema Amor/Trabalho e dinheiro/Você, `temaSelecionavel`
+// em lib/tarotTiragens.js#TIRAGENS) e Relacionamento (sem seletor, sempre o
+// campo "amor"). Sem IA. Guarda a tiragem do dia no aparelho (por tipo,
+// +tema quando houver): reabrir a página no mesmo dia mostra a mesma
+// leitura, sem sortear de novo — mas só o sorteio cru (id/posição/invertida);
+// `cartasHidratadas` recalcula nome/imagem/elemento/texto na hora de mostrar,
+// então uma correção de texto em lib/tarot.js já vale pra tiragem de hoje,
+// sem precisar esperar virar o dia. Nas 3 tiragens de mais de 1 carta,
+// termina com a síntese "O que as suas cartas dizem juntas" (sinteseDaLeitura);
+// Sim ou não não tem (1 carta só). O botão final é sempre <CtaMapa>, que já
 // resolve sozinho o texto certo pra quem não tem mapa, tem mapa ou tem
-// Manual — não precisa de lógica própria aqui.
+// Manual; o texto ACIMA do botão (ctaDaTiragem) usa o mesmo `estado` de
+// useEstadoMapa, pra nunca convidar pra algo que o botão embaixo não faz.
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { TIRAGENS, TEMAS_TIRAGEM, tirarLeitura, lerTiragemDoDia, salvarTiragemDoDia, ctaDaTiragem, sinteseDaLeitura } from '@/lib/tarotTiragens';
+import { TIRAGENS, TEMAS_TIRAGEM, tirarLeitura, lerTiragemDoDia, salvarTiragemDoDia, ctaDaTiragem, sinteseDaLeitura, cartasHidratadas } from '@/lib/tarotTiragens';
 import ImagemCarta from './ImagemCarta';
-import CtaMapa from '@/app/components/CtaMapa';
+import CtaMapa, { useEstadoMapa } from '@/app/components/CtaMapa';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
 
@@ -27,11 +32,12 @@ function evento(nome, params = {}) {
 export default function Tiragens() {
   const [tipo, setTipo] = useState(null);
   const [tema, setTema] = useState(null);
-  const [leitura, setLeitura] = useState(undefined); // undefined = ainda não conferiu o aparelho
+  const [leitura, setLeitura] = useState(undefined); // undefined = ainda não conferiu o aparelho; sempre no formato cru
+  const { estado } = useEstadoMapa();
 
   useEffect(() => {
     if (!tipo) return;
-    if (tipo === 'tema' && !tema) { setLeitura(undefined); return; }
+    if (TIRAGENS[tipo]?.temaSelecionavel && !tema) { setLeitura(undefined); return; }
     setLeitura(lerTiragemDoDia(tipo, tema));
   }, [tipo, tema]);
 
@@ -62,8 +68,9 @@ export default function Tiragens() {
   }
 
   const config = tipo ? TIRAGENS[tipo] : null;
-  const precisaDeTema = tipo === 'tema' && !tema;
-  const sintese = leitura ? sinteseDaLeitura(leitura) : null;
+  const precisaDeTema = !!config?.temaSelecionavel && !tema;
+  const cartas = leitura ? cartasHidratadas(leitura) : [];
+  const sintese = leitura ? sinteseDaLeitura({ tipo: leitura.tipo, tema: leitura.tema, cartas }) : null;
 
   return (
     <section className={b.bloco} aria-label="Tiragens de tarô">
@@ -103,9 +110,9 @@ export default function Tiragens() {
 
           {!precisaDeTema && leitura && (
             <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 22 }}>
-              {leitura.cartas.map((c, i) => (
+              {cartas.map((c, i) => (
                 <div key={i}>
-                  {c.grupo && (i === 0 || leitura.cartas[i - 1].grupo !== c.grupo) && (
+                  {c.grupo && (i === 0 || cartas[i - 1].grupo !== c.grupo) && (
                     <p className={b.eyebrow} style={{ marginBottom: 10 }}>{c.grupo}</p>
                   )}
                   <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -133,7 +140,7 @@ export default function Tiragens() {
               )}
 
               <div style={{ borderTop: '1px solid var(--linha)', paddingTop: 18 }}>
-                <p className={s.ritual} style={{ fontSize: 17 }}>{ctaDaTiragem(tipo, tema)}</p>
+                <p className={s.ritual} style={{ fontSize: 17 }}>{ctaDaTiragem(tipo, tema, estado)}</p>
                 <div className={b.blocoAcoes} style={{ marginTop: 10 }}>
                   <CtaMapa className={b.btn} origem={`tarot-tiragem-${tipo}${tema ? `-${tema}` : ''}`} />
                 </div>

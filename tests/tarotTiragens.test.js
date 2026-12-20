@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  TIRAGENS, TEMAS_TIRAGEM, INCLINACAO_SIMNAO, textoDaPosicao, tirarLeitura, ctaDaTiragem, CTA_TIRAGEM_TEXTO,
-  REGENTE_ARCANO, ELEMENTO_ARCANO, PESO_SINTESE, ELEMENTO_SINTESE, RELACAO_SINTESE, FECHO_SINTESE, sinteseDaLeitura,
+  TIRAGENS, TEMAS_TIRAGEM, INCLINACAO_SIMNAO, textoDaPosicao, tirarLeitura, cartasHidratadas,
+  ctaDaTiragem, CTA_TIRAGEM_TEXTO, REGENTE_ARCANO, ELEMENTO_ARCANO, PESO_SINTESE, ELEMENTO_SINTESE,
+  RELACAO_SINTESE, RELACAO_SINTESE_NUMERO, FECHO_SINTESE, reduzParaArcano, sinteseDaLeitura,
 } from '../lib/tarotTiragens.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { problemasDoTexto } from '../lib/socialEditorial.js';
@@ -18,6 +19,10 @@ const CONTRASTE_ADICIONAL = [
   { nome: ', não da', re: /,\s*não da\b/i },
   { nome: ', não só', re: /,\s*não só\b/i },
   { nome: 'não o que', re: /não o que\b/i },
+  { nome: ', não a', re: /,\s*não a\b/i },
+  { nome: ', não o', re: /,\s*não o\b/i },
+  { nome: ', não sobre', re: /,\s*não sobre\b/i },
+  { nome: ', não um', re: /,\s*não um\b/i },
 ];
 const COSTURA_RUIM = /:\s+[A-ZÀ-Ú]/;
 
@@ -36,6 +41,10 @@ test('TIRAGENS: 4 tipos, com o número de posições certo', () => {
   assert.equal(TIRAGENS.tema.posicoes.length, 3);
   assert.equal(TIRAGENS.decisao.posicoes.length, 4);
   assert.equal(TIRAGENS.relacionamento.posicoes.length, 4);
+  assert.ok(TIRAGENS.tema.temaSelecionavel);
+  assert.ok(TIRAGENS.decisao.temaSelecionavel);
+  assert.ok(!TIRAGENS.relacionamento.temaSelecionavel);
+  assert.ok(!TIRAGENS.simnao.temaSelecionavel);
 });
 
 test('TEMAS_TIRAGEM: amor, trabalhoDinheiro, voce', () => {
@@ -68,14 +77,41 @@ test('REGENTE_ARCANO / ELEMENTO_ARCANO: as 22 cartas, elemento derivado do regen
   for (const el of Object.values(ELEMENTO_ARCANO)) assert.ok(['fogo', 'agua', 'ar', 'terra'].includes(el));
 });
 
-test('textoDaPosicao: usa o significado certo (upright x invertida) e muda por posição', () => {
-  const upright = textoDaPosicao(1, false, 'situacao');
-  const invertida = textoDaPosicao(1, true, 'situacao');
-  assert.ok(upright.toLowerCase().includes(ARCANOS_MAIORES[1].significado.toLowerCase()));
-  assert.ok(invertida.toLowerCase().includes(ARCANOS_MAIORES[1].significadoInvertido.toLowerCase()));
-  assert.notEqual(upright, invertida);
-  const comoConselho = textoDaPosicao(1, false, 'conselho');
-  assert.notEqual(upright, comoConselho, 'posições diferentes dão textos diferentes pra mesma carta');
+test('ARCANOS_MAIORES: as 22 cartas têm os 4 campos da fase 3 (amor/trabalhoDinheiro/voce/conselho), todos distintos entre si', () => {
+  for (const carta of ARCANOS_MAIORES) {
+    for (const campo of ['amor', 'trabalhoDinheiro', 'voce', 'conselho']) {
+      assert.ok(typeof carta[campo] === 'string' && carta[campo].length > 10, `${carta.nome}: ${campo}`);
+    }
+    const valores = [carta.amor, carta.trabalhoDinheiro, carta.voce, carta.conselho];
+    assert.equal(new Set(valores).size, 4, `${carta.nome}: os 4 campos novos devem ser diferentes entre si`);
+  }
+});
+
+test('textoDaPosicao: situação/o que abre usam o campo do tema; o que pede atenção/pede continua em significadoInvertido', () => {
+  const carta = ARCANOS_MAIORES[1];
+  for (const tema of TEMAS_TIRAGEM) {
+    assert.equal(textoDaPosicao(1, false, 'situacao', tema), carta[tema]);
+    assert.equal(textoDaPosicao(1, true, 'situacao', tema), carta[tema], 'o campo do tema não muda por invertida');
+    assert.equal(textoDaPosicao(1, false, 'caminho_a_abre', tema), carta[tema]);
+    assert.equal(textoDaPosicao(1, false, 'caminho_b_abre', tema), carta[tema]);
+  }
+  const atencao = textoDaPosicao(1, true, 'atencao');
+  assert.ok(atencao.toLowerCase().includes(carta.significadoInvertido.toLowerCase()));
+  const pede = textoDaPosicao(1, true, 'caminho_a_pede');
+  assert.ok(pede.toLowerCase().includes(carta.significadoInvertido.toLowerCase()));
+});
+
+test('textoDaPosicao: conselho é sempre carta.conselho; Relacionamento (você/outra pessoa/relação) é sempre carta.amor, NUNCA carta.voce', () => {
+  for (const carta of ARCANOS_MAIORES) {
+    assert.equal(textoDaPosicao(carta.id, false, 'conselho'), carta.conselho);
+    assert.equal(textoDaPosicao(carta.id, true, 'conselho'), carta.conselho, 'conselho não muda por invertida');
+    for (const pos of ['voce', 'outra_pessoa', 'relacao']) {
+      // A posição "você" do Relacionamento e o campo de tema "voce" (autoconhecimento)
+      // são a mesma palavra, coisas diferentes: tem que vir carta.amor, nunca carta.voce.
+      assert.equal(textoDaPosicao(carta.id, false, pos), carta.amor, `${carta.nome} / ${pos}`);
+      assert.notEqual(textoDaPosicao(carta.id, false, pos), carta.voce, `${carta.nome} / ${pos}: vazou carta.voce`);
+    }
+  }
 });
 
 test('textoDaPosicao: sem a costura "Rótulo: Maiúscula" (dois pontos seguidos de maiúscula)', () => {
@@ -84,7 +120,7 @@ test('textoDaPosicao: sem a costura "Rótulo: Maiúscula" (dois pontos seguidos 
       for (const tipo of Object.keys(TIRAGENS)) {
         for (const pos of TIRAGENS[tipo].posicoes) {
           if (pos.id === 'inclinacao') continue; // não usa dois-pontos
-          const texto = textoDaPosicao(carta.id, invertida, pos.id);
+          const texto = textoDaPosicao(carta.id, invertida, pos.id, 'amor');
           assert.doesNotMatch(texto, COSTURA_RUIM, `${carta.nome} ${invertida ? 'invertida' : ''} / ${pos.id}: ${texto}`);
         }
       }
@@ -101,9 +137,9 @@ test('textoDaPosicao: inclinação nomeia o lado certo (sim/não/depende)', () =
   }
 });
 
-test('tirarLeitura: sorteia o número certo de cartas, sem repetir, com posição, elemento e texto', () => {
+test('tirarLeitura: sorteia o número certo de cartas, sem repetir — formato CRU, só posicaoId/id/invertida (nunca texto/nome/elemento)', () => {
   for (const tipo of Object.keys(TIRAGENS)) {
-    const tema = tipo === 'tema' ? 'amor' : null;
+    const tema = TIRAGENS[tipo].temaSelecionavel ? 'amor' : null;
     const leitura = tirarLeitura(tipo, { tema });
     assert.equal(leitura.tipo, tipo);
     assert.equal(leitura.tema, tema);
@@ -112,12 +148,13 @@ test('tirarLeitura: sorteia o número certo de cartas, sem repetir, com posiçã
     const ids = leitura.cartas.map((c) => c.id);
     assert.equal(new Set(ids).size, ids.length, 'sem carta repetida na mesma tiragem');
     for (const c of leitura.cartas) {
-      assert.ok(c.nome);
-      assert.ok(c.imagem.startsWith('/tarot/1909/'));
-      assert.ok(c.texto.length > 10);
+      assert.deepEqual(
+        Object.keys(c).sort(),
+        ['id', 'invertida', 'posicaoId'],
+        'guarda só id/posição/invertida no sorteio cru, pra nunca salvar um texto que depois fica velho',
+      );
       assert.equal(typeof c.invertida, 'boolean');
-      assert.equal(c.naipe, null, 'Arcano Maior não tem naipe (fase 3 trará Menores com naipe)');
-      assert.ok(['fogo', 'agua', 'ar', 'terra'].includes(c.elemento));
+      assert.equal(typeof c.id, 'number');
     }
   }
 });
@@ -126,32 +163,115 @@ test('tirarLeitura: tipo desconhecido devolve null', () => {
   assert.equal(tirarLeitura('nao-existe'), null);
 });
 
-test('ctaDaTiragem: ligado ao tema certo pra "tema", fixo pros outros 3 tipos', () => {
-  assert.equal(ctaDaTiragem('tema', 'amor'), CTA_TIRAGEM_TEXTO.tema_amor);
-  assert.equal(ctaDaTiragem('tema', 'trabalhoDinheiro'), CTA_TIRAGEM_TEXTO.tema_trabalhoDinheiro);
-  assert.equal(ctaDaTiragem('tema', 'voce'), CTA_TIRAGEM_TEXTO.tema_voce);
-  assert.equal(ctaDaTiragem('simnao'), CTA_TIRAGEM_TEXTO.simnao);
-  assert.equal(ctaDaTiragem('decisao'), CTA_TIRAGEM_TEXTO.decisao);
-  assert.equal(ctaDaTiragem('relacionamento'), CTA_TIRAGEM_TEXTO.relacionamento);
+test('cartasHidratadas: recalcula nome/imagem/elemento/texto a partir do sorteio cru', () => {
+  for (const tipo of Object.keys(TIRAGENS)) {
+    const tema = TIRAGENS[tipo].temaSelecionavel ? 'amor' : null;
+    const leitura = tirarLeitura(tipo, { tema });
+    const cartas = cartasHidratadas(leitura);
+    assert.equal(cartas.length, leitura.cartas.length);
+    for (const c of cartas) {
+      assert.ok(c.nome);
+      assert.ok(c.imagem.startsWith('/tarot/1909/'));
+      assert.ok(c.texto.length > 10);
+      assert.equal(typeof c.invertida, 'boolean');
+      assert.equal(c.naipe, null, 'Arcano Maior não tem naipe (fase 3 trará Menores com naipe)');
+      assert.ok(['fogo', 'agua', 'ar', 'terra'].includes(c.elemento));
+    }
+  }
+  assert.deepEqual(cartasHidratadas(null), [], 'leitura null não quebra');
+});
+
+test('cartasHidratadas: uma correção de texto em lib/tarot.js vale pra tiragem já salva (nada fica preso ao que foi guardado)', () => {
+  // Simula uma leitura exatamente como ela voltaria do localStorage: só o
+  // sorteio cru. O texto hidratado tem que vir do ARCANOS_MAIORES de AGORA,
+  // nunca de um campo que tivesse sido salvo junto (é esse o bug corrigido:
+  // a tiragem salva mostrava o texto velho da Justiça depois da reescrita).
+  const leituraComoViriaDoStorage = {
+    tipo: 'tema',
+    tema: 'amor',
+    dia: 'qualquer',
+    cartas: [
+      { posicaoId: 'situacao', id: 11, invertida: false }, // A Justiça
+      { posicaoId: 'atencao', id: 1, invertida: false },
+      { posicaoId: 'conselho', id: 5, invertida: false },
+    ],
+  };
+  const [situacao] = cartasHidratadas(leituraComoViriaDoStorage);
+  assert.equal(situacao.texto, ARCANOS_MAIORES[11].amor);
+  assert.equal(situacao.nome, 'A Justiça');
+});
+
+test('ctaDaTiragem: ligado ao tema certo pra "tema", e ao estado do mapa/Manual (sem-mapa/mapa/manual)', () => {
+  for (const estado of ['sem-mapa', 'mapa', 'manual']) {
+    assert.equal(ctaDaTiragem('tema', 'amor', estado), CTA_TIRAGEM_TEXTO.tema_amor[estado]);
+    assert.equal(ctaDaTiragem('tema', 'trabalhoDinheiro', estado), CTA_TIRAGEM_TEXTO.tema_trabalhoDinheiro[estado]);
+    assert.equal(ctaDaTiragem('tema', 'voce', estado), CTA_TIRAGEM_TEXTO.tema_voce[estado]);
+    assert.equal(ctaDaTiragem('simnao', null, estado), CTA_TIRAGEM_TEXTO.simnao[estado]);
+    assert.equal(ctaDaTiragem('decisao', null, estado), CTA_TIRAGEM_TEXTO.decisao[estado]);
+    assert.equal(ctaDaTiragem('relacionamento', null, estado), CTA_TIRAGEM_TEXTO.relacionamento[estado]);
+  }
+  assert.equal(ctaDaTiragem('simnao'), CTA_TIRAGEM_TEXTO.simnao['sem-mapa'], 'sem passar estado, o default é "sem-mapa"');
+});
+
+test('ctaDaTiragem: os 3 estados têm texto diferente — o texto acima do botão muda junto com o botão', () => {
+  for (const [chave, porEstado] of Object.entries(CTA_TIRAGEM_TEXTO)) {
+    assert.deepEqual(Object.keys(porEstado).sort(), ['manual', 'mapa', 'sem-mapa']);
+    const valores = Object.values(porEstado);
+    assert.equal(new Set(valores).size, 3, `${chave}: os 3 estados devem ter textos diferentes entre si`);
+  }
 });
 
 test('sinteseDaLeitura: null pro Sim ou não (1 carta, sem "juntas" pra sintetizar)', () => {
   const leitura = tirarLeitura('simnao');
-  assert.equal(sinteseDaLeitura(leitura), null);
+  const cartas = cartasHidratadas(leitura);
+  assert.equal(sinteseDaLeitura({ tipo: 'simnao', tema: null, cartas }), null);
 });
 
-test('sinteseDaLeitura: 3 a 4 linhas nas tiragens de mais de 1 carta, peso sempre "só Maiores" (sem a fase 3 ainda)', () => {
-  for (const tipo of ['tema', 'decisao', 'relacionamento']) {
-    const tema = tipo === 'tema' ? 'amor' : null;
-    const leitura = tirarLeitura(tipo, { tema });
-    const sintese = sinteseDaLeitura(leitura);
-    assert.ok(Array.isArray(sintese));
-    assert.ok(sintese.length >= 3 && sintese.length <= 4, `${tipo}: ${sintese.length} linhas`);
-    assert.match(sintese[0], /Arcanos Maiores/);
+test('reduzParaArcano: soma até 1-22; 22 vira o Louco (id 0), mesma regra do Ano Pessoal 2027', () => {
+  assert.equal(reduzParaArcano(1), 1);
+  assert.equal(reduzParaArcano(9), 9);
+  assert.equal(reduzParaArcano(21), 21);
+  assert.equal(reduzParaArcano(22), 0, '22 aponta pro Louco (id 0), não pra uma 23ª carta que não existe');
+  assert.equal(reduzParaArcano(84), 8 + 4);
+  assert.equal(reduzParaArcano(100), 1); // 1+0+0
+  for (let n = 1; n <= 300; n++) {
+    const r = reduzParaArcano(n);
+    assert.ok(r >= 0 && r <= 21, `reduzParaArcano(${n}) = ${r}, fora de 0-21`);
   }
 });
 
-test('sinteseDaLeitura: elemento dominante usa o tema certo (amor no Relacionamento, escolhido em "3 cartas", genérico na Decisão)', () => {
+test('sinteseDaLeitura: a quintessência (carta que resume) aparece em TODA tiragem de mais de 1 carta, com o número certo e 1 frase do significado dela', () => {
+  // 3 cartas de ids 1, 2, 6 -> soma 9 -> O Eremita (id 9).
+  const cartas = [
+    { posicaoId: 'situacao', id: 1, nome: 'O Mago', naipe: null, elemento: 'ar', texto: 'x' },
+    { posicaoId: 'atencao', id: 2, nome: 'A Sacerdotisa', naipe: null, elemento: 'agua', texto: 'x' },
+    { posicaoId: 'conselho', id: 6, nome: 'Os Amantes', naipe: null, elemento: 'ar', texto: ARCANOS_MAIORES[6].conselho },
+  ];
+  const sintese = sinteseDaLeitura({ tipo: 'tema', tema: 'amor', cartas });
+  const esperada = ARCANOS_MAIORES[9]; // O Eremita
+  assert.ok(sintese[1].includes(`${esperada.nome} (${esperada.id})`), sintese[1]);
+  assert.ok(sintese[1].includes(esperada.significado.split(/(?<=[.!?])\s+/)[0]), sintese[1]);
+});
+
+test('sinteseDaLeitura: peso, quintessência e fecho nunca faltam — a síntese nunca sai com menos de 3 linhas, em centenas de tiragens reais', () => {
+  let min = Infinity;
+  for (const tipo of ['tema', 'decisao', 'relacionamento']) {
+    const tema = TIRAGENS[tipo].temaSelecionavel ? 'amor' : null;
+    for (let i = 0; i < 60; i++) {
+      const leitura = tirarLeitura(tipo, { tema });
+      const cartas = cartasHidratadas(leitura);
+      const sintese = sinteseDaLeitura({ tipo, tema, cartas });
+      assert.ok(Array.isArray(sintese));
+      min = Math.min(min, sintese.length);
+      assert.ok(sintese.length >= 3, `${tipo}: só ${sintese.length} linhas`);
+      assert.match(sintese[0], /Arcanos Maiores/);
+      assert.match(sintese[1], /A carta que resume esta tiragem/);
+    }
+  }
+  assert.ok(min >= 3);
+});
+
+test('sinteseDaLeitura: elemento dominante usa o tema escolhido ("3 cartas" e Decisão) ou sempre "amor" (Relacionamento, sem seletor)', () => {
   // Monta leituras fixas (sem sorteio) pra forçar um elemento dominante conhecido.
   const cartaPorElemento = { fogo: 4, agua: 2, ar: 0, terra: 3 };
   function leituraFixa(tipo, tema, idsPorPosicao) {
@@ -160,17 +280,18 @@ test('sinteseDaLeitura: elemento dominante usa o tema certo (amor no Relacioname
       const carta = ARCANOS_MAIORES[id];
       return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x' };
     });
-    return { tipo, tema, dia: 'x', cartas };
+    return { tipo, tema, cartas };
   }
-  const idsFogo = [cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo];
+  const idsFogo3 = [cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo];
+  const idsFogo4 = [...idsFogo3, cartaPorElemento.fogo];
   for (const [tema, chaveEsperada] of [['amor', 'amor'], ['trabalhoDinheiro', 'trabalhoDinheiro'], ['voce', 'voce']]) {
-    const sintese = sinteseDaLeitura(leituraFixa('tema', tema, idsFogo));
-    assert.equal(sintese[1], ELEMENTO_SINTESE.fogo[chaveEsperada]);
+    const sinteseTema = sinteseDaLeitura(leituraFixa('tema', tema, idsFogo3));
+    assert.equal(sinteseTema[2], ELEMENTO_SINTESE.fogo[chaveEsperada], `tema=${tema}`);
+    const sinteseDec = sinteseDaLeitura(leituraFixa('decisao', tema, idsFogo4));
+    assert.equal(sinteseDec[2], ELEMENTO_SINTESE.fogo[chaveEsperada], `decisao, tema=${tema}`);
   }
-  const relLeitura = leituraFixa('relacionamento', null, [cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo]);
-  assert.equal(sinteseDaLeitura(relLeitura)[1], ELEMENTO_SINTESE.fogo.amor, 'Relacionamento sempre usa o sabor "amor"');
-  const decLeitura = leituraFixa('decisao', null, [cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo, cartaPorElemento.fogo]);
-  assert.equal(sinteseDaLeitura(decLeitura)[1], ELEMENTO_SINTESE.fogo.generico, 'Decisão ainda não tem seletor de tema (fase 3)');
+  const relLeitura = leituraFixa('relacionamento', null, idsFogo4);
+  assert.equal(sinteseDaLeitura(relLeitura)[2], ELEMENTO_SINTESE.fogo.amor, 'Relacionamento sempre usa o sabor "amor", mesmo sem tema');
 });
 
 test('sinteseDaLeitura: relação entre posições (mesmo elemento, completam, desafiam)', () => {
@@ -184,55 +305,110 @@ test('sinteseDaLeitura: relação entre posições (mesmo elemento, completam, d
       const carta = ARCANOS_MAIORES[id];
       return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x' };
     });
-    return { tipo, tema: null, dia: 'x', cartas };
+    return { tipo, tema: null, cartas };
   }
   // O Mago (1, ar) x A Justiça (11, ar): mesmo elemento.
   const mesmo = sinteseDaLeitura(leituraFixa('tema', 1, 11));
-  assert.equal(mesmo[2], RELACAO_SINTESE.tema.mesmo('Ar'));
+  assert.equal(mesmo[3], RELACAO_SINTESE.tema.mesmo('Ar'));
   // O Imperador (4, fogo) x O Mago (1, ar): mesma polaridade (ativo) = completam.
   const completam = sinteseDaLeitura(leituraFixa('tema', 4, 1));
-  assert.equal(completam[2], RELACAO_SINTESE.tema.completam('Fogo', 'Ar'));
+  assert.equal(completam[3], RELACAO_SINTESE.tema.completam('Fogo', 'Ar'));
   // O Imperador (4, fogo) x A Sacerdotisa (2, água): polaridades diferentes = desafiam.
   const desafiam = sinteseDaLeitura(leituraFixa('tema', 4, 2));
-  assert.equal(desafiam[2], RELACAO_SINTESE.tema.desafiam('Fogo', 'Água'));
+  assert.equal(desafiam[3], RELACAO_SINTESE.tema.desafiam('Fogo', 'Água'));
 });
 
-test('sinteseDaLeitura: fecho retoma o conselho (tema/relacionamento) ou o que cada caminho pede (decisão)', () => {
-  const tema = tirarLeitura('tema', { tema: 'amor' });
-  const sinteseTema = sinteseDaLeitura(tema);
-  const conselho = tema.cartas.find((c) => c.posicaoId === 'conselho');
-  assert.equal(sinteseTema.at(-1), FECHO_SINTESE.comConselho(conselho.nome));
+test('sinteseDaLeitura: relação entre posições cai pra quintessência quando falta elemento dos dois lados — NUNCA só some a linha', () => {
+  // Defensivo: nenhuma carta hoje tem elemento null (ELEMENTO_ARCANO cobre as
+  // 22), mas o Arcano Menor fora do naipe clássico (fase 3) pode não ter.
+  // Força o cenário na mão, já que não dá pra chegar nele por um id real.
+  function leituraComElementoNulo(tipo, idA, idB) {
+    const PARES = { tema: ['situacao', 'conselho'], relacionamento: ['voce', 'outra_pessoa'], decisao: ['caminho_a_abre', 'caminho_b_abre'] };
+    const [p1, p2] = PARES[tipo];
+    const cartas = TIRAGENS[tipo].posicoes.map((pos) => {
+      const idDoPar = pos.id === p1 ? idA : pos.id === p2 ? idB : null;
+      const id = idDoPar ?? 5;
+      const carta = ARCANOS_MAIORES[id];
+      const souPar = pos.id === p1 || pos.id === p2;
+      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: souPar ? null : ELEMENTO_ARCANO[id], texto: 'x' };
+    });
+    return { tipo, tema: null, cartas };
+  }
+  // id 3 reduz a 3 (ímpar=ativo) e id 12 reduz a 1+2=3 (ímpar=ativo): mesmo número.
+  const mesmoNumero = sinteseDaLeitura(leituraComElementoNulo('tema', 3, 12));
+  assert.equal(mesmoNumero[3], RELACAO_SINTESE_NUMERO.tema.mesmo(3));
+  // id 3 (->3, ímpar=ativo) e id 4 (->4, par=passivo): polaridades diferentes = desafiam.
+  const desafiamNumero = sinteseDaLeitura(leituraComElementoNulo('tema', 3, 4));
+  assert.equal(desafiamNumero[3], RELACAO_SINTESE_NUMERO.tema.desafiam(3, 4));
+  // id 1 (->1, ativo) e id 10 (->1, ativo): mesma polaridade, números diferentes
+  // no cálculo mas reduzidos iguais -> cai em "mesmo" (1 === 1), então troca
+  // por um par que reduz diferente mas na mesma polaridade: id 1 (->1, ativo)
+  // e id 19 (->1+9=10->1+0=1, ativo) também reduz igual; usa id 1 (->1) e id 21 (->3).
+  const completamNumero = sinteseDaLeitura(leituraComElementoNulo('tema', 1, 21));
+  assert.equal(completamNumero[3], RELACAO_SINTESE_NUMERO.tema.completam(1, 3));
+  for (const sint of [mesmoNumero, desafiamNumero, completamNumero]) assert.ok(sint.length >= 3);
+});
+
+test('FECHO_SINTESE.comConselho: retoma o CONTEÚDO de verdade do conselho, em minúscula no meio da frase, nunca "já mostrou"', () => {
+  for (const carta of ARCANOS_MAIORES) {
+    const linha = FECHO_SINTESE.comConselho(carta.conselho);
+    assert.doesNotMatch(linha, /já mostrou/, `${carta.nome}: ainda genérico`);
+    assert.doesNotMatch(linha, /:.*:/, `${carta.nome}: dois ":" na mesma frase (colidiu com o ":" interno do conselho)`);
+    const semDoisPontos = carta.conselho.replace(':', ',');
+    const esperado = semDoisPontos.charAt(0).toLowerCase() + semDoisPontos.slice(1);
+    assert.ok(linha.endsWith(esperado), `${carta.nome}: ${linha}`);
+    semProblemas(linha, `fecho.${carta.nome}`);
+  }
+});
+
+test('sinteseDaLeitura: fecho retoma o conteúdo do conselho (tema/relacionamento) ou o que cada caminho pede (decisão)', () => {
+  const temaLeitura = tirarLeitura('tema', { tema: 'amor' });
+  const cartasTema = cartasHidratadas(temaLeitura);
+  const sinteseTema = sinteseDaLeitura({ tipo: 'tema', tema: 'amor', cartas: cartasTema });
+  const conselho = cartasTema.find((c) => c.posicaoId === 'conselho');
+  assert.equal(sinteseTema.at(-1), FECHO_SINTESE.comConselho(conselho.texto));
 
   const relacionamento = tirarLeitura('relacionamento');
-  const sinteseRel = sinteseDaLeitura(relacionamento);
-  const conselhoRel = relacionamento.cartas.find((c) => c.posicaoId === 'conselho');
-  assert.equal(sinteseRel.at(-1), FECHO_SINTESE.comConselho(conselhoRel.nome));
+  const cartasRel = cartasHidratadas(relacionamento);
+  const sinteseRel = sinteseDaLeitura({ tipo: 'relacionamento', tema: null, cartas: cartasRel });
+  const conselhoRel = cartasRel.find((c) => c.posicaoId === 'conselho');
+  assert.equal(sinteseRel.at(-1), FECHO_SINTESE.comConselho(conselhoRel.texto));
 
   const decisao = tirarLeitura('decisao');
-  const sinteseDec = sinteseDaLeitura(decisao);
-  const pedeA = decisao.cartas.find((c) => c.posicaoId === 'caminho_a_pede');
-  const pedeB = decisao.cartas.find((c) => c.posicaoId === 'caminho_b_pede');
+  const cartasDec = cartasHidratadas(decisao);
+  const sinteseDec = sinteseDaLeitura({ tipo: 'decisao', tema: null, cartas: cartasDec });
+  const pedeA = cartasDec.find((c) => c.posicaoId === 'caminho_a_pede');
+  const pedeB = cartasDec.find((c) => c.posicaoId === 'caminho_b_pede');
   assert.equal(sinteseDec.at(-1), FECHO_SINTESE.decisao(pedeA.nome, pedeB.nome));
 });
 
-test('regras da marca: todo texto de toda posição, pras 22 cartas (upright e invertida), passa no detector', () => {
+test('regras da marca: todo texto de toda posição, pros 3 temas, pras 22 cartas (upright e invertida), passa no detector', () => {
   for (const carta of ARCANOS_MAIORES) {
     for (const invertida of [false, true]) {
       for (const tipo of Object.keys(TIRAGENS)) {
         for (const pos of TIRAGENS[tipo].posicoes) {
-          const texto = textoDaPosicao(carta.id, invertida, pos.id);
-          semProblemas(texto, `${carta.nome} ${invertida ? 'invertida' : ''} / ${pos.id}`);
+          if (TIRAGENS[tipo].temaSelecionavel && ['situacao', 'caminho_a_abre', 'caminho_b_abre'].includes(pos.id)) {
+            for (const tema of TEMAS_TIRAGEM) {
+              const texto = textoDaPosicao(carta.id, invertida, pos.id, tema);
+              semProblemas(texto, `${carta.nome} ${invertida ? 'invertida' : ''} / ${pos.id} / ${tema}`);
+            }
+          } else {
+            const texto = textoDaPosicao(carta.id, invertida, pos.id);
+            semProblemas(texto, `${carta.nome} ${invertida ? 'invertida' : ''} / ${pos.id}`);
+          }
         }
       }
     }
   }
 });
 
-test('regras da marca: os convites finais (CTA_TIRAGEM_TEXTO) passam no detector', () => {
-  for (const [chave, texto] of Object.entries(CTA_TIRAGEM_TEXTO)) semProblemas(texto, chave);
+test('regras da marca: os convites finais (CTA_TIRAGEM_TEXTO), nos 3 estados, passam no detector', () => {
+  for (const [chave, porEstado] of Object.entries(CTA_TIRAGEM_TEXTO)) {
+    for (const [estado, texto] of Object.entries(porEstado)) semProblemas(texto, `${chave}.${estado}`);
+  }
 });
 
-test('regras da marca: peso, elemento, relação e fecho da síntese passam no detector', () => {
+test('regras da marca: peso, quintessência, elemento, relação (por elemento e por número) e fecho da síntese passam no detector', () => {
   for (const [chave, texto] of Object.entries(PESO_SINTESE)) semProblemas(texto.replace('{n}', '3'), `peso.${chave}`);
   for (const [el, temas] of Object.entries(ELEMENTO_SINTESE)) {
     for (const [tema, texto] of Object.entries(temas)) semProblemas(texto, `elemento.${el}.${tema}`);
@@ -242,6 +418,11 @@ test('regras da marca: peso, elemento, relação e fecho da síntese passam no d
     semProblemas(fns.completam('Fogo', 'Terra'), `relacao.${tipo}.completam`);
     semProblemas(fns.desafiam('Fogo', 'Água'), `relacao.${tipo}.desafiam`);
   }
-  semProblemas(FECHO_SINTESE.comConselho('O Mago'), 'fecho.comConselho');
+  for (const [tipo, fns] of Object.entries(RELACAO_SINTESE_NUMERO)) {
+    semProblemas(fns.mesmo(3), `relacaoNumero.${tipo}.mesmo`);
+    semProblemas(fns.completam(1, 4), `relacaoNumero.${tipo}.completam`);
+    semProblemas(fns.desafiam(2, 5), `relacaoNumero.${tipo}.desafiam`);
+  }
+  for (const carta of ARCANOS_MAIORES) semProblemas(FECHO_SINTESE.comConselho(carta.conselho), `fecho.comConselho.${carta.nome}`);
   semProblemas(FECHO_SINTESE.decisao('O Mago', 'A Torre'), 'fecho.decisao');
 });
