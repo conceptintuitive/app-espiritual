@@ -5,9 +5,10 @@ import { calcularAnoPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos, orcamentoDoDia,
-  contarSeuDiaHoje, contarLembretesHoje, linkCalculadora, ganchoManual, montarEmailReveillonCor,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos,
+  linkCalculadora, ganchoManual, montarEmailReveillonCor,
 } from '@/lib/campanhaReveillonEmail';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -22,15 +23,17 @@ export const maxDuration = 300;
 // Desligada por padrão (CAMPANHA_REVEILLON_EMAIL precisa ser "on" — mesmo
 // padrão de SOCIAL_AUTOMACAO/SOCIAL_FRASE_DO_DIA) e só manda entre
 // DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA (depois disso para, mesmo sem
-// terminar a base). Roda DEPOIS do cron do Seu Dia (agende pra uma hora
-// depois das 7h — o Seu Dia continua tendo prioridade porque esta campanha
-// só usa o que sobra da cota do dia, nunca o contrário) e, de preferência,
-// ANTES do cron de lembretes (pra contar certo quem os lembretes ainda vão
-// mandar hoje não é possível — ver orcamentoDoDia/contarLembretesHoje — mas a
-// ordem evita que o Mês Pessoal e os lembretes de 1h/24h rodem primeiro e
-// "comam" um orçamento que a campanha já tinha calculado como livre). A
-// nutrição quinzenal fica pausada por completo nessa janela, nunca brigando
-// pela cota (app/api/cron/lembretes/route.js#processarLoteLeadsSemanal).
+// terminar a base). O orçamento vem de `contarEnviadosHoje` (lib/envioCota.js,
+// contagem central de tudo que o site manda por Resend — ver a prioridade
+// completa no cabeçalho de lá): esta campanha fica atrás de Seu Dia, de quem
+// já paga e dos lembretes 1h/24h, e à frente só de Mês Pessoal e nutrição.
+// Como a contagem é feita na hora (consulta ao banco, não um número fixo), a
+// ordem de agendamento externa (cron-job.org) ainda importa: rode esta
+// campanha DEPOIS do cron do Seu Dia e do cron de lembretes, senão eles ainda
+// não gravaram o que vão mandar hoje e esta campanha pode achar que sobra
+// mais orçamento do que sobra de verdade. A nutrição quinzenal fica pausada
+// por completo nessa janela, nunca brigando pela cota
+// (app/api/cron/lembretes/route.js#processarLoteLeadsSemanal).
 //
 // Idempotente: cada envio reserva reveillon2027_email_em (UPDATE condicional
 // IS NULL) antes de mandar, nas duas tabelas de uma vez — quem tiver linha
@@ -113,15 +116,13 @@ async function handler(request) {
   const candidatos = combinarCandidatos({ analises, perfis });
   if (!candidatos.length) return NextResponse.json({ ok: true, hoje, pessoas: 0, enviados: 0, motivo: 'Campanha concluída — ninguém elegível restando.' });
 
-  // O Seu Dia continua com prioridade; a campanha usa só o que sobra depois
-  // dele e dos lembretes de hoje, com a folga de segurança (ver orcamentoDoDia).
-  const [enviadosSeuDiaHoje, enviadosLembretesHoje] = await Promise.all([
-    contarSeuDiaHoje(sb, hoje),
-    contarLembretesHoje(sb, hoje),
-  ]);
-  const orcamentoHoje = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje });
+  // Orçamento vindo da contagem central (lib/envioCota.js): soma Seu Dia,
+  // quem já paga, lembretes 1h/24h, as 2 campanhas e Mês Pessoal/nutrição —
+  // a campanha usa só o que sobrar, com a folga de segurança.
+  const enviadosHoje = await contarEnviadosHoje(sb, hoje);
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - RESERVA_PRIORIDADES_ALTAS - enviadosHoje.total);
   if (orcamentoHoje <= 0) {
-    return NextResponse.json({ ok: true, hoje, pessoas: candidatos.length, enviados: 0, motivo: 'Sem orçamento hoje (Seu Dia e lembretes já usaram a cota).', enviadosSeuDiaHoje, enviadosLembretesHoje });
+    return NextResponse.json({ ok: true, hoje, pessoas: candidatos.length, enviados: 0, motivo: 'Sem orçamento hoje.', enviadosHoje });
   }
 
   const fila = candidatos.slice(0, orcamentoHoje).map((c) => {
@@ -178,8 +179,7 @@ async function handler(request) {
     hoje,
     pessoasRestantesAntes: candidatos.length,
     orcamentoHoje,
-    enviadosSeuDiaHoje,
-    enviadosLembretesHoje,
+    enviadosHoje,
     enviados,
     falhas,
     semAnoPessoal,

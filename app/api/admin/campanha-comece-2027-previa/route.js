@@ -4,10 +4,10 @@ import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
-  combinarCandidatos, orcamentoDoDia, contarSeuDiaHoje, contarLembretesHoje, contarReveillonHoje,
-  planoDeEnvio, montarEmailComece2027, problemasDeMarca, precoManualComCampanha2027,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, JANELA_CAMPANHA_HORAS,
+  combinarCandidatos, planoDeEnvio, montarEmailComece2027, problemasDeMarca, precoManualComCampanha2027,
 } from '@/lib/campanha2027Email';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -70,17 +70,11 @@ export async function GET(request) {
   const candidatos = combinarCandidatos({ analises });
   const total = candidatos.length;
 
-  let enviadosSeuDiaHoje = 0;
-  let enviadosLembretesHoje = 0;
-  let enviadosReveillonHoje = 0;
+  let enviadosHoje = { total: 0 };
   try {
-    [enviadosSeuDiaHoje, enviadosLembretesHoje, enviadosReveillonHoje] = await Promise.all([
-      contarSeuDiaHoje(sb, hoje),
-      contarLembretesHoje(sb, hoje),
-      contarReveillonHoje(sb, hoje),
-    ]);
+    enviadosHoje = await contarEnviadosHoje(sb, hoje);
   } catch { /* não crítico pra prévia */ }
-  const orcamentoHoje = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje, enviadosReveillonHoje });
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - RESERVA_PRIORIDADES_ALTAS - enviadosHoje.total);
 
   const planoMelhorCaso = planoDeEnvio({ total, porDia: orcamentoHoje, dataInicio: hoje > DATA_INICIO_CAMPANHA ? hoje : DATA_INICIO_CAMPANHA });
   const terminaNoMelhorCaso = planoMelhorCaso.at(-1)?.dia || null;
@@ -90,9 +84,7 @@ export async function GET(request) {
     aviso: migracaoOk ? undefined : 'Migração 0042 (campanha2027_email_em) ainda não rodou — a conta abaixo ainda não desconta quem já recebeu.',
     hoje,
     totalElegiveis: total,
-    enviadosSeuDiaHoje,
-    enviadosLembretesHoje,
-    enviadosReveillonHoje,
+    enviadosHoje,
     orcamentoHoje,
     cotaResendDia: COTA_RESEND_DIA,
     folgaDiaria: FOLGA_DIARIA,

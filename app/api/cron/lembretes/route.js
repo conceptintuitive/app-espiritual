@@ -7,6 +7,7 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from "@/lib/preco";
 import { processarLoteAvaliacao } from "@/lib/avaliacao";
 import { processarLoteCortesia } from "@/lib/cortesiaEmail";
 import { campanhaAtiva } from "@/lib/campanhaReveillonEmail";
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from "@/lib/envioCota";
 
 export const runtime = "nodejs";
 
@@ -101,7 +102,20 @@ function emailTemplate({ nome, link, variant, unsubUrl }) {
   };
 }
 
-async function processarLote({ supabase, resend, baseUrl, variant, coluna, desdeMin, ateMin }) {
+// Grava a coluna nova de contagem (migração 0046) junto da coluna de sempre;
+// se a migração ainda não rodou (42703), grava só a de sempre — nunca deixa
+// a trava de "já mandou" de quebrar por causa da coluna nova e opcional.
+async function marcarEnviadoComFallback(supabase, { ids, dadosComNovo, dadosSemNovo }) {
+  const { error } = await supabase.from("analises").update(dadosComNovo).in("id", ids);
+  if (error?.code === "42703") {
+    await supabase.from("analises").update(dadosSemNovo).in("id", ids);
+  } else if (error) {
+    throw error;
+  }
+}
+
+async function processarLote({ supabase, resend, baseUrl, variant, coluna, desdeMin, ateMin, limite = 200 }) {
+  if (limite <= 0) return { candidatos: 0, pessoas: 0, enviados: 0, motivo: "sem orçamento hoje" };
   const agora = Date.now();
   const desde = new Date(agora - ateMin * 60_000).toISOString();
   const ate = new Date(agora - desdeMin * 60_000).toISOString();
@@ -115,7 +129,7 @@ async function processarLote({ supabase, resend, baseUrl, variant, coluna, desde
     .or("unsubscribed.is.null,unsubscribed.eq.false")
     .gte("created_at", desde)
     .lte("created_at", ate)
-    .limit(200);
+    .limit(limite);
 
   if (error) throw error;
 
@@ -182,7 +196,8 @@ function emailMesPessoalTemplate({ nome, mes, link, unsubUrl }) {
 // mesmo cron que o de nutrição quinzenal — se os dois tentarem estourar
 // junto, passa da cota e o restante nem sai. Quem não entrar hoje continua
 // candidato amanhã (tier2_ultimo_email_mes só bloqueia depois de enviado).
-async function processarLoteMesPessoal({ supabase, resend, baseUrl }) {
+async function processarLoteMesPessoal({ supabase, resend, baseUrl, limite = 30 }) {
+  if (limite <= 0) return { candidatos: 0, enviados: 0, motivo: "sem orçamento hoje" };
   const hoje = new Date();
   if (hoje.getDate() > 5) return { candidatos: 0, enviados: 0, motivo: "fora da janela do mês" };
 
@@ -196,7 +211,7 @@ async function processarLoteMesPessoal({ supabase, resend, baseUrl }) {
     .not("data_nascimento", "is", null)
     .or("unsubscribed.is.null,unsubscribed.eq.false")
     .or(`tier2_ultimo_email_mes.is.null,tier2_ultimo_email_mes.neq.${mesAtualLabel}`)
-    .limit(30);
+    .limit(limite);
 
   if (error) throw error;
 
@@ -219,10 +234,11 @@ async function processarLoteMesPessoal({ supabase, resend, baseUrl }) {
         html,
         text,
       });
-      await supabase
-        .from("analises")
-        .update({ tier2_ultimo_email_mes: mesAtualLabel })
-        .in("id", todosIds);
+      await marcarEnviadoComFallback(supabase, {
+        ids: todosIds,
+        dadosComNovo: { tier2_ultimo_email_mes: mesAtualLabel, tier2_mes_pessoal_email_em: new Date().toISOString() },
+        dadosSemNovo: { tier2_ultimo_email_mes: mesAtualLabel },
+      });
       enviados += 1;
     } catch (sendError) {
       console.error(`❌ Falha ao enviar email de mês pessoal para ${row.id}:`, sendError?.message || sendError);
@@ -279,11 +295,11 @@ function emailLeadSemanalTemplate({ nome, mes, gancho, link, unsubUrl }) {
 // em alguns dias em vez de tentar sair tudo junto e falhar no meio.
 //
 // Pausada por completo enquanto a campanha única "Cor do Réveillon 2027"
-// estiver no ar (DATA_INICIO_CAMPANHA a DATA_FIM_CAMPANHA): ela some da conta
-// do orçamento diário da campanha (lib/campanhaReveillonEmail#orcamentoDoDia)
-// e volta sozinha no primeiro dia fora da janela, sem precisar de nenhuma
-// marca por pessoa.
-async function processarLoteLeadsSemanal({ supabase, resend, baseUrl }) {
+// estiver no ar (DATA_INICIO_CAMPANHA a DATA_FIM_CAMPANHA) e volta sozinha no
+// primeiro dia fora da janela, sem precisar de nenhuma marca por pessoa —
+// nessa janela ela entra com 0 na contagem central (lib/envioCota.js).
+async function processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite = 40 }) {
+  if (limite <= 0) return { candidatos: 0, enviados: 0, motivo: "sem orçamento hoje" };
   if (campanhaAtiva()) {
     return { candidatos: 0, enviados: 0, motivo: "pausada durante a campanha do réveillon" };
   }
@@ -300,7 +316,7 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl }) {
     .or("unsubscribed.is.null,unsubscribed.eq.false")
     .or(`lead_ultima_semana_email.is.null,lead_ultima_semana_email.neq.${semanaAtual}`)
     .lte("created_at", tresDiasAtras)
-    .limit(40);
+    .limit(limite);
 
   if (error) throw error;
 
@@ -328,10 +344,11 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl }) {
         html,
         text,
       });
-      await supabase
-        .from("analises")
-        .update({ lead_ultima_semana_email: semanaAtual })
-        .in("id", todosIds);
+      await marcarEnviadoComFallback(supabase, {
+        ids: todosIds,
+        dadosComNovo: { lead_ultima_semana_email: semanaAtual, lead_nutricao_email_em: new Date().toISOString() },
+        dadosSemNovo: { lead_ultima_semana_email: semanaAtual },
+      });
       enviados += 1;
     } catch (sendError) {
       console.error(`❌ Falha ao enviar nutrição semanal para ${row.id}:`, sendError?.message || sendError);
@@ -364,32 +381,60 @@ export async function GET(request) {
     const resend = new Resend(resendKey);
     const baseUrl = getBaseUrl();
 
+    // Orçamento do dia a partir da contagem central (lib/envioCota.js): soma
+    // Seu Dia, quem já paga, lembretes 1h/24h, as 2 campanhas e Mês Pessoal/
+    // nutrição que outros crons já mandaram hoje. Os lotes abaixo rodam nesta
+    // ORDEM DE PRIORIDADE (decidida com a Bianca) e cada um desconta do mesmo
+    // `restante` antes do próximo: (1) quem já é cliente (avaliação, fim da
+    // cortesia) — nunca throttlado de propósito, só limitado ao que sobrar
+    // por segurança; (2) lembretes 1h/24h de quem não comprou; (3) Mês
+    // Pessoal + nutrição quinzenal, a prioridade mais baixa do dia — essa
+    // última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro que ainda
+    // chega hoje (entrega do Manual pós-pagamento, Pix abandonado, 1h/24h de
+    // quem completar o mapa mais tarde). O Pix abandonado e a sequência de
+    // quem fez o mapa e não comprou entram aqui quando existirem, entre (2) e (3).
+    const enviadosHoje = await contarEnviadosHoje(supabase);
+    let restante = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
+
+    // "O seu Manual bate com você?", 3 dias depois da compra (lib/avaliacao.js,
+    // migração 0027; sem ela, pula). Erro aqui não derruba os outros lotes.
+    const loteAvaliacao = await processarLoteAvaliacao({ supabase, resend, baseUrl, limite: restante })
+      .catch((e) => ({ erro: String(e?.message || e) }));
+    restante = Math.max(0, restante - (loteAvaliacao.enviados || 0));
+
+    // Fim dos 30 dias de cortesia do Manual: aviso 5 dias antes e no dia
+    // (lib/cortesiaEmail.js, migração 0033; sem ela, pula).
+    const loteCortesia = await processarLoteCortesia({ supabase, resend, baseUrl, limite: restante })
+      .catch((e) => ({ erro: String(e?.message || e) }));
+    restante = Math.max(0, restante - (loteCortesia.enviados || 0));
+
     // Janelas com folga (15 min) para cobrir o intervalo entre execuções do cron
     const lote1h = await processarLote({
       supabase, resend, baseUrl, variant: "1h", coluna: "reminder_1h_sent_at",
-      desdeMin: 55, ateMin: 70,
+      desdeMin: 55, ateMin: 70, limite: restante,
     });
+    restante = Math.max(0, restante - (lote1h.enviados || 0));
+
     // Dispara em +20h (não +24h) pra chegar antes da janela de R$27 fechar
     // (fecha em 24h, ver criar-checkout[-mp]/route.js). variant/coluna
     // continuam "24h" — nome legado, não vale migração só por isso.
     const lote24h = await processarLote({
       supabase, resend, baseUrl, variant: "24h", coluna: "reminder_24h_sent_at",
-      desdeMin: 19 * 60, ateMin: 21 * 60,
+      desdeMin: 19 * 60, ateMin: 21 * 60, limite: restante,
     });
+    restante = Math.max(0, restante - (lote24h.enviados || 0));
 
-    const loteMesPessoal = await processarLoteMesPessoal({ supabase, resend, baseUrl });
-    const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl });
-    // "O seu Manual bate com você?", 3 dias depois da compra (lib/avaliacao.js,
-    // migração 0027; sem ela, pula). Erro aqui não derruba os outros lotes.
-    const loteAvaliacao = await processarLoteAvaliacao({ supabase, resend, baseUrl })
-      .catch((e) => ({ erro: String(e?.message || e) }));
+    // Mês Pessoal e nutrição são a prioridade mais baixa do dia: nunca usam
+    // os últimos RESERVA_PRIORIDADES_ALTAS (30) e-mails, guardados pro que
+    // ainda chega hoje com prioridade maior (entrega do Manual pós-pagamento,
+    // Pix abandonado, 1h/24h de quem completar o mapa mais tarde).
+    let restanteBaixaPrioridade = Math.max(0, restante - RESERVA_PRIORIDADES_ALTAS);
+    const loteMesPessoal = await processarLoteMesPessoal({ supabase, resend, baseUrl, limite: Math.min(30, restanteBaixaPrioridade) });
+    restanteBaixaPrioridade = Math.max(0, restanteBaixaPrioridade - (loteMesPessoal.enviados || 0));
 
-    // Fim dos 30 dias de cortesia do Manual: aviso 5 dias antes e no dia
-    // (lib/cortesiaEmail.js, migração 0033; sem ela, pula).
-    const loteCortesia = await processarLoteCortesia({ supabase, resend, baseUrl })
-      .catch((e) => ({ erro: String(e?.message || e) }));
+    const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite: Math.min(40, restanteBaixaPrioridade) });
 
-    return NextResponse.json({ ok: true, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal, loteAvaliacao, loteCortesia });
+    return NextResponse.json({ ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total), loteAvaliacao, loteCortesia, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal });
   } catch (error) {
     console.error("❌ Erro no cron de lembretes:", error);
     return NextResponse.json(
