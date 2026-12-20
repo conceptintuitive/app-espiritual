@@ -1,0 +1,12 @@
+{
+ "palavras": [
+  { "texto": "Número", "ini": 0.15, "fim": 0.5 },
+  { "texto": "de", "ini": 0.5, "fim": 0.62 },
+  { "texto": "vida", "ini": 0.62, "fim": 0.9 },
+  { "texto": "7?", "ini": 0.9, "fim": 1.3 }
+ ],
+ "cenas": [{ "ini": 0, "valor": "7", "icone": "estrela", "forte": true }],
+ "voz": null,
+ "trilha": null,
+ "ceu": null
+}

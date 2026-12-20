@@ -2,6 +2,7 @@
 // card=1: força o card de 9s (o workflow pede quando o vídeo narrado falha).
 // narrado=1: pula o interativo (o workflow pede quando o vídeo interativo falha).
 // semmapa=1: pula o "Por dentro do seu mapa" (o workflow pede quando ele falha).
+// semremotion=1: pula o Reels em Remotion (o workflow pede quando o render falha).
 // agendada=1: a execução veio do `schedule` do GitHub; antes das 7h de
 // Brasília recebe { pular } (o disparo do site e o manual não mandam isso).
 // previa=1: Reels de prévia (workflow com previa=sim), nunca publicado; o
@@ -38,10 +39,11 @@ export async function GET(request) {
     const card = searchParams.get('card') === '1';
     const semInterativo = searchParams.get('narrado') === '1';
     const semMapa = searchParams.get('semmapa') === '1';
+    const semRemotion = searchParams.get('semremotion') === '1';
     const previa = searchParams.get('previa') === '1';
     const agendada = searchParams.get('agendada') === '1';
-    const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
-    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
+    const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa', 'remotion'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
+    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, semRemotion, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('❌ reels/trabalho:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });

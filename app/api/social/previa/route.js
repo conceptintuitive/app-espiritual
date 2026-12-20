@@ -13,6 +13,11 @@
 // de cada trecho e o link pra assistir. Pra narrar UM dia antes de ligar
 // SOCIAL_REELS_INTERATIVO (gasta caracteres do ElevenLabs, sem IA):
 //   &interativo=AAAA-MM-DD&gerar=1[&formato=carta|pausa|numero|frase]
+// Reels em Remotion (Fase 2, migração 0048): por dia, o roteiro (gancho, fala,
+// cenas com texto de tela e ícone, legendas do Instagram e do TikTok) e a voz.
+// Gerar UM dia antes de ligar SOCIAL_REELS_REMOTION (gasta IA + caracteres):
+//   &remotion=AAAA-MM-DD&gerar=1[&refazer=1]
+// O vídeo: workflow com previa=sim e formato=remotion.
 // Frase do dia (SOCIAL_FRASE_DO_DIA, migração 0030): por dia, a frase da tabela
 // fixa (lib/frases.js), o card do Story das 21h e, na sexta, o Reel da frase.
 // Desempenho dos Reels por dia da semana (insights do Instagram dos últimos 56
@@ -38,6 +43,7 @@ import {
 } from '@/lib/social';
 import {
   planoDaPrevia, limiteRespostasPorHora, motorReels, narradoLigado, TABELA_NARRADOS, garantirRoteiroNarrado, garantirNarracao,
+  remotionLigado, TABELA_REMOTION, garantirRoteiroRemotion, legendasDoRemotion,
   usoDoMes, bucketReels, caminhoDaPrevia, interativoLigado, TABELA_INTERATIVOS, garantirInterativo, FONTES_INTERATIVO,
   fraseLigada, urlStoryFrase, HORA_STORY_FRASE, desempenhoDosReels, contadorDiretas,
   mapaLigado, itemDoMapaDoDia, contarMapasFeitos,
@@ -133,6 +139,18 @@ export async function GET(request) {
     }
   }
 
+  // Gerar o Remotion de um dia, sob pedido (antes de ligar a chave).
+  const diaRemotion = dataValida(searchParams.get('remotion')) ? searchParams.get('remotion') : null;
+  if (diaRemotion && searchParams.get('gerar') === '1' && supabase) {
+    try {
+      const linha = await garantirRoteiroRemotion({ supabase, data: diaRemotion, refazer: searchParams.get('refazer') === '1' });
+      await garantirNarracao({ supabase, linha, tabela: TABELA_REMOTION });
+      avisos.push(`Reels em Remotion de ${dataCurta(diaRemotion)} gerado.`);
+    } catch (err) {
+      avisos.push(`Reels em Remotion de ${dataCurta(diaRemotion)}: ${err.message}`);
+    }
+  }
+
   // Narrar o interativo de um dia, sob pedido (antes de ligar a chave).
   const diaInterativo = dataValida(searchParams.get('interativo')) ? searchParams.get('interativo') : null;
   if (diaInterativo && searchParams.get('gerar') === '1' && supabase) {
@@ -156,6 +174,12 @@ export async function GET(request) {
     if (error) avisos.push(`Reels narrado: ${error.message} (rode a migração 0028)`);
     narrados = new Map((rows || []).map((r) => [r.data, r]));
     try { uso = await usoDoMes(supabase, mesBrasilia()); } catch { uso = null; }
+  }
+  let remotions = new Map();
+  if (supabase) {
+    const { data: rows, error } = await supabase.from(TABELA_REMOTION).select('*').in('data', dias.map((d) => d.data));
+    if (error) avisos.push(`Reels em Remotion: ${error.message} (rode a migração 0048)`);
+    remotions = new Map((rows || []).map((r) => [r.data, r]));
   }
   let interativos = new Map();
   if (supabase) {
@@ -225,6 +249,42 @@ export async function GET(request) {
           : `<p class="meta">Sem narração ainda. <a href="${linkGerar(d.data)}">Narrar este dia</a></p>`}
           ${mp4 ? `<p class="rot">MP4 de prévia (workflow com previa=sim)</p><video controls preload="none" width="270" src="${esc(mp4)}"></video>` : '<p class="meta">MP4 de prévia: Actions → Reels diário → Run workflow com esta data e previa = sim.</p>'}
           <p class="meta"><a href="${linkGerar(d.data, true)}">Refazer o roteiro e a narração</a></p>
+        </div>
+      </div>
+    </div>`;
+  };
+
+  const linkRemotion = (data, refazer = false) => {
+    const q = new URLSearchParams(searchParams);
+    q.set('remotion', data);
+    q.set('gerar', '1');
+    if (refazer) q.set('refazer', '1'); else q.delete('refazer');
+    return esc(`?${q.toString()}#d-${data}`);
+  };
+  const blocoRemotion = (d) => {
+    const r = remotions.get(d.data);
+    if (!r) {
+      return `<div class="narrado"><h3>Reels em Remotion ${remotionLigado() ? '(ligado)' : '(SOCIAL_REELS_REMOTION desligada)'}</h3><p class="meta">Ainda sem roteiro pra este dia. <a href="${linkRemotion(d.data)}">Gerar roteiro e voz deste dia</a> (gasta IA e uns 300 caracteres do ElevenLabs).</p></div>`;
+    }
+    const rt = r.roteiro || {};
+    const leg = legendasDoRemotion(d.data, rt);
+    const audio = r.audio_caminho ? publico(r.audio_caminho) : null;
+    const cenas = (rt.cenas || []).map((c, k) => `<li>${esc(c.visual)}${c.texto_tela ? ` · tela: <b>${esc(c.texto_tela)}</b>` : ''} <small>(frase ${k + 1})</small></li>`).join('');
+    const mp4 = previasMp4.get(d.data);
+    return `<div class="narrado">
+      <h3>Reels em Remotion ${remotionLigado() ? '(ligado)' : '(desligado)'} · ${contarPalavras(r.texto)} palavras · roteiro: ${esc(r.fonte)} · pedido: ${esc(rt.cta)}</h3>
+      <div class="artes">
+        <div class="textos">
+          <p class="rot">Gancho</p><p>${esc(rt.gancho)}</p>
+          <p class="rot">Fala inteira</p><p>${esc(rt.narracao)}</p>
+          <p class="rot">Cenas</p><ol class="ganchos">${cenas}</ol>
+        </div>
+        <div class="textos">
+          <p class="rot">Legenda do Instagram</p><pre>${esc(leg.instagram)}</pre>
+          <p class="rot">Legenda do TikTok</p><pre>${esc(leg.tiktok)}</pre>
+          ${audio ? `<p class="rot">Voz (ElevenLabs)</p><audio controls preload="none" src="${esc(audio)}"></audio>` : `<p class="meta">Sem voz ainda. <a href="${linkRemotion(d.data)}">Narrar este dia</a></p>`}
+          ${mp4 ? `<p class="rot">MP4 de prévia</p><video controls preload="none" width="270" src="${esc(mp4)}"></video>` : '<p class="meta">Vídeo: Actions → Reels diário → Run workflow com esta data, previa = sim e formato = remotion.</p>'}
+          <p class="meta"><a href="${linkRemotion(d.data, true)}">Refazer o roteiro e a voz</a></p>
         </div>
       </div>
     </div>`;
@@ -456,6 +516,7 @@ export async function GET(request) {
       </div>
       ${blocoFrase(d)}
       ${blocoInterativo(d)}
+      ${blocoRemotion(d)}
       ${blocoNarrado(d)}
     </section>`;
   }).join('');

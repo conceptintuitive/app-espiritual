@@ -352,7 +352,11 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0047
   ('0047_pix_abandonado', 'coluna', 'analises', 'pix_gerado_em'),
   ('0047_pix_abandonado', 'coluna', 'analises', 'pix_payment_id'),
-  ('0047_pix_abandonado', 'coluna', 'analises', 'pix_abandonado_email_em')
+  ('0047_pix_abandonado', 'coluna', 'analises', 'pix_abandonado_email_em'),
+  -- 0048
+  ('0048_reels_remotion', 'tabela', 'social_reels_remotion', null),
+  ('0048_reels_remotion', 'coluna', 'social_reels_remotion', 'palavras'),
+  ('0048_reels_remotion', 'rls', 'social_reels_remotion', null)
 ),
 conferido as (
   select e.*,
