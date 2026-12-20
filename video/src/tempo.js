@@ -90,6 +90,7 @@ export function linhasDoBloco(textos, { largura, tamanho, medir, minimo = 0.7 })
     let melhor = null;
     for (let k = 1; k < textos.length; k++) {
       if (textos.length - k < 2 || k < 2) continue; // nenhuma linha com 1 palavra só
+      if (ehLigacao(textos[k - 1])) continue; // nem artigo/preposição no fim da 1ª linha ("Comenta o / seu número.")
       const a = larg(0, k, t);
       const b = larg(k, textos.length, t);
       if (a > largura || b > largura) continue;
@@ -97,10 +98,28 @@ export function linhasDoBloco(textos, { largura, tamanho, medir, minimo = 0.7 })
       if (!melhor || nota < melhor.nota) melhor = { k, nota };
     }
     if (melhor) return { linhas: [idx.slice(0, melhor.k), idx.slice(melhor.k)], tamanho: t };
+    // passou de 85% sem corte bom: aceita 1 palavra na 1ª linha no tamanho
+    // que ainda couber, antes de encolher mais ("Comenta / o seu número.")
+    if (t <= tamanho * 0.85 + 0.01) {
+      for (let t2 = tamanho; t2 >= t - 0.01; t2 -= tamanho * 0.05) {
+        if (textos.length >= 3 && !ehLigacao(textos[0]) && larg(0, 1, t2) <= largura && larg(1, textos.length, t2) <= largura) {
+          return { linhas: [idx.slice(0, 1), idx.slice(1)], tamanho: t2 };
+        }
+      }
+    }
   }
-  // não coube de jeito nenhum: 2 linhas no tamanho mínimo, corte equilibrado
-  const k = Math.max(1, Math.ceil(textos.length / 2));
-  return { linhas: [idx.slice(0, k), idx.slice(k)].filter((l) => l.length), tamanho: tamanho * minimo };
+  // não coube de jeito nenhum: 2 linhas no tamanho mínimo. A última linha
+  // nunca fica com 1 palavra só e a 1ª nunca termina em artigo/preposição; a
+  // 1ª pode ter 1 palavra ("Comenta / o seu número.").
+  const t = tamanho * minimo;
+  let melhor = null;
+  for (let k = 1; k <= textos.length - 2; k++) {
+    if (ehLigacao(textos[k - 1])) continue;
+    const nota = Math.max(larg(0, k, t), larg(k, textos.length, t));
+    if (!melhor || nota < melhor.nota) melhor = { k, nota };
+  }
+  const k = melhor ? melhor.k : Math.max(1, Math.ceil(textos.length / 2));
+  return { linhas: [idx.slice(0, k), idx.slice(k)].filter((l) => l.length), tamanho: t };
 }
 
 /**

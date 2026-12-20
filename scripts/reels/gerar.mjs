@@ -32,10 +32,13 @@
 // "POR DENTRO DO SEU MAPA" (SOCIAL_REELS_MAPA=on, domingo): o trabalho vem com
 // mapa: 'numero:7'|'signo:Câncer' e duracao: 15, sem narração (só a trilha).
 // Falhou aqui = pede &semmapa=1 (o formato de sempre do domingo).
+// REMOTION (SOCIAL_REELS_REMOTION=on, Fase 2): o trabalho vem com remotion:
+// { palavras, cenas, destaques, voz } e o vídeo sai do projeto video/
+// (`remotion render` + loudnorm -14 LUFS). Falhou aqui = pede &semremotion=1.
 // Variáveis: SITE_URL, CRON_SECRET (secret do repositório), DATA (opcional,
 // AAAA-MM-DD; vazio = hoje em Brasília), PREVIA ("sim" = Reels narrado de
 // prévia, salvo como AAAA-MM-DD-previa.mp4 e NUNCA publicado), FORMATO (só com
-// PREVIA: carta, pausa, numero, frase, narrado ou mapa; vazio = o formato do dia).
+// PREVIA: carta, pausa, numero, frase, narrado, mapa ou remotion; vazio = o formato do dia).
 // VERCEL_AUTOMATION_BYPASS_SECRET (opcional, secret do repositório): testar
 // contra um preview da Vercel com proteção de deploy (SITE_URL apontando pra
 // lá via o input `site_url` do workflow_dispatch) — segredo gerado em Project
@@ -52,14 +55,18 @@
 
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, writeFile, readFile, rm, stat, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, writeFile, readFile, rm, stat, access, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REELS, tempoDoQuadro, quadrosDe } from '../../lib/reelsAnimacao.js';
 import { argumentosFfmpeg, argumentosFfmpegNarrado, argumentosCorteTikTok, TRILHAS_DO_REPOSITORIO, itemDoDia } from '../../lib/reelsVideo.js';
+import { svgDoCeu } from '../../lib/blogCapa.js';
+import { normalizar } from '../../video/scripts/loudnorm.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
+const RAIZ = join(AQUI, '..', '..');
+const VIDEO = join(RAIZ, 'video');
 
 const SITE = String(process.env.SITE_URL || '').replace(/\/+$/, '');
 const SEGREDO = process.env.CRON_SECRET || '';
@@ -177,6 +184,39 @@ async function fazerNarrado(trabalho, { pasta, trilha, saida }) {
   await montar({ pasta, trilha, saida, vozes, duracao: trabalho.duracao });
 }
 
+/**
+ * Reels em Remotion (Fase 2, SOCIAL_REELS_REMOTION=on): o trabalho traz as
+ * props do vídeo (palavras com o tempo da voz, cenas, destaques) e a URL da
+ * voz. Monta video/public/run (voz, trilha, céu do dia), roda o `remotion
+ * render` do projeto video/ e normaliza o áudio em -14 LUFS / -1 dBTP.
+ * REMOTION_BROWSER (opcional): o Chrome headless a usar; sem ela, o Remotion
+ * baixa o dele.
+ */
+async function fazerRemotion(trabalho, { pasta, trilha, saida }) {
+  const run = join(VIDEO, 'public', 'run');
+  await rm(run, { recursive: true, force: true });
+  await mkdir(run, { recursive: true });
+  await baixar(trabalho.remotion.voz, join(run, 'voz.mp3'));
+  if (trilha) await copyFile(trilha, join(run, 'trilha.mp3'));
+  const sky = JSON.parse(await readFile(join(RAIZ, 'public', 'olho', 'sky.json'), 'utf8'));
+  await writeFile(join(run, 'ceu.svg'), svgDoCeu(sky, trabalho.data, { W: 2400, H: 2400, rotulos: false }).svg);
+  const { palavras, cenas, destaques } = trabalho.remotion;
+  const props = { palavras, cenas, destaques, voz: 'run/voz.mp3', trilha: trilha ? 'run/trilha.mp3' : null, ceu: 'run/ceu.svg' };
+  const arqProps = join(pasta, 'props.json');
+  await writeFile(arqProps, JSON.stringify(props));
+  const bruto = join(pasta, 'remotion-bruto.mp4');
+  const args = ['remotion', 'render', 'src/index.jsx', 'ReelBase', bruto, `--props=${arqProps}`, '--codec=h264', '--crf=20', '--audio-codec=aac'];
+  if (process.env.REMOTION_BROWSER) args.push(`--browser-executable=${process.env.REMOTION_BROWSER}`);
+  await new Promise((ok, falha) => {
+    const proc = spawn('npx', args, { cwd: VIDEO, stdio: ['ignore', 'inherit', 'inherit'] });
+    proc.on('error', falha);
+    proc.on('close', (code) => (code === 0 ? ok() : falha(new Error(`remotion render saiu com código ${code}`))));
+  });
+  const m = normalizar(bruto, saida);
+  const { size } = await stat(saida);
+  log(`MP4 (Remotion) pronto: ${(size / 1024 / 1024).toFixed(1)} MB, áudio ${m.input_i} → -14 LUFS`);
+}
+
 async function subir(upload, arquivo) {
   const corpo = await readFile(arquivo);
   const headers = { 'content-type': 'video/mp4', 'x-upsert': 'true', 'cache-control': 'max-age=3600' };
@@ -243,7 +283,7 @@ async function principal() {
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -256,8 +296,22 @@ async function principal() {
     log(`trilha: ${trilha ? trilha.split('/').pop() : 'nenhuma'}`);
     const saida = join(pasta, 'reels.mp4');
 
-    // mapa → (formato de sempre do dia) e interativo → narrado → card: nunca fica sem post
+    // remotion → narrado/card, mapa → (formato de sempre do dia) e
+    // interativo → narrado → card: nunca fica sem post
     let feito = null;
+    if (trabalho.remotion) {
+      try {
+        await fazerRemotion(trabalho, { pasta, trilha, saida });
+        feito = 'remotion';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ Remotion falhou aqui (${err.message}); tentando o formato de sempre do dia`);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semremotion: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
     if (trabalho.mapa) {
       try {
         await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
@@ -273,7 +327,7 @@ async function principal() {
         trabalho = t2;
       }
     }
-    while (trabalho.narrado && !feito) {
+    while (trabalho.narrado && !trabalho.remotion && !feito) {
       try {
         await fazerNarrado(trabalho, { pasta, trilha, saida });
         feito = trabalho.interativo ? 'interativo' : 'narrado';
@@ -297,6 +351,7 @@ async function principal() {
     const tiktok = await fazerTikTok(trabalho, { pasta, saida });
     const body = {
       data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo',
+      ...(feito === 'remotion' && { remotion: true }),
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
       ...tiktok,

@@ -1698,3 +1698,116 @@ test('trava das 7h: execução agendada antes das 7h de Brasília recebe pular; 
     bancoAtual = null;
   }
 });
+
+// ── Reels em Remotion (SOCIAL_REELS_REMOTION=on, migração 0048) ────────────
+import { TABELA_REMOTION } from '../lib/socialServidor.js';
+
+// Roteiro falso que passa nas regras do Remotion pro assunto e o pedido do dia.
+function roteiroRemotionDoPedido(usuario) {
+  const n = /ASSUNTO: número de vida (\d+)/.exec(usuario)?.[1] || '7';
+  const cta = /PEDIDO DE AÇÃO DO DIA[^"]*"([^"]+)"/.exec(usuario)?.[1];
+  return {
+    formato: 'identificacao',
+    gancho: 'Você visualiza e responde só amanhã?',
+    narracao: `Você visualiza e responde só amanhã? Isso tem cara de número de vida ${n}. O ${n} pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. Quem cobra resposta na hora perde a melhor versão dele. ${cta}`,
+    cenas: [
+      { texto_tela: 'visto', visual: 'mensagem' }, { texto_tela: n, visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' },
+      { texto_tela: '', visual: 'grupo' }, { texto_tela: 'sem pressa', visual: 'silencio' }, { texto_tela: '', visual: 'aviao' },
+    ],
+    legenda_instagram: [`O ${n} processa tudo por dentro antes de responder.`, 'A demora é o tempo de decidir com calma.', 'Manda pra alguém que responde só no dia seguinte.'],
+    legenda_tiktok: 'Você também responde só no dia seguinte?',
+    hashtags: ['#numerologia', `#numero${n}`, '#autoconhecimento'],
+  };
+}
+const iaRemotion = (contador = { remotion: 0 }) => async (sistema, usuario) => {
+  if (!String(usuario).includes('PEDIDO DE AÇÃO DO DIA')) return null;
+  contador.remotion += 1;
+  const r = roteiroRemotionDoPedido(usuario);
+  return sistema.includes('editora-chefe') ? { aprovado: true, problemas: [], conteudo: r } : r;
+};
+const ENV_REMOTION = { ...ENV_NARRADO, SOCIAL_REELS_REMOTION: 'on' };
+const dbRemotion = () => ({ ...dbNarrado(), [TABELA_REMOTION]: [] });
+
+test('remotion: trabalho com roteiro + voz (1 vez), props do vídeo, legenda do roteiro no Instagram, formato gravado', async () => {
+  await comEnv(ENV_REMOTION, async () => {
+    const db = dbRemotion();
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const ia = { remotion: 0 };
+    const t = await trabalhoDoReels({ supabase: sb, data: '2026-11-26', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion(ia) });
+    assert.ok(t.remotion, t.aviso);
+    assert.equal(t.tiktok, undefined, 'o vídeo do Remotion vai inteiro pro TikTok (sem "Comenta MAPA" na fala)');
+    const linha = db[TABELA_REMOTION][0];
+    assert.equal(linha.roteiro.assunto.tipo, 'numero');
+    assert.equal(linha.roteiro.cta, 'salva');
+    assert.equal(linha.texto, linha.roteiro.narracao);
+    assert.equal(chamadas.eleven.length, 1);
+    assert.equal(chamadas.eleven[0].corpo.text, linha.texto);
+    assert.equal(db[TABELA_NARRADOS].length, 0, 'o narrado nem é gerado');
+    assert.equal(t.remotion.voz, `${SB}/object/public/reels/${linha.audio_caminho}`);
+    assert.equal(t.remotion.palavras.length, linha.texto.split(/\s+/).length);
+    assert.equal(t.remotion.cenas.length, 6);
+    assert.equal(t.remotion.cenas[1].valor, linha.roteiro.assunto.valor);
+    assert.ok(t.remotion.destaques.length >= 2);
+
+    // repescagem: sem IA nem ElevenLabs de novo
+    const antes = ia.remotion;
+    await trabalhoDoReels({ supabase: sb, data: '2026-11-26', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion(ia) });
+    assert.equal(ia.remotion, antes);
+    assert.equal(chamadas.eleven.length, 1);
+
+    db.storage.reels.add(t.upload.caminho);
+    const r = await publicarReelsDoArquivo({ supabase: sb, data: '2026-11-26', caminho: t.upload.caminho, remotion: true });
+    assert.ok(r.ok);
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.ok(c.legenda.startsWith(linha.roteiro.legenda_instagram[0]));
+    assert.doesNotMatch(c.legenda, /Comenta MAPA/);
+    assert.match(c.legenda, /#numerologia/);
+    assert.equal(db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels').formato, 'remotion');
+  });
+  bancoAtual = null;
+});
+
+test('remotion: falha cai no narrado (sem migração, IA reprovada) e semremotion pula; chave desligada não muda nada', async () => {
+  await comEnv(ENV_REMOTION, async () => {
+    // sem a migração 0048: o narrado de sempre, com aviso
+    let db = dbNarrado();
+    let t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: '2026-11-26', baseUrl: BASE, segredo: 's', chamar: async (s, u) => (await iaRemotion()(s, u)) ?? iaNarrado()(s, u) });
+    assert.equal(t.remotion, undefined);
+    assert.equal(t.narrado, true);
+    assert.match(t.aviso, /remotion falhou.*0048/);
+    // IA reprovando (gancho já diz o número)
+    db = dbRemotion();
+    const ruim = async (s, u) => {
+      if (!String(u).includes('PEDIDO DE AÇÃO DO DIA')) return iaNarrado()(s, u);
+      const r = roteiroRemotionDoPedido(u);
+      r.narracao = r.narracao.replace('Você visualiza e responde só amanhã?', 'Número 4 responde só amanhã?');
+      r.gancho = 'Número 4 responde só amanhã?';
+      return s.includes('editora-chefe') ? { aprovado: false, problemas: ['gancho'], conteudo: r } : r;
+    };
+    t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: '2026-11-26', baseUrl: BASE, segredo: 's', chamar: ruim });
+    assert.equal(t.narrado, true);
+    assert.match(t.aviso, /roteiro do Remotion reprovado/);
+    // semremotion=1 (o render falhou no GitHub): direto pro narrado, sem aviso novo
+    db = dbRemotion();
+    t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: '2026-11-26', baseUrl: BASE, segredo: 's', chamar: async (s, u) => (await iaRemotion()(s, u)) ?? iaNarrado()(s, u), semRemotion: true });
+    assert.equal(t.remotion, undefined);
+    assert.equal(t.narrado, true);
+    assert.equal(db[TABELA_REMOTION].length, 0);
+  });
+  // só o Remotion ligado (narrado desligado): falhou = card de 9s
+  await comEnv({ ...ENV_REMOTION, SOCIAL_REELS_NARRADO: null }, async () => {
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(dbNarrado()), data: '2026-11-26', baseUrl: BASE, segredo: 's', chamar: iaRemotion() });
+    assert.equal(t.narrado, false);
+    assert.equal(t.duracao, 9);
+    assert.match(t.aviso, /remotion falhou, foi pro card de 9s/);
+  });
+  // chave desligada: o narrado de sempre, sem chamar a IA do Remotion
+  await comEnv({ ...ENV_REMOTION, SOCIAL_REELS_REMOTION: null }, async () => {
+    const ia = { remotion: 0 };
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(dbRemotion()), data: '2026-11-26', baseUrl: BASE, segredo: 's', chamar: async (s, u) => (await iaRemotion(ia)(s, u)) ?? iaNarrado()(s, u) });
+    assert.equal(t.remotion, undefined);
+    assert.equal(t.narrado, true);
+    assert.equal(ia.remotion, 0);
+  });
+});

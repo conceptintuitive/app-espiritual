@@ -57,6 +57,13 @@ test('legenda nunca deixa uma palavra sozinha na última linha', () => {
     assert.ok(r.linhas.length === 1 || r.linhas.every((l) => l.length >= 2), `${frase}: ${JSON.stringify(r.linhas)}`);
   }
   assert.equal(linhasDoBloco(['curta'], opcoes).linhas.length, 1);
+  // nem artigo/preposição no fim da 1ª linha: sem corte bom, a fonte diminui
+  const apertado = { largura: 560, tamanho: 88, medir };
+  for (const frase of ['Comenta o seu número.', 'Salva pra ver de novo em janeiro.', 'Manda pra quem é de Gêmeos.']) {
+    const r = linhasDoBloco(frase.split(' '), apertado);
+    const fim = r.linhas.length > 1 ? frase.split(' ')[r.linhas[0].at(-1)] : null;
+    assert.ok(!fim || !ehLigacao(fim), `${frase}: 1ª linha termina em "${fim}"`);
+  }
 });
 
 test('fundo fecha o ciclo (loop)', () => {

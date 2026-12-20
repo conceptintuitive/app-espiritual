@@ -1,8 +1,10 @@
-// POST /api/social/reels/publicar   { data, caminho, narrado?, interativo?, mapa?, caminhoTikTok?, semTikTok? }   (Authorization: Bearer CRON_SECRET)
+// POST /api/social/reels/publicar   { data, caminho, narrado?, remotion?, interativo?, mapa?, caminhoTikTok?, semTikTok? }   (Authorization: Bearer CRON_SECRET)
 // caminhoTikTok: o vídeo cortado antes da chamada falada (lá não tem bot), que
 // vai pro TikTok no lugar do do Instagram; semTikTok: o corte falhou, o TikTok
 // fica sem o vídeo hoje.
 // narrado: true = o vídeo é o narrado; a legenda vem do roteiro (social_reels_narrados).
+// remotion: true = o vídeo é o do Remotion (Fase 2); legendas do roteiro
+// (social_reels_remotion), sem a chamada fixa, link na bio 1 a cada 3 dias.
 // interativo: 'carta'|'pausa'|'numero' = o vídeo é o interativo; a legenda pede
 // o comentário e o Reels fica marcado pro bot responder "1/2/3" e "1–9".
 // mapa: 'numero:7'|'signo:Câncer' = o vídeo é o "Por dentro do seu mapa"; a
@@ -34,7 +36,7 @@ export async function POST(request) {
 
   try {
     const r = await publicarReelsDoArquivo({
-      supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true,
+      supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, remotion: body.remotion === true,
       interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null,
       caminhoTikTok: typeof body.caminhoTikTok === 'string' ? body.caminhoTikTok : null, semTikTok: body.semTikTok === true,
     });

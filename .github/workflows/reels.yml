@@ -17,6 +17,9 @@
 # "Frase do dia" (a voz lê a frase da tabela fixa, o "Hoje, …" e a chamada).
 # Com SOCIAL_REELS_MAPA=on, o domingo é o "Por dentro do seu mapa" (15s, sem
 # voz, perfil fictício); falha nele = o formato de sempre do domingo.
+# Com SOCIAL_REELS_REMOTION=on (Fase 2), o dia do narrado sai pelo projeto
+# video/ (Remotion); falha nele = o narrado/card de sempre. As dependências do
+# video/ não travam o workflow: se não instalarem, o render falha e cai no de sempre.
 # Quem dispara de verdade é o site (nov/2026): o cron de hora em hora
 # (/api/cron/social-hora, cron-job.org) chama o workflow_dispatch a partir das
 # 7h se o Reels do dia ainda não saiu (GITHUB_TOKEN_REELS na Vercel; ver
@@ -50,7 +53,7 @@ on:
         required: false
         default: ''
         type: choice
-        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa']
+        options: ['', 'carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa', 'remotion']
       site_url:
         description: 'Testar contra outra URL (ex.: preview da Vercel de uma branch). Vazio = a SITE_URL de sempre (produção). Produção nunca muda.'
         required: false
@@ -74,7 +77,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: scripts/reels/package-lock.json
+          cache-dependency-path: |
+            scripts/reels/package-lock.json
+            video/package-lock.json
 
       - name: Dependências (Playwright)
         working-directory: scripts/reels
@@ -83,6 +88,11 @@ jobs:
       - name: Chromium
         working-directory: scripts/reels
         run: npx playwright install --with-deps chromium
+
+      - name: Dependências do vídeo (Remotion)
+        working-directory: video
+        continue-on-error: true
+        run: npm ci --no-audit --no-fund && npx remotion browser ensure
 
       - name: ffmpeg
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
