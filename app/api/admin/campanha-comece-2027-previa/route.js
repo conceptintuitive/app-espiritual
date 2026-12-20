@@ -7,7 +7,7 @@ import {
   DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, JANELA_CAMPANHA_HORAS,
   combinarCandidatos, planoDeEnvio, montarEmailComece2027, problemasDeMarca, precoManualComCampanha2027,
 } from '@/lib/campanha2027Email';
-import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from '@/lib/envioCota';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -74,7 +74,7 @@ export async function GET(request) {
   try {
     enviadosHoje = await contarEnviadosHoje(sb, hoje);
   } catch { /* não crítico pra prévia */ }
-  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - RESERVA_PRIORIDADES_ALTAS - enviadosHoje.total);
 
   const planoMelhorCaso = planoDeEnvio({ total, porDia: orcamentoHoje, dataInicio: hoje > DATA_INICIO_CAMPANHA ? hoje : DATA_INICIO_CAMPANHA });
   const terminaNoMelhorCaso = planoMelhorCaso.at(-1)?.dia || null;

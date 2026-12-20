@@ -8,7 +8,7 @@ import {
   DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos,
   linkCalculadora, ganchoManual, montarEmailReveillonCor,
 } from '@/lib/campanhaReveillonEmail';
-import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from '@/lib/envioCota';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -120,7 +120,7 @@ async function handler(request) {
   // quem já paga, lembretes 1h/24h, as 2 campanhas e Mês Pessoal/nutrição —
   // a campanha usa só o que sobrar, com a folga de segurança.
   const enviadosHoje = await contarEnviadosHoje(sb, hoje);
-  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - RESERVA_PRIORIDADES_ALTAS - enviadosHoje.total);
   if (orcamentoHoje <= 0) {
     return NextResponse.json({ ok: true, hoje, pessoas: candidatos.length, enviados: 0, motivo: 'Sem orçamento hoje.', enviadosHoje });
   }

@@ -7,7 +7,7 @@ import {
   DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA,
   combinarCandidatos, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
 } from '@/lib/campanhaReveillonEmail';
-import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from '@/lib/envioCota';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -86,7 +86,7 @@ export async function GET(request) {
   try {
     enviadosHoje = await contarEnviadosHoje(sb, hoje);
   } catch { /* não crítico pra prévia */ }
-  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - RESERVA_PRIORIDADES_ALTAS - enviadosHoje.total);
 
   // Dois cenários, já que o orçamento de dias futuros só se sabe no dia:
   // "melhorCaso" supõe que o orçamento de hoje se repete todo dia (não tem

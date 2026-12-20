@@ -7,7 +7,7 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from "@/lib/preco";
 import { processarLoteAvaliacao } from "@/lib/avaliacao";
 import { processarLoteCortesia } from "@/lib/cortesiaEmail";
 import { campanhaAtiva } from "@/lib/campanhaReveillonEmail";
-import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from "@/lib/envioCota";
+import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from "@/lib/envioCota";
 
 export const runtime = "nodejs";
 
@@ -102,7 +102,7 @@ function emailTemplate({ nome, link, variant, unsubUrl }) {
   };
 }
 
-// Grava a coluna nova de contagem (migração 0045) junto da coluna de sempre;
+// Grava a coluna nova de contagem (migração 0046) junto da coluna de sempre;
 // se a migração ainda não rodou (42703), grava só a de sempre — nunca deixa
 // a trava de "já mandou" de quebrar por causa da coluna nova e opcional.
 async function marcarEnviadoComFallback(supabase, { ids, dadosComNovo, dadosSemNovo }) {
@@ -388,9 +388,11 @@ export async function GET(request) {
     // `restante` antes do próximo: (1) quem já é cliente (avaliação, fim da
     // cortesia) — nunca throttlado de propósito, só limitado ao que sobrar
     // por segurança; (2) lembretes 1h/24h de quem não comprou; (3) Mês
-    // Pessoal + nutrição quinzenal, a prioridade mais baixa do dia. O Pix
-    // abandonado e a sequência de quem fez o mapa e não comprou entram aqui
-    // quando existirem, entre (2) e (3).
+    // Pessoal + nutrição quinzenal, a prioridade mais baixa do dia — essa
+    // última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro que ainda
+    // chega hoje (entrega do Manual pós-pagamento, Pix abandonado, 1h/24h de
+    // quem completar o mapa mais tarde). O Pix abandonado e a sequência de
+    // quem fez o mapa e não comprou entram aqui quando existirem, entre (2) e (3).
     const enviadosHoje = await contarEnviadosHoje(supabase);
     let restante = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
 
@@ -422,10 +424,15 @@ export async function GET(request) {
     });
     restante = Math.max(0, restante - (lote24h.enviados || 0));
 
-    const loteMesPessoal = await processarLoteMesPessoal({ supabase, resend, baseUrl, limite: Math.min(30, restante) });
-    restante = Math.max(0, restante - (loteMesPessoal.enviados || 0));
+    // Mês Pessoal e nutrição são a prioridade mais baixa do dia: nunca usam
+    // os últimos RESERVA_PRIORIDADES_ALTAS (30) e-mails, guardados pro que
+    // ainda chega hoje com prioridade maior (entrega do Manual pós-pagamento,
+    // Pix abandonado, 1h/24h de quem completar o mapa mais tarde).
+    let restanteBaixaPrioridade = Math.max(0, restante - RESERVA_PRIORIDADES_ALTAS);
+    const loteMesPessoal = await processarLoteMesPessoal({ supabase, resend, baseUrl, limite: Math.min(30, restanteBaixaPrioridade) });
+    restanteBaixaPrioridade = Math.max(0, restanteBaixaPrioridade - (loteMesPessoal.enviados || 0));
 
-    const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite: Math.min(40, restante) });
+    const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite: Math.min(40, restanteBaixaPrioridade) });
 
     return NextResponse.json({ ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total), loteAvaliacao, loteCortesia, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal });
   } catch (error) {
