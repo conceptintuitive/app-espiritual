@@ -32,16 +32,18 @@ const TEXTO = 'Você lê a mensagem e só responde no dia seguinte? Isso tem car
   + 'Você também lê e só responde no dia seguinte?';
 // Cada cena entra quando a voz fala a palavra de índice `em` (corte seco por frase;
 // cena longa é dividida em cortes de ~1,7s pela composição).
+// `forte`: palavra gigante só nos momentos fortes (gancho, número, virada);
+// nas outras cenas o ícone vai pro alto e faz o papel visual.
 const CENAS = [
-  { em: 0, valor: 'visto', icone: 'mensagem' },
+  { em: 0, valor: 'visto', icone: 'mensagem', forte: true },
   { em: 6, valor: 'amanhã', icone: 'lua' },
-  { em: 10, valor: '7', icone: 'estrela' },
+  { em: 10, valor: '7', icone: 'estrela', forte: true },
   { em: 18, valor: '3×', icone: 'pensamento' },
   { em: 25, valor: 'some', icone: 'grupo' },
   { em: 29, valor: 'volta', icone: 'volta' },
-  { em: 33, valor: 'silêncio', icone: 'silencio' },
-  { em: 40, valor: '7', icone: 'aviao' },
-  { em: 48, valor: 'visto', icone: 'mensagem' },
+  { em: 33, valor: 'silêncio', icone: 'silencio', forte: true },
+  { em: 40, valor: '7', icone: 'aviao', forte: true },
+  { em: 48, valor: 'visto', icone: 'mensagem', forte: true },
   { em: 53, valor: 'amanhã', icone: 'lua' },
 ];
 // palavras-chave (pop de escala na legenda)

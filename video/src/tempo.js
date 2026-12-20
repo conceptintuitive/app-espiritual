@@ -23,20 +23,52 @@ export function duracaoDoVideo(palavras, { respiro = 0.6 } = {}) {
 const fimDeFrase = (texto) => /[.!?…]$/.test(texto);
 const pausaLeve = (texto) => /[,;:]$/.test(texto);
 
+// Palavras que não podem ficar penduradas no fim de um bloco da legenda
+// (artigo, preposição, contração, conjunção): "responde no" | "dia seguinte?" não.
+export const PALAVRAS_DE_LIGACAO = new Set(['a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'num', 'numa', 'ao', 'aos', 'à', 'às', 'por', 'pelo', 'pela', 'pelos', 'pelas', 'pra', 'pro', 'pras', 'pros', 'para', 'com', 'sem', 'sobre', 'até', 'entre', 'e', 'ou', 'mas', 'que', 'se', 'nem', 'quem', 'é']);
+const limpa = (texto) => String(texto || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// Palavras que abrem uma ideia: bom lugar pra começar o bloco seguinte
+const ABRE_IDEIA = new Set(['antes', 'depois', 'quando', 'porque', 'como', 'enquanto', 'mesmo']);
+export const abreIdeia = (texto) => PALAVRAS_DE_LIGACAO.has(limpa(texto)) || ABRE_IDEIA.has(limpa(texto));
+export const ehLigacao = (texto) => PALAVRAS_DE_LIGACAO.has(limpa(texto)) && !/[.!?…,;:]$/.test(String(texto));
+
 /**
- * Blocos da legenda: até `max` palavras, quebrando em fim de frase sempre e em
- * vírgula quando o bloco já tem 2+ palavras. Cada bloco: { ini, fim, de, ate }
- * (índices das palavras, `ate` exclusivo).
+ * Blocos da legenda, por ideia: primeiro corta em fim de frase (e em vírgula
+ * quando os dois lados têm 2+ palavras); cada ideia com mais de `max` palavras
+ * vira pedaços de tamanho parecido, e o corte nunca deixa artigo, preposição ou
+ * conjunção no fim do bloco (anda o corte pra perto, de preferência logo antes
+ * de uma palavra de ligação, que abre o bloco seguinte).
+ * Cada bloco: { ini, fim, de, ate } (índices das palavras, `ate` exclusivo).
  */
 export function blocosDaLegenda(palavras, max = 4) {
-  const blocos = [];
+  const ideias = [];
   let de = 0;
   for (let i = 0; i < palavras.length; i++) {
-    const n = i - de + 1;
     const t = String(palavras[i].texto || '');
-    if (n >= max || fimDeFrase(t) || (pausaLeve(t) && n >= 2) || i === palavras.length - 1) {
-      blocos.push({ de, ate: i + 1, ini: palavras[de].ini, fim: palavras[i].fim });
-      de = i + 1;
+    const fim = i === palavras.length - 1;
+    const virgula = pausaLeve(t) && i - de + 1 >= 2 && palavras.length - i - 1 >= 2;
+    if (fim || fimDeFrase(t) || virgula) { ideias.push([de, i + 1]); de = i + 1; }
+  }
+  const blocos = [];
+  for (const [a, b] of ideias) {
+    const n = b - a;
+    const k = n <= max + 1 ? 1 : Math.ceil(n / max);
+    const cortes = [a];
+    for (let j = 1; j < k; j++) {
+      const alvo = a + Math.round((j * n) / k);
+      const valido = (x) => x > cortes[cortes.length - 1] + 1 && x < b && !ehLigacao(palavras[x - 1].texto);
+      // melhor corte perto do alvo: nunca com ligação no fim; de preferência
+      // logo antes de uma ligação (o próximo bloco começa a ideia: "| de número…")
+      const ant = cortes[cortes.length - 1];
+      const nota = (x) => Math.abs(x - alvo) - (abreIdeia(palavras[x].texto) ? 1.2 : 0) + (x - ant < 3 ? 0.6 : 0) + (b - x < 2 ? 0.6 : 0);
+      // empate: o corte mais cedo ("Isso tem cara | de número de vida 7.")
+      const c = [alvo - 1, alvo, alvo + 1, alvo + 2].filter(valido).sort((x, y) => nota(x) - nota(y) || x - y)[0] ?? alvo;
+      cortes.push(c);
+    }
+    cortes.push(b);
+    for (let j = 0; j < cortes.length - 1; j++) {
+      const [x, y] = [cortes[j], cortes[j + 1]];
+      if (y > x) blocos.push({ de: x, ate: y, ini: palavras[x].ini, fim: palavras[y - 1].fim });
     }
   }
   return blocos;

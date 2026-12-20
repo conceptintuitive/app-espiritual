@@ -1,7 +1,7 @@
 // Reels em Remotion (video/): tempo puro, normalização do áudio e a regra do gancho.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cenasComRitmo, maiorVao, duracaoDoVideo, blocosDaLegenda, legendaNoTempo, movimentoDoFundo, MAX_SEM_MUDAR } from '../video/src/tempo.js';
+import { ehLigacao, cenasComRitmo, maiorVao, duracaoDoVideo, blocosDaLegenda, legendaNoTempo, movimentoDoFundo, MAX_SEM_MUDAR } from '../video/src/tempo.js';
 import { argumentosMedir, argumentosAplicar, lerMedida, ALVO } from '../video/scripts/loudnorm.mjs';
 import { ganchoPorComportamento } from '../lib/reelsRoteiro.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
@@ -31,6 +31,19 @@ test('legenda: 1º bloco já no quadro 0; quebra em fim de frase', () => {
   const blocos = blocosDaLegenda(p);
   assert.ok(blocos.every((b) => b.ate - b.de <= 4));
   assert.equal(legendaNoTempo(blocos, p, 0).bloco, 0);
+});
+
+test('legenda quebra por ideia, sem artigo/preposição/conjunção no fim do bloco', () => {
+  const texto = 'Você lê a mensagem e só responde no dia seguinte? Isso tem cara de número de vida 7. Você pensa três vezes antes de falar. Some do grupo e volta com tudo resolvido. É a mente pedindo silêncio pra decidir. Manda pra quem é 7 e sempre some.';
+  const p = texto.split(' ').map((texto, i) => ({ texto, ini: i * 0.3, fim: i * 0.3 + 0.28 }));
+  const blocos = blocosDaLegenda(p);
+  const linhas = blocos.map((b) => p.slice(b.de, b.ate).map((w) => w.texto).join(' '));
+  for (const b of blocos) {
+    assert.ok(b.ate - b.de <= 5, linhas.join(' | '));
+    assert.ok(!ehLigacao(p[b.ate - 1].texto), `bloco termina em ligação: ${linhas.join(' | ')}`);
+  }
+  assert.ok(linhas.includes('no dia seguinte?'));
+  assert.ok(linhas.includes('de número de vida 7.'));
 });
 
 test('fundo fecha o ciclo (loop)', () => {
