@@ -9,13 +9,15 @@
 //   CartaDoAno2027  data de nascimento → o Arcano do Ano Pessoal de 2027
 //                   (dez/2026, fase 1 do tarô integrado ao mapa — ver
 //                   lib/tarotAnoPessoal2027.js pela correspondência usada)
+//   Tiragens        Sim ou não, 3 cartas por tema, Decisão e Relacionamento
+//                   (dez/2026, fase 2 — ver lib/tarotTiragens.js)
 // Revalidate diário: a Carta do Dia (CartaDoDia.js) é calculada no servidor
 // pela data de hoje.
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
 import CtaMapa from '@/app/components/CtaMapa';
 import CartaDoDia from './CartaDoDia';
-import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento, CartaDoAno2027Carregada as CartaDoAno2027 } from './Carregadores';
+import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento, CartaDoAno2027Carregada as CartaDoAno2027, TiragensCarregada as Tiragens } from './Carregadores';
 import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
@@ -73,6 +75,7 @@ export default function TarotPage() {
         <CartaDoDia />
         <CartaNascimento />
         <CartaDoAno2027 />
+        <Tiragens />
 
         <section className={b.corpo} style={{ paddingTop: 48 }} aria-labelledby="o-que-e-o-tarot">
           <h2 id="o-que-e-o-tarot">O que é o tarô</h2>
