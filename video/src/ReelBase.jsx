@@ -16,9 +16,9 @@
 import { useEffect, useState } from 'react';
 import { AbsoluteFill, Audio, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig, Easing, delayRender, continueRender } from 'remotion';
 import { loadFont } from '@remotion/fonts';
-import { blocosDaLegenda, legendaNoTempo, cenaNoTempo, cenasComRitmo, movimentoDoFundo } from './tempo.js';
+import { blocosDaLegenda, linhasDoBloco, legendaNoTempo, cenaNoTempo, cenasComRitmo, movimentoDoFundo } from './tempo.js';
 import { ICONES } from './Icones.jsx';
-import { fitText } from '@remotion/layout-utils';
+import { fitText, measureText } from '@remotion/layout-utils';
 
 const OURO = '#ffd98a';
 const CLARO = '#fff1c9';
@@ -94,7 +94,7 @@ function Fundo({ ceu, t, duracao, flash }) {
       <div style={{ position: 'absolute', left: fx - 260, top: fy - 260, width: 520, height: 520, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,236,190,.55) 0%, rgba(255,200,110,.18) 22%, rgba(255,200,110,0) 60%)', mixBlendMode: 'screen' }} />
       {/* véu: contraste pra legenda (meio) e ilustração (baixo) */}
       <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(7,4,13,.3) 0%, rgba(7,4,13,0) 15%, rgba(7,4,13,0) 45%, rgba(7,4,13,.55) 58%, rgba(7,4,13,.55) 82%, rgba(7,4,13,.8) 100%)' }} />
-      <AbsoluteFill style={{ background: `radial-gradient(ellipse 80% 55% at 50% 32%, rgba(255,196,90,${flash * 0.16}), rgba(255,170,60,${flash * 0.05}) 70%)`, mixBlendMode: 'screen' }} />
+      <AbsoluteFill style={{ background: `radial-gradient(ellipse 80% 55% at 50% 32%, rgba(255,200,110,${flash * 0.07}), rgba(255,200,110,0) 70%)`, mixBlendMode: 'screen' }} />
     </AbsoluteFill>
   );
 }
@@ -108,7 +108,7 @@ const LARGURA_MAX = 1080 * 0.85;
  * medida de verdade (fitText) pra caber em 85% da largura já no zoom máximo. */
 function tamanhoDoElemento(valor) {
   const v = String(valor);
-  if (/^\d{1,2}$/.test(v)) return v.length === 1 ? 820 : 600;
+  if (/^\d{1,2}$/.test(v)) return v.length === 1 ? 740 : 560;
   const { fontSize } = fitText({ text: v, withinWidth: LARGURA_MAX / ZOOM_MAX_PALAVRA, fontFamily: 'Instrument Serif', fontStyle: 'italic', fontWeight: '400' });
   return Math.min(340, fontSize);
 }
@@ -128,7 +128,7 @@ function Elemento({ cena, pop, t }) {
   // zoom contínuo, contado desde o começo da cena (não recomeça nos cortes extras); mais forte no número
   const ini = cena.inicioDaCena ?? 0;
   const dur = Math.max(0.5, (cena.fimDaCena ?? ini + 2) - ini);
-  const zoom = 1 + (numero ? 0.16 : 0.05) * entre((t - ini) / dur, 0, 1);
+  const zoom = 1 + (numero ? 0.12 : 0.05) * entre((t - ini) / dur, 0, 1);
   // no número o punch-in é menor (ele já é enorme e já tem o zoom contínuo)
   const vs = numero ? 1 + (v.s - 1) * 0.3 : v.s;
   const escala = interpolate(pop, [0, 1], [0.55, 1]) * vs * zoom;
@@ -145,37 +145,52 @@ function Anel({ idade }) {
   if (idade < 0 || idade > 0.6) return null;
   const p = idade / 0.6;
   const r = interpolate(p, [0, 1], [240, 820], { easing: Easing.out(Easing.quad) });
-  return <div style={{ position: 'absolute', left: 540 - r, top: 580 - r, width: r * 2, height: r * 2, borderRadius: '50%', border: `${5 - 4 * p}px solid ${CLARO}`, opacity: 0.8 * (1 - p), boxShadow: `0 0 60px rgba(255,217,138,${0.6 * (1 - p)})` }} />;
+  return <div style={{ position: 'absolute', left: 540 - r, top: 580 - r, width: r * 2, height: r * 2, borderRadius: '50%', border: `${4 - 3 * p}px solid ${OURO}`, opacity: 0.45 * (1 - p) }} />;
 }
+
+// Largura útil da legenda (1080 - 70 - 150) com folga pro pop de escala
+const LEGENDA_LARGURA = 860 / 1.1;
+const medirLegenda = (texto, tamanho) => {
+  // espaço entre palavras do layout é 0.34em (columnGap), maior que o espaço da fonte
+  const n = texto.split(' ').length - 1;
+  return measureText({ text: texto.replace(/ /g, ''), fontFamily: 'Geist', fontWeight: '600', fontSize: tamanho, letterSpacing: '-0.015em' }).width + n * 0.34 * tamanho;
+};
 
 function Legenda({ palavras, blocos, destaques, t, fps }) {
   const { bloco, palavra } = legendaNoTempo(blocos, palavras, t);
   if (bloco < 0) return null;
   const b = blocos[bloco];
+  const textos = palavras.slice(b.de, b.ate).map((w) => w.texto);
+  // linhas calculadas aqui (não pelo navegador): última linha nunca com 1 palavra só
+  const { linhas, tamanho } = linhasDoBloco(textos, { largura: LEGENDA_LARGURA, tamanho: 88, medir: medirLegenda });
+  const palavra1 = (k) => {
+    const i = b.de + k;
+    const w = palavras[i];
+    const falada = i === palavra;
+    const ja = palavra >= 0 && i < palavra;
+    const chave = destaques.has(i);
+    // pop (spring) quando a palavra-chave é falada; ela fica dourada depois.
+    // A escala vai só no span de dentro: o de fora guarda o lugar e o
+    // espaço entre as palavras (columnGap) nunca some.
+    const desde = Math.round((t - w.ini) * fps);
+    const acesa = chave && desde >= 0;
+    const pop = acesa ? spring({ frame: desde, fps, config: { damping: 8, stiffness: 220, mass: 0.6 } }) : 0;
+    const escala = acesa ? interpolate(pop, [0, 1], [1.22, 1.06]) : falada ? 1.04 : 1;
+    return (
+      <span key={i} style={{ display: 'inline-block' }}>
+        <span style={{ display: 'inline-block', color: falada || acesa ? OURO : TEXTO, opacity: falada || ja || (palavra < 0 && bloco === 0) ? 1 : 0.4, transform: `scale(${escala})`, transformOrigin: '50% 60%', textShadow: acesa ? `${GLOW}, 0 4px 24px ${FUNDO}` : `0 4px 30px ${FUNDO}, 0 0 3px ${FUNDO}` }}>
+          {w.texto}
+        </span>
+      </span>
+    );
+  };
   return (
-    <div style={{ position: 'absolute', left: 70, right: 150, top: 930, height: 290, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'baseline', columnGap: '0.34em', rowGap: '0.08em', fontFamily: 'Geist, sans-serif', fontWeight: 600, fontSize: 88, lineHeight: 1.12, textAlign: 'center', letterSpacing: '-0.015em' }}>
-        {palavras.slice(b.de, b.ate).map((w, k) => {
-          const i = b.de + k;
-          const falada = i === palavra;
-          const ja = palavra >= 0 && i < palavra;
-          const chave = destaques.has(i);
-          // pop (spring) quando a palavra-chave é falada; ela fica dourada depois.
-          // A escala vai só no span de dentro: o de fora guarda o lugar e o
-          // espaço entre as palavras (columnGap) nunca some.
-          const desde = Math.round((t - w.ini) * fps);
-          const acesa = chave && desde >= 0;
-          const pop = acesa ? spring({ frame: desde, fps, config: { damping: 8, stiffness: 220, mass: 0.6 } }) : 0;
-          const escala = acesa ? interpolate(pop, [0, 1], [1.22, 1.06]) : falada ? 1.04 : 1;
-          return (
-            <span key={i} style={{ display: 'inline-block' }}>
-              <span style={{ display: 'inline-block', color: falada || acesa ? OURO : TEXTO, opacity: falada || ja || (palavra < 0 && bloco === 0) ? 1 : 0.4, transform: `scale(${escala})`, transformOrigin: '50% 60%', textShadow: acesa ? `${GLOW}, 0 4px 24px ${FUNDO}` : `0 4px 30px ${FUNDO}, 0 0 3px ${FUNDO}` }}>
-                {w.texto}
-              </span>
-            </span>
-          );
-        })}
-      </div>
+    <div style={{ position: 'absolute', left: 70, right: 150, top: 930, height: 290, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', rowGap: '0.08em', fontFamily: 'Geist, sans-serif', fontWeight: 600, fontSize: tamanho, lineHeight: 1.12, letterSpacing: '-0.015em' }}>
+      {linhas.map((linha, n) => (
+        <div key={n} style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', columnGap: '0.34em', whiteSpace: 'nowrap' }}>
+          {linha.map(palavra1)}
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Reels em Remotion (video/): tempo puro, normalização do áudio e a regra do gancho.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ehLigacao, cenasComRitmo, maiorVao, duracaoDoVideo, blocosDaLegenda, legendaNoTempo, movimentoDoFundo, MAX_SEM_MUDAR } from '../video/src/tempo.js';
+import { ehLigacao, linhasDoBloco, cenasComRitmo, maiorVao, duracaoDoVideo, blocosDaLegenda, legendaNoTempo, movimentoDoFundo, MAX_SEM_MUDAR } from '../video/src/tempo.js';
 import { argumentosMedir, argumentosAplicar, lerMedida, ALVO } from '../video/scripts/loudnorm.mjs';
 import { ganchoPorComportamento } from '../lib/reelsRoteiro.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
@@ -44,6 +44,19 @@ test('legenda quebra por ideia, sem artigo/preposição/conjunção no fim do bl
   }
   assert.ok(linhas.includes('no dia seguinte?'));
   assert.ok(linhas.includes('de número de vida 7.'));
+});
+
+test('legenda nunca deixa uma palavra sozinha na última linha', () => {
+  const medir = (texto, t) => texto.length * t * 0.55; // ~0,55em por caractere
+  const opcoes = { largura: 780, tamanho: 88, medir };
+  const textos = ['de', 'número', 'de', 'vida', '7.'];
+  const { linhas } = linhasDoBloco(textos, opcoes);
+  assert.ok(linhas.length === 1 || linhas.every((l) => l.length >= 2), JSON.stringify(linhas));
+  for (const frase of ['Você pensa três vezes', 'e volta com tudo resolvido.', 'É a mente pedindo silêncio', 'Manda pra quem é 7']) {
+    const r = linhasDoBloco(frase.split(' '), opcoes);
+    assert.ok(r.linhas.length === 1 || r.linhas.every((l) => l.length >= 2), `${frase}: ${JSON.stringify(r.linhas)}`);
+  }
+  assert.equal(linhasDoBloco(['curta'], opcoes).linhas.length, 1);
 });
 
 test('fundo fecha o ciclo (loop)', () => {

@@ -75,6 +75,35 @@ export function blocosDaLegenda(palavras, max = 4) {
 }
 
 /**
+ * Linhas de um bloco da legenda. Cabe numa linha: uma só. Não cabe: 2 linhas
+ * equilibradas, e a última nunca fica com uma palavra sozinha ("de número de
+ * vida / 7." não). Sem corte bom, diminui a fonte (até 70%) e tenta de novo.
+ * `medir(texto, tamanho)` devolve a largura em px (injetado: no vídeo é o
+ * measureText do Remotion, com a fonte de verdade).
+ * Devolve { linhas: [[índices]], tamanho }.
+ */
+export function linhasDoBloco(textos, { largura, tamanho, medir, minimo = 0.7 }) {
+  const idx = textos.map((_, i) => i);
+  const larg = (a, b, t) => medir(textos.slice(a, b).join(' '), t);
+  for (let t = tamanho; t >= tamanho * minimo - 0.01; t -= tamanho * 0.05) {
+    if (larg(0, textos.length, t) <= largura) return { linhas: [idx], tamanho: t };
+    let melhor = null;
+    for (let k = 1; k < textos.length; k++) {
+      if (textos.length - k < 2 || k < 2) continue; // nenhuma linha com 1 palavra só
+      const a = larg(0, k, t);
+      const b = larg(k, textos.length, t);
+      if (a > largura || b > largura) continue;
+      const nota = Math.max(a, b);
+      if (!melhor || nota < melhor.nota) melhor = { k, nota };
+    }
+    if (melhor) return { linhas: [idx.slice(0, melhor.k), idx.slice(melhor.k)], tamanho: t };
+  }
+  // não coube de jeito nenhum: 2 linhas no tamanho mínimo, corte equilibrado
+  const k = Math.max(1, Math.ceil(textos.length / 2));
+  return { linhas: [idx.slice(0, k), idx.slice(k)].filter((l) => l.length), tamanho: tamanho * minimo };
+}
+
+/**
  * Qual bloco aparece no instante t e qual palavra está sendo falada.
  * Antes da primeira palavra (frame 0), já mostra o 1º bloco inteiro: o
  * gancho tem que estar na tela desde o primeiro quadro. Entre dois blocos,
