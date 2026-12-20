@@ -11,3 +11,4 @@ const Vaga = () => <div className={b.blocoVaga} aria-hidden="true" />;
 
 export const TireSuaCartaCarregada = dynamic(() => import('./TireSuaCarta'), { ssr: false, loading: Vaga });
 export const CartaNascimentoCarregada = dynamic(() => import('./CartaNascimento'), { ssr: false, loading: Vaga });
+export const CartaDoAno2027Carregada = dynamic(() => import('./CartaDoAno2027'), { ssr: false, loading: Vaga });

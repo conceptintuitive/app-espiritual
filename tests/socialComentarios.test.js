@@ -7,6 +7,7 @@ import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
+import { cartaDoAnoPessoal2027 } from '../lib/tarotAnoPessoal2027.js';
 
 const HOJE = new Date(Date.UTC(2026, 10, 24));
 
@@ -68,13 +69,15 @@ test('decide: própria conta, ofensivo, sem data, com data', () => {
   assert.ok(ok.texto.includes(String(calcularNumeroVida('1990-07-14'))));
 });
 
-test('resposta do Ano Pessoal 2027: número certo, link certo, 4 modelos diferentes', () => {
+test('resposta do Ano Pessoal 2027: número certo, link certo, carta do tarô (fase 1), 4 modelos diferentes', () => {
   const textos = new Set();
   for (let m = 0; m < 4; m++) {
     const r = respostaParaAnoPessoal('1990-07-14', m);
     assert.equal(r.numero, calcularAnoPessoal('1990-07-14', 2027));
+    assert.equal(r.carta, cartaDoAnoPessoal2027(r.numero).nome);
     assert.ok(r.texto.includes(`ano-pessoal-2027/${r.numero}`));
     assert.ok(r.texto.includes(String(r.numero)));
+    assert.ok(r.texto.includes(r.carta), `cita a carta "${r.carta}": ${r.texto}`);
     assert.ok(r.texto.length < 300);
     textos.add(r.texto);
   }

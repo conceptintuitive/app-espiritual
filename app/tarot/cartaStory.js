@@ -52,9 +52,9 @@ function quebrar(ctx, t, max) {
 }
 
 /**
- * @param {{ nome: string, invertida: boolean, pratica: string, imagem: string }} p
+ * @param {{ nome: string, invertida: boolean, pratica: string, imagem: string, rotulo?: string }} p
  */
-export async function desenharCartaStory({ nome, invertida, pratica, imagem }) {
+export async function desenharCartaStory({ nome, invertida, pratica, imagem, rotulo = 'TIRE A SUA CARTA' }) {
   await carregarFontes().catch(() => {});
   const W = LARGURA;
   const H = ALTURA;
@@ -95,7 +95,7 @@ export async function desenharCartaStory({ nome, invertida, pratica, imagem }) {
 
   ctx.font = `400 26px ${MONO}`;
   ctx.fillStyle = COR.ouro;
-  texto(ctx, 'TIRE A SUA CARTA', cx, altoImg + 60, { align: 'center' });
+  texto(ctx, rotulo, cx, altoImg + 60, { align: 'center' });
 
   ctx.font = `400 84px ${SERIF}`;
   ctx.fillStyle = COR.texto;
@@ -125,15 +125,16 @@ export function canvasParaBlob(cv) {
 
 /**
  * Desenha e compartilha (navigator.share com arquivo; sem suporte, baixa o PNG).
+ * @param {{ nome: string, invertida: boolean, pratica: string, imagem: string, rotulo?: string, textoCompartilhar?: string }} p
  * @returns {Promise<'share'|'download'|'cancelado'>}
  */
-export async function compartilharCarta({ nome, invertida, pratica, imagem }) {
-  const cv = await desenharCartaStory({ nome, invertida, pratica, imagem });
+export async function compartilharCarta({ nome, invertida, pratica, imagem, rotulo, textoCompartilhar = 'Tirei a minha carta · intuitiveconcept.com.br/tarot' }) {
+  const cv = await desenharCartaStory({ nome, invertida, pratica, imagem, ...(rotulo && { rotulo }) });
   const blob = await canvasParaBlob(cv);
   const arquivo = new File([blob], 'minha-carta-do-tarot.png', { type: 'image/png' });
   if (navigator.canShare?.({ files: [arquivo] })) {
     try {
-      await navigator.share({ files: [arquivo], text: 'Tirei a minha carta · intuitiveconcept.com.br/tarot' });
+      await navigator.share({ files: [arquivo], text: textoCompartilhar });
       return 'share';
     } catch (e) {
       if (e?.name === 'AbortError') return 'cancelado';
