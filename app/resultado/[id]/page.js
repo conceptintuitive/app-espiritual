@@ -45,6 +45,7 @@ import SiteNav from '@/app/components/SiteNav';
 import { salvarSeForMeu } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
+import { textoMapasFeitos } from '@/lib/mapasFeitos';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
 import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
@@ -609,8 +610,9 @@ export default function ResultadoPage() {
 
   const firstName = pickFirstName(analise.nome);
   const pago = analise.payment_status === 'paid';
-  // "mais de X" sempre arredondado pra baixo (nunca infla o número real); só mostra a partir de um mínimo plausível
-  const roundedStatsCount = statsCount && statsCount >= 15 ? Math.floor(statsCount / 10) * 10 : null;
+  // Mesmo texto e arredondamento da home (dez/2026, lib/mapasFeitos.js):
+  // "Mais de N mapas feitos", nunca um número inventado.
+  const textoMapas = textoMapasFeitos(statsCount);
   // Preço de verdade, não só visual: depois que a janela de 24h expira, o
   // preço de lançamento acaba de fato — lib/preco.js é a fonte única dessa
   // regra, usada aqui e nos dois checkouts (MP e Stripe), então nunca fica
@@ -752,7 +754,7 @@ export default function ResultadoPage() {
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>
               )}
-              <p className={r.nota}>Pagamento único. Não é assinatura, é seu pra sempre.</p>
+              <p className={r.nota}>Pagamento único, sem mensalidade. O Manual fica com você.</p>
               <p className={r.nota}>Bônus: 30 dias do Intuitive Completo grátis (Seu Dia, Previsão do Ano e Human Design), sem renovação automática.</p>
               {prova.texto && <p className={r.provaReal}>{prova.texto}</p>}
               {/* Pix aqui mesmo (QR + copia-e-cola, 1 toque); cartão pelo checkout de sempre. */}
@@ -771,7 +773,7 @@ export default function ResultadoPage() {
                 <span className={r.garantiaTitulo}>Garantia de 7 dias</span>
                 <p className={r.nota}>Se o Manual não trouxer clareza real sobre o seu padrão, devolvemos 100%. Sem perguntas.</p>
               </div>
-              {roundedStatsCount && <p className={r.prova}>Mais de {roundedStatsCount} mapas feitos por aqui</p>}
+              {textoMapas && <p className={r.prova}>{textoMapas}</p>}
             </div>
           )}
         </section>
@@ -784,7 +786,7 @@ export default function ResultadoPage() {
               <p className={r.linhaTitulo}>O seu número, no story</p>
               <div className={r.compartilhar}>
                 <BotaoCompartilharStory analiseId={id} pago={pago} numero={numeroVidaFinal} origem="resultado" className={r.btnSec} />
-                <button type="button" className={r.btnSec} onClick={handleShareWhatsapp}>Mandar pra uma amiga</button>
+                <button type="button" className={r.btnSec} onClick={handleShareWhatsapp}>Mandar pra alguém</button>
               </div>
             </div>
           </div>

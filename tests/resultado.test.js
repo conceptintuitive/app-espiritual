@@ -1,8 +1,23 @@
 // Testes de lib/resultadoManual.js e lib/seuDiaRepasse.js (/resultado) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { secoesReveladas, rotuloContador, faqResultado, textoProvaSocial } from '../lib/resultadoManual.js';
 import { salvarEmailSeuDia, consumirEmailSeuDia, CHAVE_EMAIL_SEU_DIA } from '../lib/seuDiaRepasse.js';
+import { problemasDeEstiloManual } from '../lib/manualEstilo.js';
+
+function semComentarios(fonte) {
+  return fonte
+    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/\s\/\/ .*$/gm, '');
+}
+
+test('resultado: o código da página não tem "não é assinatura" (dez/2026: virou "Pagamento único, sem mensalidade")', () => {
+  const fonte = semComentarios(readFileSync(new URL('../app/resultado/[id]/page.js', import.meta.url), 'utf8'));
+  assert.doesNotMatch(fonte, /não é assinatura/i);
+});
 
 test('secoesReveladas: ponto cego e dinheiro com título do signo/número; amor real da IA, cortado', () => {
   const pattern = 'Primeira frase do padrão. Segunda frase do padrão. ' + 'Resto bem longo do padrão no amor que continua. '.repeat(10).trim();
@@ -22,6 +37,7 @@ test('secoesReveladas: sem amor_gerado (só o quiz, IA ainda não voltou), cai n
   const por = Object.fromEntries(secoesReveladas({ signo: 'Leão', numero: 7 }).map((x) => [x.chave, x]));
   assert.equal(por.amor.titulo, 'Como Leão ama, e onde se perde');
   assert.match(por.amor.texto, /clichê do seu signo/);
+  assert.deepEqual(problemasDeEstiloManual(por.amor.texto), [], 'teaser do Padrão no Amor: sem contraste por negação');
   assert.equal(por.ponto_cego.titulo, 'O que Leão com número 7 repete sem perceber');
 });
 

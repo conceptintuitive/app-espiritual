@@ -11,6 +11,18 @@ test('perfil: Sol em Sagitário, Day Master Xin', () => {
   assert.equal(bianca.mapa.diaMestre, 7);
 });
 
+test('exemplo da home (app/components/home/PreviaSeuDia.js): 2026-10-14 dá 3 de 4 sistemas em fluxo', () => {
+  // Mesmos dados de app/seu-dia/DiaResumo.js#EXEMPLO_DIA e a data fixa de
+  // PreviaSeuDia.js (dez/2026: trocado de "hoje" por uma data fixa porque o
+  // card variava entre forte e fraco dia a dia; o rótulo "exemplo" acima do
+  // card já deixa claro que não é a leitura de quem está vendo a home).
+  const exemplo = montarPerfil({ dataNascimento: '1992-04-03', hora: '09:30', tz: 'America/Sao_Paulo', lon: -46.63 });
+  const l = leituraDoDia(exemplo, '2026-10-14');
+  assert.equal(l.concordam, 3);
+  assert.equal(l.totalLentes, 4);
+  assert.equal(l.tom, 'fluxo');
+});
+
 test('19/11/2026: 7 Matanças, Galo de Fogo, dia pessoal 1, Lua em Peixes', () => {
   const l = leituraDoDia(bianca, '2026-11-19', { horas: true });
   assert.equal(l.chinesa.deusNome, '7 Matanças');

@@ -5,6 +5,7 @@ import { META_PIXEL_ID } from "@/lib/meta";
 import "./globals.css";
 import AvisoCookies from "@/app/components/AvisoCookies";
 import CapturaAtribuicao from "@/app/components/CapturaAtribuicao";
+import SiteFooter from "@/app/components/SiteFooter";
 
 // Os scripts de anúncio e de medição (gtag do GA4/Google Ads, Pixel da Meta,
 // Pixel do TikTok) só baixam DEPOIS que a página carregou e o navegador ficou
@@ -178,6 +179,7 @@ export default function RootLayout({ children }) {
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {children}
+        <SiteFooter />
         <AvisoCookies />
         {/* gclid/gbraid/wbraid e UTMs da entrada, só no aparelho (lib/atribuicao.js) */}
         <CapturaAtribuicao />
