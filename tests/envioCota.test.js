@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, limitesDoDia,
-  contarSeuDiaHoje, contarPagantesHoje, contarLembretesHoje, contarCampanhasHoje,
+  contarSeuDiaHoje, contarPagantesHoje, contarPixAbandonadoHoje, contarLembretesHoje, contarCampanhasHoje,
   contarMesPessoalENutricaoHoje, contarEnviadosHoje, restanteHoje, restanteBaixaPrioridade,
 } from '../lib/envioCota.js';
 
@@ -88,6 +88,17 @@ test('contarPagantesHoje: entrega do Manual nunca é bloqueada — ela só CONTA
   assert.ok(!codigo.includes('envioCota'), 'lib/mpPagamentoManual.js não deve importar lib/envioCota.js');
 });
 
+test('contarPixAbandonadoHoje: soma pix_abandonado_email_em de hoje', async () => {
+  const hoje = '2026-12-10';
+  const sb = fakeSb({
+    analises: [
+      { id: '1', pix_abandonado_email_em: '2026-12-10T08:00:00.000Z' },
+      { id: '2', pix_abandonado_email_em: '2026-12-09T08:00:00.000Z' }, // outro dia
+    ],
+  });
+  assert.equal(await contarPixAbandonadoHoje(sb, hoje), 1);
+});
+
 test('contarLembretesHoje: soma só 1h/24h de hoje', async () => {
   const hoje = '2026-12-10';
   const sb = fakeSb({
@@ -131,7 +142,7 @@ test('contarMesPessoalENutricaoHoje: sem a migração 0046, conta 0 (nunca derru
   assert.equal(await contarMesPessoalENutricaoHoje(sb, '2026-12-03'), 0);
 });
 
-test('contarEnviadosHoje: soma tudo (Seu Dia + pagantes + lembretes + campanhas + mês pessoal/nutrição)', async () => {
+test('contarEnviadosHoje: soma tudo (Seu Dia + pagantes + Pix abandonado + lembretes + campanhas + mês pessoal/nutrição)', async () => {
   const hoje = '2026-12-10';
   const sb = fakeSb({
     seu_dia_perfis: [{ email: 'a@x.com', email_diario_ultimo: hoje }],
@@ -140,15 +151,17 @@ test('contarEnviadosHoje: soma tudo (Seu Dia + pagantes + lembretes + campanhas 
       { id: '2', reminder_1h_sent_at: '2026-12-10T08:00:00.000Z' },
       { id: '3', campanha2027_email_em: '2026-12-10T09:00:00.000Z' },
       { id: '4', tier2_mes_pessoal_email_em: '2026-12-10T09:00:00.000Z' },
+      { id: '5', pix_abandonado_email_em: '2026-12-10T09:00:00.000Z' },
     ],
   });
   const r = await contarEnviadosHoje(sb, hoje);
   assert.equal(r.seuDia, 1);
   assert.equal(r.pagantes, 1);
+  assert.equal(r.pixAbandonado, 1);
   assert.equal(r.lembretes, 1);
   assert.equal(r.campanhas, 1);
   assert.equal(r.mesNutricao, 1);
-  assert.equal(r.total, 5);
+  assert.equal(r.total, 6);
 });
 
 test('restanteHoje: cota menos a folga menos o que já saiu hoje, nunca negativo', async () => {
