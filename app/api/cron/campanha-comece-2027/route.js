@@ -5,9 +5,9 @@ import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos, orcamentoDoDia,
-  contarSeuDiaHoje, contarLembretesHoje, contarReveillonHoje, montarEmailComece2027,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos, montarEmailComece2027,
 } from '@/lib/campanha2027Email';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -22,11 +22,12 @@ export const maxDuration = 300;
 // Desligada por padrão (CAMPANHA_COMECE_2027_EMAIL precisa ser "on") e só
 // manda entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA (26/12/2026 a
 // 20/01/2027 — se sobrepõe de propósito aos últimos dias do Réveillon).
-// Agende DEPOIS do cron do Seu Dia, do cron de lembretes E do cron do
-// Réveillon (campanha-reveillon) — nessa ordem, os três têm prioridade: esta
-// campanha só usa o que sobra da cota do dia (orcamentoDoDia), e o Réveillon
-// só entra nessa conta corretamente se já tiver rodado e mandado o lote dele
-// antes desta.
+// Orçamento vindo de `contarEnviadosHoje` (lib/envioCota.js, contagem
+// central — ver a prioridade completa no cabeçalho de lá): esta campanha
+// fica atrás de tudo, menos de Mês Pessoal e nutrição. Agende DEPOIS do cron
+// do Seu Dia, do cron de lembretes E do cron do Réveillon (campanha-reveillon)
+// — nessa ordem, os três já gravaram o que mandaram hoje antes desta
+// campanha consultar a contagem.
 //
 // Idempotente: cada envio reserva campanha2027_email_em (UPDATE condicional
 // IS NULL, por e-mail — marca todas as análises daquela pessoa de uma vez)
@@ -96,16 +97,13 @@ async function handler(request) {
   const candidatos = combinarCandidatos({ analises });
   if (!candidatos.length) return NextResponse.json({ ok: true, hoje, pessoas: 0, enviados: 0, motivo: 'Campanha concluída — ninguém elegível restando.' });
 
-  // O Seu Dia continua com prioridade; a campanha usa só o que sobra depois
-  // dele, dos lembretes e (por segurança) do Réveillon de hoje.
-  const [enviadosSeuDiaHoje, enviadosLembretesHoje, enviadosReveillonHoje] = await Promise.all([
-    contarSeuDiaHoje(sb, hoje),
-    contarLembretesHoje(sb, hoje),
-    contarReveillonHoje(sb, hoje),
-  ]);
-  const orcamentoHoje = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje, enviadosReveillonHoje });
+  // Orçamento vindo da contagem central (lib/envioCota.js): soma Seu Dia,
+  // quem já paga, lembretes 1h/24h, as 2 campanhas (inclusive o Réveillon,
+  // que pode estar rodando na mesma janela) e Mês Pessoal/nutrição.
+  const enviadosHoje = await contarEnviadosHoje(sb, hoje);
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
   if (orcamentoHoje <= 0) {
-    return NextResponse.json({ ok: true, hoje, pessoas: candidatos.length, enviados: 0, motivo: 'Sem orçamento hoje (Seu Dia, lembretes e/ou Réveillon já usaram a cota).', enviadosSeuDiaHoje, enviadosLembretesHoje, enviadosReveillonHoje });
+    return NextResponse.json({ ok: true, hoje, pessoas: candidatos.length, enviados: 0, motivo: 'Sem orçamento hoje.', enviadosHoje });
   }
 
   const fila = candidatos.slice(0, orcamentoHoje).map((c) => {
@@ -162,9 +160,7 @@ async function handler(request) {
     hoje,
     pessoasRestantesAntes: candidatos.length,
     orcamentoHoje,
-    enviadosSeuDiaHoje,
-    enviadosLembretesHoje,
-    enviadosReveillonHoje,
+    enviadosHoje,
     enviados,
     falhas,
     semAnoPessoal,

@@ -215,27 +215,25 @@ test('contarSeuDiaHoje: sem as colunas do teste (migração 0022 não rodou), co
   assert.equal(await contarSeuDiaHoje(sb, hoje), 1);
 });
 
-test('contarLembretesHoje: soma 1h/24h/avaliação/cortesia de hoje; dias 1-5 do mês somam +30 (reserva do mês pessoal)', async () => {
-  const hoje = '2026-12-10'; // dia 10: sem reserva do mês pessoal
+// contarLembretesHoje mudou de escopo em dez/2026 (lib/envioCota.js): soma só
+// 1h/24h (quem já paga — avaliação/cortesia — e Mês Pessoal/nutrição agora
+// têm as próprias contagens em envioCota.js, ver tests/envioCota.test.js).
+// A reserva fixa de +30 nos dias 1-5 do mês saiu: o Mês Pessoal ganhou
+// timestamp exato (tier2_mes_pessoal_email_em, migração 0045).
+test('contarLembretesHoje: soma só 1h/24h de hoje', async () => {
+  const hoje = '2026-12-10';
   const sb = fakeSb({
     analises: [
       { id: '1', reminder_1h_sent_at: '2026-12-10T08:00:00.000Z' },
       { id: '2', reminder_24h_sent_at: '2026-12-10T09:00:00.000Z' },
-      { id: '3', avaliacao_email_em: '2026-12-10T10:00:00.000Z' },
-      { id: '4', cortesia_d25_em: '2026-12-10T11:00:00.000Z' },
-      { id: '5', cortesia_d30_em: '2026-12-09T11:00:00.000Z' }, // outro dia, não conta
+      { id: '3', avaliacao_email_em: '2026-12-10T10:00:00.000Z' }, // não entra mais aqui
+      { id: '4', reminder_24h_sent_at: '2026-12-09T11:00:00.000Z' }, // outro dia, não conta
     ],
   });
-  assert.equal(await contarLembretesHoje(sb, hoje), 4);
+  assert.equal(await contarLembretesHoje(sb, hoje), 2);
 });
 
-test('contarLembretesHoje: reserva fixa de 30 nos dias 1-5 do mês (Mês Pessoal não tem timestamp exato)', async () => {
-  const sb = fakeSb({ analises: [] });
-  assert.equal(await contarLembretesHoje(sb, '2026-12-05'), 30);
-  assert.equal(await contarLembretesHoje(sb, '2026-12-06'), 0);
-});
-
-test('contarLembretesHoje: colunas que faltam (migrações não rodaram) contam como 0, nunca derrubam a conta', async () => {
-  const sb = fakeSb({ analises: [{ id: '1', avaliacao_email_em: '2026-12-10T10:00:00.000Z' }] }, ['cortesia_d25_em', 'cortesia_d30_em']);
+test('contarLembretesHoje: coluna que falta (migração não rodou) conta como 0, nunca derruba a conta', async () => {
+  const sb = fakeSb({ analises: [{ id: '1', reminder_1h_sent_at: '2026-12-10T10:00:00.000Z' }] }, ['reminder_24h_sent_at']);
   assert.equal(await contarLembretesHoje(sb, '2026-12-10'), 1);
 });

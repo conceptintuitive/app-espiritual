@@ -4,10 +4,10 @@ import { calcularAnoPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA,
-  combinarCandidatos, orcamentoDoDia, contarSeuDiaHoje, contarLembretesHoje,
-  planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA,
+  combinarCandidatos, planoDeEnvio, linkCalculadora, ganchoManual, montarEmailReveillonCor,
 } from '@/lib/campanhaReveillonEmail';
+import { COTA_RESEND_DIA, FOLGA_DIARIA, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
 
 export const runtime = 'nodejs';
@@ -80,17 +80,13 @@ export async function GET(request) {
   const candidatos = combinarCandidatos({ analises, perfis });
   const total = candidatos.length;
 
-  // Orçamento de hoje de verdade (mesma conta do cron real), pra não mostrar
-  // um número diferente do que o envio vai calcular.
-  let enviadosSeuDiaHoje = 0;
-  let enviadosLembretesHoje = 0;
+  // Orçamento de hoje de verdade (mesma contagem central do cron real, ver
+  // lib/envioCota.js), pra não mostrar um número diferente do que o envio vai calcular.
+  let enviadosHoje = { total: 0 };
   try {
-    [enviadosSeuDiaHoje, enviadosLembretesHoje] = await Promise.all([
-      contarSeuDiaHoje(sb, hoje),
-      contarLembretesHoje(sb, hoje),
-    ]);
+    enviadosHoje = await contarEnviadosHoje(sb, hoje);
   } catch { /* não crítico pra prévia */ }
-  const orcamentoHoje = orcamentoDoDia({ enviadosSeuDiaHoje, enviadosLembretesHoje });
+  const orcamentoHoje = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
 
   // Dois cenários, já que o orçamento de dias futuros só se sabe no dia:
   // "melhorCaso" supõe que o orçamento de hoje se repete todo dia (não tem
@@ -107,8 +103,7 @@ export async function GET(request) {
     totalElegiveis: total,
     porAnalises: analises.length,
     porSeuDia: perfis.length,
-    enviadosSeuDiaHoje,
-    enviadosLembretesHoje,
+    enviadosHoje,
     orcamentoHoje,
     cotaResendDia: COTA_RESEND_DIA,
     folgaDiaria: FOLGA_DIARIA,
