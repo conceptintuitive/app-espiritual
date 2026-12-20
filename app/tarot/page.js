@@ -1,18 +1,21 @@
 // /tarot — a mesma URL de sempre (não cria página nova de propósito, pra não
-// disputar com ela no Google), reformada em nov/2026 com 3 ferramentas
+// disputar com ela no Google), reformada em nov/2026 com ferramentas
 // interativas no topo (sem IA, tudo no navegador) antes do conteúdo de SEO
 // que já existia (o que é o tarô + a grade dos 22 Arcanos Maiores, cada um
 // com a própria página em /tarot/[slug]):
 //   TireSuaCarta    ritual de tirar 1 carta por dia, guardada no aparelho
 //   CartaDoDia      a carta coletiva do dia, igual pra todo mundo (server)
 //   CartaNascimento data de nascimento → o Arcano que acompanha a vida inteira
+//   CartaDoAno2027  data de nascimento → o Arcano do Ano Pessoal de 2027
+//                   (dez/2026, fase 1 do tarô integrado ao mapa — ver
+//                   lib/tarotAnoPessoal2027.js pela correspondência usada)
 // Revalidate diário: a Carta do Dia (CartaDoDia.js) é calculada no servidor
 // pela data de hoje.
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
 import CtaMapa from '@/app/components/CtaMapa';
 import CartaDoDia from './CartaDoDia';
-import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento } from './Carregadores';
+import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento, CartaDoAno2027Carregada as CartaDoAno2027 } from './Carregadores';
 import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
@@ -63,12 +66,13 @@ export default function TarotPage() {
         <header className={b.topo}>
           <span className={b.eyebrow}>Tarô</span>
           <h1 className={b.titulo}>Tire a sua <em>carta</em></h1>
-          <p className={b.sub}>Grátis, sem cadastro: vire uma carta, veja a carta do dia ou calcule a que acompanha o seu nascimento.</p>
+          <p className={b.sub}>Grátis, sem cadastro: vire uma carta, veja a carta do dia, calcule a que acompanha o seu nascimento ou a do seu Ano Pessoal de 2027.</p>
         </header>
 
         <TireSuaCarta />
         <CartaDoDia />
         <CartaNascimento />
+        <CartaDoAno2027 />
 
         <section className={b.corpo} style={{ paddingTop: 48 }} aria-labelledby="o-que-e-o-tarot">
           <h2 id="o-que-e-o-tarot">O que é o tarô</h2>
