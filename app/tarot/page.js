@@ -4,20 +4,21 @@
 // que já existia (o que é o tarô + a grade dos 22 Arcanos Maiores, cada um
 // com a própria página em /tarot/[slug]):
 //   TireSuaCarta    ritual de tirar 1 carta por dia, guardada no aparelho
-//   CartaDoDia      a carta coletiva do dia, igual pra todo mundo (server)
-//   CartaNascimento data de nascimento → o Arcano que acompanha a vida inteira
-//   CartaDoAno2027  data de nascimento → o Arcano do Ano Pessoal de 2027
-//                   (dez/2026, fase 1 do tarô integrado ao mapa — ver
-//                   lib/tarotAnoPessoal2027.js pela correspondência usada)
 //   Tiragens        Sim ou não, 3 cartas por tema, Decisão e Relacionamento
-//                   (dez/2026, fase 2 — ver lib/tarotTiragens.js)
-// Revalidate diário: a Carta do Dia (CartaDoDia.js) é calculada no servidor
-// pela data de hoje.
+//                   (dez/2026, fase 2 e 3 — ver lib/tarotTiragens.js)
+//   CartaDoDia      a carta coletiva do dia, igual pra todo mundo (server)
+//   CartaDatas      data de nascimento → a carta de nascimento (fixa pra
+//                   vida toda) + a carta do Ano Pessoal de 2027, num bloco
+//                   só (dez/2026, redesenho da página; ver lib/tarotNascimento.js
+//                   e lib/tarotAnoPessoal2027.js pela correspondência usada)
+// Ordem pensada pra priorizar o que mais engaja (tirar carta e tiragens) antes
+// do que pede uma data. Revalidate diário: a Carta do Dia (CartaDoDia.js) é
+// calculada no servidor pela data de hoje.
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
 import CtaMapa from '@/app/components/CtaMapa';
 import CartaDoDia from './CartaDoDia';
-import { TireSuaCartaCarregada as TireSuaCarta, CartaNascimentoCarregada as CartaNascimento, CartaDoAno2027Carregada as CartaDoAno2027, TiragensCarregada as Tiragens } from './Carregadores';
+import { TireSuaCartaCarregada as TireSuaCarta, CartaDatasCarregada as CartaDatas, TiragensCarregada as Tiragens } from './Carregadores';
 import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
@@ -72,10 +73,9 @@ export default function TarotPage() {
         </header>
 
         <TireSuaCarta />
-        <CartaDoDia />
-        <CartaNascimento />
-        <CartaDoAno2027 />
         <Tiragens />
+        <CartaDoDia />
+        <CartaDatas />
 
         <section className={b.corpo} style={{ paddingTop: 48 }} aria-labelledby="o-que-e-o-tarot">
           <h2 id="o-que-e-o-tarot">O que é o tarô</h2>

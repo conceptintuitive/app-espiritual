@@ -3,7 +3,14 @@
 // "Tiragens" (/tarot): 4 leituras — Sim ou não, 3 cartas e Decisão (as duas
 // com o seletor de tema Amor/Trabalho e dinheiro/Você, `temaSelecionavel`
 // em lib/tarotTiragens.js#TIRAGENS) e Relacionamento (sem seletor, sempre o
-// campo "amor"). Sem IA. Guarda a tiragem do dia no aparelho (por tipo,
+// campo "amor"). Sem IA. A escolha (antes 4 chips, dez/2026 redesenho de
+// /tarot) é 4 cartões grandes e clicáveis: leque com o verso das cartas (CSS
+// puro, sem imagem nova — uma `.tiragemVerso` por posição da tiragem, com
+// `transform: rotate()` crescente a partir do centro pra abrir o leque),
+// nome, a `frase` de TIRAGENS (o que a leitura responde) e "Tirar". O clique
+// já disparava `tarot_tiragem_tipo` (GA4) antes do redesenho — é como a
+// Bianca mede qual tiragem é mais usada; continua disparando aqui.
+// Guarda a tiragem do dia no aparelho (por tipo,
 // +tema quando houver): reabrir a página no mesmo dia mostra a mesma
 // leitura, sem sortear de novo — mas só o sorteio cru (id/posição/invertida);
 // `cartasHidratadas` recalcula nome/imagem/elemento/texto na hora de mostrar,
@@ -78,9 +85,22 @@ export default function Tiragens() {
       <p className={b.blocoPergunta}>Qual leitura você quer fazer agora?</p>
 
       {!tipo && (
-        <div className={s.chips}>
+        <div className={s.tiragemGrade}>
           {Object.entries(TIRAGENS).map(([id, c]) => (
-            <button key={id} type="button" className={s.chip} onClick={() => escolherTipo(id)}>{c.titulo}</button>
+            <button key={id} type="button" className={s.tiragemCartao} onClick={() => escolherTipo(id)}>
+              <span className={s.tiragemLeque} aria-hidden="true">
+                {c.posicoes.map((_, i) => (
+                  <span
+                    key={i}
+                    className={s.tiragemVerso}
+                    style={{ transform: `rotate(${(i - (c.posicoes.length - 1) / 2) * 10}deg) translateY(${Math.abs(i - (c.posicoes.length - 1) / 2) * 5}px)` }}
+                  />
+                ))}
+              </span>
+              <span className={s.tiragemNome}>{c.titulo}</span>
+              <span className={s.tiragemFrase}>{c.frase}</span>
+              <span className={b.btn} style={{ pointerEvents: 'none' }}>Tirar</span>
+            </button>
           ))}
         </div>
       )}
