@@ -65,6 +65,16 @@ export async function POST(request) {
     if (parceira) corpo.metadata.parceira_codigo = parceira.codigo;
     const pix = await criarPix({ token: mpToken, corpo, chave: body.chave });
 
+    // Pix abandonado (lib/pixAbandonado.js, migração 0047, opcional): grava
+    // quando e qual Pix foi gerado, pro e-mail de 1h depois sem pagar. Best
+    // effort, em call própria — nunca pode derrubar a criação do Pix (já
+    // concluída acima) se a migração ainda não rodou.
+    const { error: pixTrackingErr } = await supabase.from('analises').update({
+      pix_gerado_em: new Date().toISOString(),
+      pix_payment_id: pix.paymentId,
+    }).eq('id', analiseId);
+    if (pixTrackingErr) console.error('⚠️ pix-manual: pix_gerado_em/pix_payment_id', pixTrackingErr.message);
+
     // Igual ao checkout de cartão: presente pronto pro e-mail de acesso, e
     // IP/navegador pro Purchase da Meta (best effort, colunas antigas).
     if (presenteEmail) {

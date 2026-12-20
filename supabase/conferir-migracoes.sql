@@ -348,7 +348,11 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0044_seu_ano', 'coluna', 'analises', 'seu_ano_gerado'),
   -- 0046
   ('0046_envio_cota', 'coluna', 'analises', 'tier2_mes_pessoal_email_em'),
-  ('0046_envio_cota', 'coluna', 'analises', 'lead_nutricao_email_em')
+  ('0046_envio_cota', 'coluna', 'analises', 'lead_nutricao_email_em'),
+  -- 0047
+  ('0047_pix_abandonado', 'coluna', 'analises', 'pix_gerado_em'),
+  ('0047_pix_abandonado', 'coluna', 'analises', 'pix_payment_id'),
+  ('0047_pix_abandonado', 'coluna', 'analises', 'pix_abandonado_email_em')
 ),
 conferido as (
   select e.*,

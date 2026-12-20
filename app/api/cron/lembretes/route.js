@@ -6,6 +6,7 @@ import { gerarGanchoNutricaoLead } from "@/lib/nutricaoLeadTextos";
 import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from "@/lib/preco";
 import { processarLoteAvaliacao } from "@/lib/avaliacao";
 import { processarLoteCortesia } from "@/lib/cortesiaEmail";
+import { processarLotePixAbandonado } from "@/lib/pixAbandonado";
 import { campanhaAtiva } from "@/lib/campanhaReveillonEmail";
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from "@/lib/envioCota";
 
@@ -387,12 +388,12 @@ export async function GET(request) {
     // ORDEM DE PRIORIDADE (decidida com a Bianca) e cada um desconta do mesmo
     // `restante` antes do próximo: (1) quem já é cliente (avaliação, fim da
     // cortesia) — nunca throttlado de propósito, só limitado ao que sobrar
-    // por segurança; (2) lembretes 1h/24h de quem não comprou; (3) Mês
-    // Pessoal + nutrição quinzenal, a prioridade mais baixa do dia — essa
-    // última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro que ainda
-    // chega hoje (entrega do Manual pós-pagamento, Pix abandonado, 1h/24h de
-    // quem completar o mapa mais tarde). O Pix abandonado e a sequência de
-    // quem fez o mapa e não comprou entram aqui quando existirem, entre (2) e (3).
+    // por segurança; (2) Pix abandonado; (3) lembretes 1h/24h de quem não
+    // comprou; (4) Mês Pessoal + nutrição quinzenal, a prioridade mais baixa
+    // do dia — essa última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro
+    // que ainda chega hoje (entrega do Manual pós-pagamento, Pix abandonado,
+    // 1h/24h de quem completar o mapa mais tarde). A sequência de quem fez o
+    // mapa e não comprou entra aqui quando existir, entre (3) e (4).
     const enviadosHoje = await contarEnviadosHoje(supabase);
     let restante = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
 
@@ -407,6 +408,12 @@ export async function GET(request) {
     const loteCortesia = await processarLoteCortesia({ supabase, resend, baseUrl, limite: restante })
       .catch((e) => ({ erro: String(e?.message || e) }));
     restante = Math.max(0, restante - (loteCortesia.enviados || 0));
+
+    // Pix gerado há 1h sem pagar (lib/pixAbandonado.js, migração 0047; sem
+    // ela, pula). Prioridade alta: roda antes dos lembretes 1h/24h.
+    const lotePixAbandonado = await processarLotePixAbandonado({ supabase, resend, baseUrl, limite: restante })
+      .catch((e) => ({ erro: String(e?.message || e) }));
+    restante = Math.max(0, restante - (lotePixAbandonado.enviados || 0));
 
     // Janelas com folga (15 min) para cobrir o intervalo entre execuções do cron
     const lote1h = await processarLote({
@@ -434,7 +441,7 @@ export async function GET(request) {
 
     const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite: Math.min(40, restanteBaixaPrioridade) });
 
-    return NextResponse.json({ ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total), loteAvaliacao, loteCortesia, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal });
+    return NextResponse.json({ ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total), loteAvaliacao, loteCortesia, lotePixAbandonado, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal });
   } catch (error) {
     console.error("❌ Erro no cron de lembretes:", error);
     return NextResponse.json(
