@@ -27,10 +27,13 @@ const CONTRASTE_ADICIONAL = [
 const COSTURA_RUIM = /:\s+[A-ZÀ-Ú]/;
 const AMEACA = /\bantes que\b|\bsenão\b|\bcaso contrário\b/i;
 const ESTA_CARTA = /esta carta/i;
-// Só pros 5 campos NOVOS (amor/trabalhoDinheiro/voce/conselho/sombra) — não
-// pra significado/significadoInvertido, que são textos antigos (das páginas
-// de cada carta) e não entraram nesta auditoria.
+// Só pros 6 campos NOVOS (amor/trabalhoDinheiro/voce/conselho/sombra/essencia)
+// — não pra significado/significadoInvertido, que são textos antigos (das
+// páginas de cada carta) e não entraram nesta auditoria.
 const SAUDE_ADICIONAL = /\besgotamento\b/i;
+// Promessa de resultado garantido (achado em produção, dez/2026): "resolve"/
+// "basta" como fato, em vez de sugestão.
+const PROMESSA_RESULTADO = /\bjá resolve\b|\bjá basta\b/i;
 
 function semProblemas(texto, contexto) {
   assert.deepEqual(problemasDoTexto(texto), [], `${contexto}: problemasDoTexto`);
@@ -47,6 +50,7 @@ function semProblemasCampoNovo(texto, contexto) {
   assert.doesNotMatch(texto, AMEACA, `${contexto}: ameaça implícita`);
   assert.doesNotMatch(texto, ESTA_CARTA, `${contexto}: "esta carta"`);
   assert.doesNotMatch(texto, SAUDE_ADICIONAL, `${contexto}: "esgotamento"`);
+  assert.doesNotMatch(texto, PROMESSA_RESULTADO, `${contexto}: promessa de resultado ("já resolve"/"já basta")`);
 }
 
 /** Nenhuma fórmula/substring aparece em mais de `max` das 22 cartas, num campo. */
@@ -413,7 +417,7 @@ test('sinteseDaLeitura: elemento dominante usa o tema escolhido ("3 cartas" e De
     const cartas = TIRAGENS[tipo].posicoes.map((pos, i) => {
       const id = idsPorPosicao[i];
       const carta = ARCANOS_MAIORES[id];
-      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x' };
+      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x', essencia: carta.essencia };
     });
     return { tipo, tema, cartas };
   }
@@ -438,7 +442,7 @@ test('sinteseDaLeitura: relação entre posições (mesmo elemento, completam, d
     const cartas = TIRAGENS[tipo].posicoes.map((pos) => {
       const id = pos.id === p1 ? idA : pos.id === p2 ? idB : 5; // 5 = O Hierofante, carta neutra de preenchimento
       const carta = ARCANOS_MAIORES[id];
-      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x' };
+      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: ELEMENTO_ARCANO[id], texto: 'x', essencia: carta.essencia };
     });
     return { tipo, tema: null, cartas };
   }
@@ -467,7 +471,7 @@ test('sinteseDaLeitura: relação entre posições cai pra quintessência quando
       const id = idDoPar ?? 5; // O Hierofante (terra) nos dois preenchimentos
       const carta = ARCANOS_MAIORES[id];
       const souPar = pos.id === 'caminho_a_abre' || pos.id === 'caminho_b_abre';
-      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: souPar ? null : ELEMENTO_ARCANO[id], texto: 'x' };
+      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento: souPar ? null : ELEMENTO_ARCANO[id], texto: 'x', essencia: carta.essencia };
     });
     return { tipo: 'decisao', tema: null, cartas };
   }
@@ -493,7 +497,7 @@ test('elementoDominante / linhaEquilibrio: empate (1-1-1 ou 1-1-1-1) nunca inven
       const elemento = elementosPorPosicao[i];
       const id = idPorElemento[elemento];
       const carta = ARCANOS_MAIORES[id];
-      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento, texto: 'x' };
+      return { posicaoId: pos.id, id, nome: carta.nome, naipe: null, elemento, texto: 'x', essencia: carta.essencia };
     });
     return { tipo, tema: 'amor', cartas };
   }
@@ -521,19 +525,34 @@ test('linhaEquilibrio e todo ELEMENTO_SINTESE passam no detector de regras da ma
   const idPorElemento = { fogo: 4, agua: 2, ar: 0, terra: 3 };
   const cartas = ['fogo', 'agua', 'terra'].map((elemento, i) => {
     const id = idPorElemento[elemento];
-    return { posicaoId: TIRAGENS.tema.posicoes[i].id, id, nome: ARCANOS_MAIORES[id].nome, naipe: null, elemento, texto: 'x' };
+    return { posicaoId: TIRAGENS.tema.posicoes[i].id, id, nome: ARCANOS_MAIORES[id].nome, naipe: null, elemento, texto: 'x', essencia: ARCANOS_MAIORES[id].essencia };
   });
   const sintese = sinteseDaLeitura({ tipo: 'tema', tema: 'amor', cartas });
   semProblemas(sintese[2], 'linhaEquilibrio');
 });
 
-test('FECHO_SINTESE.comConselho: retoma a ESSÊNCIA do conselho (frase curta, já pronta), nunca "já mostrou" nem o texto inteiro', () => {
+test('FECHO_SINTESE.comConselho: retoma a ESSÊNCIA do conselho em minúscula depois dos ":", nunca "já mostrou" nem o texto inteiro', () => {
+  const COSTURA_RUIM = /:\s+[A-ZÀ-Ú]/;
   for (const carta of ARCANOS_MAIORES) {
     const linha = FECHO_SINTESE.comConselho(carta.essencia);
     assert.doesNotMatch(linha, /já mostrou/, `${carta.nome}: ainda genérico`);
-    assert.equal(linha, `Para o próximo passo: ${carta.essencia}`, `${carta.nome}: ${linha}`);
+    assert.doesNotMatch(linha, COSTURA_RUIM, `${carta.nome}: maiúscula depois dos dois-pontos: ${linha}`);
+    assert.ok(linha.startsWith('Para o próximo passo: '), `${carta.nome}: ${linha}`);
     assert.ok(!linha.includes(carta.conselho), `${carta.nome}: fecho não pode repetir o conselho inteiro`);
     semProblemas(linha, `fecho.${carta.nome}`);
+  }
+});
+
+test('FECHO_SINTESE.decisao: nomeia os dois caminhos, essência em minúscula depois de ":"/",", nunca maiúscula colada', () => {
+  const COSTURA_RUIM = /:\s+[A-ZÀ-Ú]/;
+  for (const a of ARCANOS_MAIORES) {
+    for (const b of ARCANOS_MAIORES) {
+      if (a.id === b.id) continue;
+      const linha = FECHO_SINTESE.decisao(a.essencia, b.essencia);
+      assert.match(linha, /^Para decidir: no Caminho A, .+; no Caminho B, .+\.$/, linha);
+      assert.doesNotMatch(linha, COSTURA_RUIM, `${a.nome}/${b.nome}: ${linha}`);
+      assert.doesNotMatch(linha, /,\s+[A-ZÀ-Ú]/, `${a.nome}/${b.nome}: maiúscula depois da vírgula: ${linha}`);
+    }
   }
 });
 
@@ -556,6 +575,28 @@ test('sinteseDaLeitura: fecho retoma a essência do conselho (tema/relacionament
   const pedeA = cartasDec.find((c) => c.posicaoId === 'caminho_a_pede');
   const pedeB = cartasDec.find((c) => c.posicaoId === 'caminho_b_pede');
   assert.equal(sinteseDec.at(-1), FECHO_SINTESE.decisao(pedeA.essencia, pedeB.essencia));
+});
+
+test('sinteseDaLeitura: se a quintessência coincidir com a carta do fecho, não repete a essência 2x', () => {
+  // ids 0, 0, 9 -> soma 9 -> O Eremita (id 9), igual à própria carta do
+  // conselho: a quintessência não pode repetir a essência, já citada no fecho.
+  const cartasComEremitaNoConselho = [
+    { posicaoId: 'situacao', id: 0, naipe: null, elemento: ELEMENTO_ARCANO[0], texto: 'x', essencia: ARCANOS_MAIORES[0].essencia },
+    { posicaoId: 'atencao', id: 0, naipe: null, elemento: ELEMENTO_ARCANO[0], texto: 'x', essencia: ARCANOS_MAIORES[0].essencia },
+    { posicaoId: 'conselho', id: 9, nome: 'O Eremita', naipe: null, elemento: ELEMENTO_ARCANO[9], texto: 'x', essencia: ARCANOS_MAIORES[9].essencia },
+  ];
+  const sintese = sinteseDaLeitura({ tipo: 'tema', tema: 'amor', cartas: cartasComEremitaNoConselho });
+  assert.equal(sintese[1], 'A carta que resume esta tiragem: O Eremita (9).', 'sem repetir a essência, já citada no fecho');
+  assert.equal(sintese.at(-1), FECHO_SINTESE.comConselho(ARCANOS_MAIORES[9].essencia), 'a essência aparece 1x só, no fecho');
+
+  // Troca o conselho pra uma carta diferente da quintessência: a frase volta a aparecer na quintessência.
+  const cartasSemCoincidencia = [
+    { posicaoId: 'situacao', id: 1, naipe: null, elemento: 'ar', texto: 'x', essencia: ARCANOS_MAIORES[1].essencia },
+    { posicaoId: 'atencao', id: 2, naipe: null, elemento: 'agua', texto: 'x', essencia: ARCANOS_MAIORES[2].essencia },
+    { posicaoId: 'conselho', id: 6, nome: 'Os Amantes', naipe: null, elemento: ELEMENTO_ARCANO[6], texto: 'x', essencia: ARCANOS_MAIORES[6].essencia },
+  ];
+  const sintese2 = sinteseDaLeitura({ tipo: 'tema', tema: 'amor', cartas: cartasSemCoincidencia });
+  assert.ok(sintese2[1].includes(ARCANOS_MAIORES[9].essencia), 'sem coincidência, a quintessência mostra a frase normalmente');
 });
 
 test('regras da marca: todo texto de toda posição, pros 3 temas, pras 22 cartas (upright e invertida), passa no detector', () => {
