@@ -80,3 +80,23 @@ a.link:any-link:hover { color: var(--ouro); text-decoration-color: var(--ouro); 
   .flipCard { width: 240px; max-width: 320px; }
   .ritual { font-size: 23px; }
 }
+
+/* ── Cartões das tiragens (/tarot, dez/2026) ──────────────────────────────── */
+.tiragemGrade { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 14px; }
+.tiragemCartao { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  padding: 26px 20px 24px; border: 1px solid rgba(242,199,123,.22); border-radius: 18px; background: rgba(242,199,123,.025);
+  cursor: pointer; text-align: center; font-family: inherit; }
+.tiragemCartao:hover { border-color: rgba(242,199,123,.5); background: rgba(242,199,123,.05); }
+.tiragemLeque { display: flex; justify-content: center; align-items: flex-end; height: 80px; margin-bottom: 4px; }
+.tiragemVerso { width: 42px; aspect-ratio: 5 / 8; border-radius: 7px; border: 1px solid var(--linha); flex-shrink: 0;
+  background: repeating-linear-gradient(135deg, #1a1020 0 8px, #150c1c 8px 16px);
+  box-shadow: inset 0 0 0 1px rgba(242,199,123,.25), 0 6px 14px rgba(0,0,0,.4); }
+.tiragemVerso + .tiragemVerso { margin-left: -20px; }
+.tiragemNome { font-family: var(--serif); font-size: 26px; line-height: 1.1; color: var(--texto); }
+.tiragemCartao:hover .tiragemNome { color: var(--ouro-2); }
+.tiragemFrase { font-size: 14px; line-height: 1.5; color: var(--apagado); max-width: 280px; }
+
+@media (min-width: 700px) {
+  .tiragemGrade { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tiragemNome { font-size: 28px; }
+}
