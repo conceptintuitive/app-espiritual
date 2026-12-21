@@ -84,6 +84,8 @@ const EXEMPLOS = [
   { id: 'ex7', texto: '31/02/1990' },
   { id: 'ex8', texto: 'MAPA' },
   { id: 'ex9', texto: 'quero o mápa 🙏' },
+  { id: 'ex10', texto: '04/01' }, // dia/mês sem ano (dez/2026): pede o ano, sem direct
+  { id: 'ex11', texto: '4 de janeiro' },
 ];
 
 // Uma rodada da revisão (ou a lista de rodadas) em uma linha.
