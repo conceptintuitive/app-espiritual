@@ -347,7 +347,11 @@ async function principal() {
       await montar({ pasta, trilha, saida });
     }
     await subir(trabalho.upload, saida);
-    if (trabalho.previa) { log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`); return; }
+    if (trabalho.previa) {
+      log(`prévia pronta: ${trabalho.upload.caminho} (não vai pro Instagram)`);
+      if (trabalho.roteiroPrevia) console.log(`ROTEIRO DA PRÉVIA\n${JSON.stringify(trabalho.roteiroPrevia, null, 2)}`);
+      return;
+    }
     const tiktok = await fazerTikTok(trabalho, { pasta, saida });
     const body = {
       data: trabalho.data, caminho: trabalho.upload.caminho, narrado: feito === 'narrado' || feito === 'interativo',

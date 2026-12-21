@@ -64,7 +64,7 @@ test('genérico, hedge, nota sem explicação e link na bio são reprovados', ()
   assert.equal(problemasRemotion('O modelo é delicado.').length, 0);
 });
 
-test('narração fora de 35–50 palavras é reprovada', () => {
+test('narração fora de 35–55 palavras é reprovada', () => {
   const curta = { ...BOM, narracao: 'Você visualiza e responde só amanhã? Isso tem cara de número de vida 7. Comenta o seu número.', cenas: BOM.cenas.slice(0, 3) };
   assert.ok(validar(curta).problemas.some((p) => p.includes('palavras')));
 });
@@ -131,6 +131,39 @@ test('IA: aprovado na revisão sai como "ia"; reprovado sem conserto devolve nul
   assert.ok(falha.revisao.checagem?.length);
   const quebrada = await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar: async () => { throw new Error('fora do ar'); } });
   assert.equal(quebrada.roteiro, null);
+});
+
+test('IA: revisão reprovou → a roteirista reescreve com o motivo (até 2x) antes de desistir', async () => {
+  const dados = dadosDoDia(DATA, 6, 'numero');
+  const ruim = { ...BOM, narracao: BOM.narracao.replace('Comenta o seu número.', 'Isso tem energia do dia. Comenta o seu número.') };
+  const pedidos = [];
+  let n = 0;
+  const chamar = async (sis, ped) => {
+    pedidos.push(ped);
+    n++;
+    if (n === 1) return ruim; // geração
+    if (n <= 3) return { aprovado: false, problemas: ['energia do dia'], conteudo: ruim }; // 2 revisões
+    if (n === 4) return ruim; // 1ª reescrita ainda ruim
+    return BOM; // 2ª reescrita
+  };
+  const r = await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar });
+  assert.equal(r.roteiro?.fonte, 'ia-reescrita');
+  assert.equal(r.revisao.reescritas.length, 2);
+  assert.match(pedidos[3], /MOTIVOS DA REPROVAÇÃO/);
+  assert.match(pedidos[3], /energia do dia/);
+  // 3ª reescrita não existe: duas ruins seguidas = desiste
+  let m = 0;
+  const desiste = await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar: async () => (++m === 2 || m === 3 ? { aprovado: false, problemas: ['x'], conteudo: ruim } : ruim) });
+  assert.equal(desiste.roteiro, null);
+  assert.equal(m, 5);
+});
+
+test('55 palavras passam, 56 não', () => {
+  const base = BOM.narracao.split(/\s+/);
+  const encher = (n) => { const fim = base.slice(-3); const meio = base.slice(0, -3); while (meio.length + fim.length < n) meio.splice(meio.length - 1, 0, 'mesmo'); return [...meio, ...fim].join(' '); };
+  const p = (n) => validar({ ...BOM, narracao: encher(n) }).problemas.filter((x) => x.includes('palavras (quero'));
+  assert.equal(p(55).length, 0);
+  assert.equal(p(56).length, 1);
 });
 
 // 1ª prévia real (22/12): "Aí vai sozinho", SOZINHO na tela, "a dureza com si
