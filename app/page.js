@@ -18,6 +18,8 @@ import { lerCeuDados, consumirAbrirQuiz, limparCeuDados } from '@/lib/ceuDados';
 import { lerPerfil, salvarPerfil } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
 import SiteNav, { EVENTO_ABRIR_QUIZ } from '@/app/components/SiteNav';
+import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
+import { intencaoPresenteAtiva, limparIntencaoPresente } from '@/lib/presenteNatal';
 import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
@@ -80,6 +82,10 @@ function QuizOverlay({ onClose }) {
   // "Quero receber meu dia às 7h por e-mail": vem marcado. Marcado, o
   // gerar-analise cria o perfil do Seu Dia e começa o teste (lib/seuDiaQuiz.js).
   const [querSeuDia, setQuerSeuDia] = useState(true);
+  // Modo presente (faixa de Natal): capturado 1x na abertura — o resto do
+  // quiz não lê o localStorage de novo, pra não sumir se a intenção expirar
+  // (validade de 1h) no meio do preenchimento.
+  const [modoPresente] = useState(() => intencaoPresenteAtiva());
 
   // Veio do /ceu (Olho Cósmico)? Pré-preenche nome, data, hora e cidade pra
   // pessoa não responder de novo. Dados no localStorage, validade de 24h.
@@ -248,6 +254,11 @@ function QuizOverlay({ onClose }) {
 
         {/* Progresso */}
         <div className={h.topoQuiz}>
+          {modoPresente && (
+            <p className={h.avisoPresente}>
+              <strong>Presente:</strong> preencha com o nome e a data de nascimento de quem vai ganhar. A hora é opcional.
+            </p>
+          )}
           <div className={h.progresso} aria-hidden="true">
             {[1, 2, 3, 4].map(s => <span key={s} className={s <= step ? h.on : ''} />)}
           </div>
@@ -454,7 +465,7 @@ function QuizOverlay({ onClose }) {
 export default function Home() {
   const [quizOpen, setQuizOpen] = useState(false);
   const openQuiz = () => setQuizOpen(true);
-  const closeQuiz = () => { setQuizOpen(false); tirarHashQuiz(); };
+  const closeQuiz = () => { setQuizOpen(false); tirarHashQuiz(); limparIntencaoPresente(); };
   // Os botões são links pra #quiz: antes do JavaScript carregar, o toque não se
   // perde (o CSS mostra "Abrindo seu mapa…" pelo :target e o quiz abre assim
   // que a página fica pronta); depois, o clique abre o quiz direto.
@@ -526,6 +537,11 @@ export default function Home() {
       <SiteNav />
 
       <div className={h.home}>
+        {/* Faixa temporária do presente de Natal (urgente, até 25/12 23h59 de
+            Brasília): some sozinha (presenteNatalAtivo, lib/presenteNatal.js),
+            sem deploy. */}
+        <FaixaPresenteNatal onAbrirQuizAqui={openQuiz} />
+
         {/* Faixa temporária do Réveillon (dez/2026–jan/2027): some sozinha
             depois do corte (reveillonAtivo, lib/reveillon2027.js), sem deploy. */}
         {reveillonAtivo() && (

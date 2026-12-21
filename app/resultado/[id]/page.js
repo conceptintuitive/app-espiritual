@@ -42,6 +42,8 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '@/lib/preco';
 import { BONUS_MANUAL, brl } from '@/lib/planos';
 import { emailValido } from '@/lib/emailValidacao';
 import SiteNav from '@/app/components/SiteNav';
+import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
+import { consumirIntencaoPresente } from '@/lib/presenteNatal';
 import { salvarSeForMeu } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
@@ -170,6 +172,10 @@ export default function ResultadoPage() {
   const [ehPresente, setEhPresente] = useState(false);
   const [presenteEmail, setPresenteEmail] = useState('');
   const [presenteDe, setPresenteDe] = useState('');
+  // Faixa de Natal (dez/2026): quem preencheu o quiz em modo presente chega
+  // aqui com o painel de presente já aberto sozinho, rolado até ele.
+  const [scrollParaPresente, setScrollParaPresente] = useState(false);
+  const presenteRef = useRef(null);
   // Barra fixa do celular: aparece depois do topo, some com o bloco do Manual na tela.
   const [passouTopo, setPassouTopo] = useState(false);
   const [manualNaTela, setManualNaTela] = useState(false);
@@ -420,6 +426,38 @@ export default function ResultadoPage() {
     return () => obs.forEach((o) => o.disconnect());
   }, [analise]);
 
+  // Faixa de Natal: o quiz em modo presente (lib/presenteNatal.js) marca a
+  // intenção antes de criar esta análise nova — abre o painel sozinho, sem
+  // precisar caçar o botão no rodapé. Só faz sentido sem pagar ainda (quem já
+  // pagou esta análise não pode mais presenteá-la).
+  useEffect(() => {
+    if (!analise || analise.payment_status === 'paid') return;
+    if (!consumirIntencaoPresente()) return;
+    setPresenteAberto(true);
+    setEhPresente(true);
+    setScrollParaPresente(true);
+  }, [analise]);
+
+  // Rola até o painel de presente algumas vezes num intervalo curto: a página
+  // ainda está montando seções via next/dynamic (VoceTambem, PixManual…) quando
+  // isso dispara, e cada uma que entra empurra o painel pra baixo — uma
+  // chamada só de scrollIntoView vira "achismo" de onde ele vai estar.
+  useEffect(() => {
+    if (!scrollParaPresente || !presenteAberto) return;
+    let tentativas = 0;
+    const rolar = () => presenteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    rolar();
+    // setScrollParaPresente(false) só depois das tentativas, não antes: mudar o
+    // estado de cara re-roda este efeito e a limpeza (clearInterval) do run
+    // anterior mata o intervalo quase na hora, antes de qualquer retry valer.
+    const t = setInterval(() => {
+      tentativas += 1;
+      rolar();
+      if (tentativas >= 5) { clearInterval(t); setScrollParaPresente(false); }
+    }, 300);
+    return () => clearInterval(t);
+  }, [scrollParaPresente, presenteAberto]);
+
   // Instrumentação: profundidade de rolagem — pra saber até onde a pessoa lê
   // antes de desistir. Cada marco dispara só 1x por visita.
   const firedDepthRef = useRef(new Set());
@@ -659,6 +697,7 @@ export default function ResultadoPage() {
   return (
     <Pagina>
       <SiteNav active="meu-mapa" />
+      <FaixaPresenteNatal />
 
       {/* Pagamento recusado no MP — volta aqui via back_urls.failure */}
       {pagamentoRecusado && (
@@ -852,7 +891,7 @@ export default function ResultadoPage() {
             <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={r.link}>Instagram {INSTAGRAM_HANDLE}</a>
           </div>
           {!pago && presenteAberto && (
-            <div className={r.presente}>
+            <div className={r.presente} ref={presenteRef}>
               <span className={r.rotulo}>Dar um Manual de presente</span>
               <p className={r.nota}>O Manual continua sendo sobre os dados que você preencheu; o acesso vai direto pro e-mail abaixo, com uma mensagem de presente.</p>
               <label className={r.presenteCheck}>
