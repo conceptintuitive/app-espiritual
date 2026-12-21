@@ -5,11 +5,15 @@
 // do servidor só os textos dos posts desta página. Tocar num post = formato
 // declarado (declararFormato: UTM guardada + visita da sessão, 1x), só pra
 // quem chegou pelo Instagram (o TikTok recebe o carrossel, não esses Reels).
+// A rede vem da URL desta visita (/tt e /ig mandam a UTM) e só depois do
+// ic_atrib guardado: o efeito daqui roda antes do CapturaAtribuicao gravar a
+// chegada, então ler só o ic_atrib tratava o TikTok como Instagram.
+// O botão aparece 2 vezes: no topo (1ª tela do celular) e no fim.
 
 import { useEffect, useState } from 'react';
 import { useEstadoMapa } from '@/app/components/CtaMapa';
 import { declararFormato } from '@/app/components/CapturaAtribuicao';
-import { contaDoDia } from '@/lib/comecarConta';
+import { contaDoDia, redeDaVisita, LINHA_DA_DATA } from '@/lib/comecarConta';
 import c from './comecar.module.css';
 
 function evento(nome, params = {}) {
@@ -164,16 +168,24 @@ function Narrado({ conteudo }) {
 
 const BLOCOS = { carta: Carta, numero: Numero, pausa: Pausa, frase: Frase, narrado: Narrado };
 
+function BotaoMapa({ mapa, posicao, linha }) {
+  return (
+    <>
+      <a href={mapa.href} className={c.btn} onClick={() => evento('cta_mapa_click', { estado: mapa.estado, origem: 'comecar', posicao })}>{mapa.rotulo}</a>
+      {mapa.estado === 'sem-mapa' && linha && <p className={posicao === 'topo' ? c.topoLinha : c.linhaTeste}>{linha}</p>}
+    </>
+  );
+}
+
 export default function EntradaClient({ posts, linhaTeste }) {
   const [ativo, setAtivo] = useState(0);
-  const [rede, setRede] = useState('instagram');
+  const [rede, setRede] = useState(null); // null até ler a URL: sem "Continuando o Reel" pra quem veio do TikTok
   const mapa = useEstadoMapa();
 
   useEffect(() => {
-    try {
-      const a = JSON.parse(window.localStorage.getItem('ic_atrib') || 'null');
-      if (a?.utm_source === 'tiktok') setRede('tiktok');
-    } catch {}
+    let guardada = null;
+    try { guardada = JSON.parse(window.localStorage.getItem('ic_atrib') || 'null'); } catch {}
+    setRede(redeDaVisita(window.location.search, guardada));
   }, []);
 
   const tocar = (p) => {
@@ -189,6 +201,10 @@ export default function EntradaClient({ posts, linhaTeste }) {
 
   return (
     <>
+      <section className={c.topo} aria-label="Seu mapa grátis">
+        <BotaoMapa mapa={mapa} posicao="topo" linha={LINHA_DA_DATA} />
+      </section>
+
       {post && (
         <section className={c.post} aria-labelledby="comecar-titulo">
           <p className={c.eyebrow}>{insta ? `Continuando o ${post.origem} de ${post.quando}` : 'Pra começar'}</p>
@@ -214,8 +230,7 @@ export default function EntradaClient({ posts, linhaTeste }) {
 
       <section className={c.cta}>
         <p className={c.ctaTexto}>{post ? 'Quer ver o que o seu próprio mapa diz sobre você?' : 'Seu mapa é grátis. Começa por ele.'}</p>
-        <a href={mapa.href} className={c.btn} onClick={() => evento('cta_mapa_click', { estado: mapa.estado, origem: 'comecar' })}>{mapa.rotulo}</a>
-        {mapa.estado === 'sem-mapa' && <p className={c.linhaTeste}>{linhaTeste}</p>}
+        <BotaoMapa mapa={mapa} posicao="fim" linha={linhaTeste} />
       </section>
     </>
   );

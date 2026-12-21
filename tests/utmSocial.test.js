@@ -179,3 +179,91 @@ test('funilSocial: junta visitas, quiz, teste, assinatura e Manual pelas tabelas
   assert.equal(sem.avisos.length, 2);
   assert.equal(sem.total.quiz, 2);
 });
+
+// ── Sinais da visita (migração 0049) ─────────────────────────────────────
+import { classeDoNavegador, sinalDaVisita, resumoDosSinais } from '../lib/utmSocial.js';
+import { marcarSinalDaVisita } from '../lib/utmSocialServidor.js';
+import { redeDaVisita, LINHA_DA_DATA } from '../lib/comecarConta.js';
+
+const UA_TIKTOK = 'Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36 trill_340 BytedanceWebview/d8a21c6 musical_ly_2023';
+const UA_INSTA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 309.0.0.40.113';
+
+test('classeDoNavegador: TikTok, Instagram, Facebook, robô e o resto; vazio = robô', () => {
+  assert.equal(classeDoNavegador(UA_TIKTOK), 'tiktok');
+  assert.equal(classeDoNavegador(UA_INSTA), 'instagram');
+  assert.equal(classeDoNavegador('Mozilla/5.0 (iPhone) [FBAN/FBIOS;FBAV/440.0]'), 'facebook');
+  assert.equal(classeDoNavegador('facebookexternalhit/1.1'), 'robo');
+  assert.equal(classeDoNavegador('Mozilla/5.0 (compatible; Bytespider; spider-feedback@bytedance.com)'), 'robo');
+  assert.equal(classeDoNavegador('Mozilla/5.0 HeadlessChrome/120'), 'robo');
+  assert.equal(classeDoNavegador(''), 'robo');
+  assert.equal(classeDoNavegador(null), 'robo');
+  assert.equal(classeDoNavegador('Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile Safari/537.36'), 'outro');
+});
+
+test('sinalDaVisita: só ficou/interagiu e com sessão válida', () => {
+  const sessao = '3b241101-e2bb-4255-8caf-4136c566a962';
+  assert.deepEqual(sinalDaVisita({ sinal: 'ficou', sessao }), { coluna: 'ficou_5s', sessao });
+  assert.deepEqual(sinalDaVisita({ sinal: 'interagiu', sessao: sessao.toUpperCase() }), { coluna: 'interagiu', sessao });
+  assert.equal(sinalDaVisita({ sinal: 'dia', sessao }), null);
+  assert.equal(sinalDaVisita({ sinal: 'ficou', sessao: 'x' }), null);
+  assert.equal(sinalDaVisita(null), null);
+});
+
+test('resumoDosSinais: conta por rede; visita de antes da 0049 conta só em visitas', () => {
+  const r = resumoDosSinais([
+    { source: 'tiktok', navegador: 'tiktok', ficou_5s: true, interagiu: false },
+    { source: 'tiktok', navegador: 'robo', ficou_5s: null, interagiu: null },
+    { source: 'tiktok', navegador: null },
+    { source: 'instagram', navegador: 'instagram', ficou_5s: true, interagiu: true },
+  ]);
+  assert.deepEqual(r.tiktok, { visitas: 3, medidas: 2, robo: 1, ficou: 1, interagiu: 0, navegadores: { tiktok: 1, robo: 1 } });
+  assert.equal(r.instagram.interagiu, 1);
+});
+
+function bancoVisitas({ semColunas = [] } = {}) {
+  const chamadas = [];
+  return {
+    chamadas,
+    from: () => ({
+      insert: async (linha) => {
+        chamadas.push({ insert: { ...linha } });
+        const falta = semColunas.find((c) => c in linha);
+        return { error: falta ? { message: `column "${falta}" of relation "social_visitas" does not exist` } : null };
+      },
+      update: (dados) => ({ eq: async (col, val) => { chamadas.push({ update: dados, col, val }); return { error: null }; } }),
+    }),
+  };
+}
+
+test('registrarVisita: grava a classe do navegador (nunca o user agent); sem a 0049, grava sem ela', async () => {
+  const sessao = '3b241101-e2bb-4255-8caf-4136c566a962';
+  const sb = bancoVisitas();
+  await registrarVisita(sb, { utm_source: 'tiktok', utm_medium: 'bio', sessao }, Date.parse('2026-12-21T15:00:00Z'), { ua: UA_TIKTOK });
+  assert.equal(sb.chamadas[0].insert.navegador, 'tiktok');
+  assert.ok(!JSON.stringify(sb.chamadas).includes('musical_ly'));
+  const antigo = bancoVisitas({ semColunas: ['navegador'] });
+  const r = await registrarVisita(antigo, { utm_source: 'tiktok', utm_medium: 'bio', sessao }, Date.now(), { ua: UA_TIKTOK });
+  assert.equal(r.ok, true);
+  assert.equal(antigo.chamadas.length, 2);
+  assert.ok(!('navegador' in antigo.chamadas[1].insert));
+  assert.equal(antigo.chamadas[1].insert.sessao, sessao);
+});
+
+test('marcarSinalDaVisita: marca a coluna da sessão; sinal inválido não toca no banco', async () => {
+  const sessao = '3b241101-e2bb-4255-8caf-4136c566a962';
+  const sb = bancoVisitas();
+  assert.equal((await marcarSinalDaVisita(sb, { sinal: 'ficou', sessao })).ok, true);
+  assert.deepEqual(sb.chamadas[0], { update: { ficou_5s: true }, col: 'sessao', val: sessao });
+  assert.equal((await marcarSinalDaVisita(sb, { sinal: 'apagar', sessao })).ok, false);
+  assert.equal(sb.chamadas.length, 1);
+});
+
+test('/comecar: a rede vem da URL antes do que está guardado (TikTok não vira Instagram)', () => {
+  assert.equal(redeDaVisita('?utm_source=tiktok&utm_medium=bio', null), 'tiktok');
+  assert.equal(redeDaVisita('?utm_source=tiktok', { utm_source: 'instagram' }), 'tiktok');
+  assert.equal(redeDaVisita('?utm_source=instagram', { utm_source: 'tiktok' }), 'instagram');
+  assert.equal(redeDaVisita('', { utm_source: 'tiktok' }), 'tiktok');
+  assert.equal(redeDaVisita('', null), 'instagram');
+  assert.match(LINHA_DA_DATA, /data de nascimento/);
+  assert.ok(!/—/.test(LINHA_DA_DATA));
+});

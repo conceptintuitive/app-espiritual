@@ -10,8 +10,12 @@
 
 .marca { position: relative; padding: 22px 20px 0; font-family: var(--mono); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--texto); }
 
-.coluna { position: relative; max-width: 620px; margin: 0 auto; padding: 120px 20px 64px; box-sizing: border-box; }
-.dia { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); margin: 0 0 18px; }
+.coluna { position: relative; max-width: 620px; margin: 0 auto; padding: 48px 20px 64px; box-sizing: border-box; }
+.dia { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); margin: 0 0 14px; }
+
+/* o botão no topo: 1ª tela do celular, antes do post */
+.topo { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 0 0 30px; }
+.topoLinha { font-size: 14px; line-height: 1.5; color: var(--areia); text-align: center; margin: 0; text-wrap: balance; }
 
 .post { display: flex; flex-direction: column; gap: 10px; }
 .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--ouro-2); }
@@ -95,7 +99,9 @@ a.btn:any-link { color: #1a1020; }
 @media (min-width: 700px) {
   .ceu { height: 440px; }
   .marca { padding: 28px 32px 0; }
-  .coluna { padding-top: 170px; }
+  .coluna { padding-top: 120px; }
+  .topo { align-items: flex-start; }
+  .topoLinha { text-align: left; }
   .titulo { font-size: 54px; }
   .cta { align-items: flex-start; }
   .btn { padding: 0 34px; }
