@@ -1762,7 +1762,7 @@ test('remotion: trabalho com roteiro + voz (1 vez), props do vídeo, legenda do 
     const c = chamadas.containers.find((x) => x.tipo === 'REELS');
     assert.ok(c.legenda.startsWith(linha.roteiro.legenda_instagram[0]));
     assert.doesNotMatch(c.legenda, /Comenta MAPA/);
-    assert.match(c.legenda, /#numerologia/);
+    assert.match(c.legenda, /#numero\d+ /); // hashtags do tema, não as da IA
     assert.equal(db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels').formato, 'remotion');
   });
   bancoAtual = null;

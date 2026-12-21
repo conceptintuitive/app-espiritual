@@ -132,3 +132,50 @@ test('IA: aprovado na revisão sai como "ia"; reprovado sem conserto devolve nul
   const quebrada = await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar: async () => { throw new Error('fora do ar'); } });
   assert.equal(quebrada.roteiro, null);
 });
+
+// 1ª prévia real (22/12): "Aí vai sozinho", SOZINHO na tela, "a dureza com si
+// mesmo", "pede ajuda nunca?", TikTok "…, ou só eu?" e #numero1vida passaram.
+const PREVIA_1 = {
+  formato: 'identificacao',
+  gancho: 'Você começa tudo, mas pede ajuda nunca?',
+  narracao: 'Você começa tudo, mas pede ajuda nunca? Isso tem cara de número de vida 1. Quem carrega esse número sente que depender de alguém é fraqueza. Aí vai sozinho, sobrecarrega e some. A dureza com si mesmo é a sombra do 1. Manda pra quem é 1.',
+  cenas: [
+    { texto_tela: 'SOZINHO', visual: 'pensamento' }, { texto_tela: '1', visual: 'estrela' }, { texto_tela: '', visual: 'silencio' },
+    { texto_tela: '', visual: 'grupo' }, { texto_tela: 'DUREZA', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' },
+  ],
+  legenda_instagram: ['Número de vida 1 não tem problema em iniciar. O problema é parar pra pedir ajuda.', 'Manda pra alguém que faz tudo sozinho e acha que isso é força.'],
+  legenda_tiktok: 'Você é número 1 e some quando trava, ou só eu?',
+  hashtags: ['#numerologia', '#numero1vida', '#autoconhecimento', '#numero1'],
+};
+
+test('a 1ª prévia real é reprovada em cada um dos problemas achados', () => {
+  const um = { tipo: 'numero', valor: '1', jeitos: ['1', 'um'] };
+  const v = validarRoteiroRemotion(normalizarRoteiroRemotion(PREVIA_1), { assunto: um, cta: ctaDoDia('2026-12-22', um), problemasDoTexto: problemasDoPostSocial });
+  const tem = (s) => assert.ok(v.problemas.some((p) => p.includes(s)), `esperava "${s}" em ${JSON.stringify(v.problemas)}`);
+  tem('adjetivo com gênero (sozinho, cansada…): use "por conta própria", "no limite", um verbo na narração');
+  tem('adjetivo com gênero (sozinho, cansada…): use "por conta própria", "no limite", um verbo na legenda do Instagram');
+  tem('cena 1: adjetivo com gênero');
+  tem('"si mesmo"');
+  tem('"nunca" no fim da frase');
+  tem('ou só eu?');
+});
+
+test('gênero e ordem: o que é neutro e natural passa', () => {
+  for (const t of ['Você não desiste nunca.', 'Vai por conta própria e some.', 'Cobra tudo de si.', 'Você presta atenção em tudo.', 'A pressão aparece no limite.', 'Manda pra alguém que faz tudo por conta própria.']) {
+    assert.deepEqual(problemasRemotion(t), [], t);
+  }
+  for (const t of ['Você fica cansada.', 'Fica preso no plano.', 'Duro consigo mesmo.', 'Você mesma decide.', 'Responde nunca.']) {
+    assert.ok(problemasRemotion(t).length, t);
+  }
+});
+
+test('IA: as hashtags são as do tema (a IA não escolhe)', async () => {
+  const dados = dadosDoDia(DATA, 6, 'numero');
+  const comInventadas = { ...BOM, hashtags: ['#numero7vida', '#qualquer'] };
+  let n = 0;
+  const r = await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar: async () => (n++ === 0 ? comInventadas : { aprovado: true, problemas: [], conteudo: comInventadas }) });
+  assert.ok(r.roteiro);
+  assert.equal(r.roteiro.hashtags[0], '#numero7');
+  assert.ok(!r.roteiro.hashtags.includes('#numero7vida'));
+  assert.ok(r.roteiro.hashtags.length >= 3 && r.roteiro.hashtags.length <= 5);
+});
