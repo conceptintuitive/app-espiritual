@@ -2,7 +2,7 @@
 // roteiro do Reels (lib/socialReels.js) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
+import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
@@ -194,4 +194,42 @@ test('"Comenta MAPA" (dez/2026): reconhece "mapa" sem diferenciar maiúscula nem
   // 4 respostas públicas, escolhidas pelo id do comentário
   const usadas = new Set(Array.from({ length: 40 }, (_, k) => decidirResposta({ id: `id-${k}`, texto: 'mapa' }).texto));
   assert.equal(usadas.size, 4);
+});
+
+test('série Ano Pessoal 2027 (Reels): data vira Ano Pessoal de 2027, número comentado vira o Ano N, link do mapa no direct', () => {
+  const serie = { comentaFeed: 'serie_ano', formatoPost: 'remotion' };
+  // data: dia + mês + 2027, nunca o número de vida
+  const d = decidirResposta({ id: 's1', texto: 'Nasci 14/07/1990', ...serie }, HOJE);
+  const ano = calcularAnoPessoal('1990-07-14', 2027);
+  assert.equal(d.responder, true);
+  assert.equal(d.tipo, 'ano');
+  assert.ok(d.texto.includes(`/ano-pessoal-2027/${ano}`));
+  assert.ok(d.direto.includes('/comecar'), 'o link do mapa vai no direct');
+  assert.ok(d.direto.includes(`Ano ${ano}`) || d.direto.includes(` ${ano}`));
+  // número comentado ("deu 5", "ano 7", "11", "cinco")
+  for (const [texto, n] of [['deu 5', 5], ['Deu 5!', 5], ['ano 7', 7], ['11', 11], ['22', 22], ['deu cinco', 5], ['1', 1]]) {
+    const r = decidirResposta({ id: `n${texto}`, texto, ...serie }, HOJE);
+    assert.equal(r.responder, true, texto);
+    assert.equal(r.tipo, 'ano', texto);
+    assert.ok(r.texto.includes(`/ano-pessoal-2027/${n}`), texto);
+    assert.ok(r.direto.includes('/comecar'), texto);
+  }
+  // não é Ano Pessoal: fica sem resposta (na dúvida, não responde)
+  for (const texto of ['deu 10', '15', 'nasci dia 5', 'dia 5', 'amei esse vídeo', '1 ou 2']) {
+    assert.equal(anoPessoalComentado(texto), null, texto);
+    assert.equal(decidirResposta({ id: `x${texto}`, texto, ...serie }, HOJE).responder, false, texto);
+  }
+  // "MAPA" continua com o link no direct
+  assert.equal(decidirResposta({ id: 'm', texto: 'MAPA', ...serie }, HOJE).tipo, 'mapa');
+  // fora da série, "deu 5" sozinho não ganha resposta (sem data)
+  assert.equal(decidirResposta({ id: 'f', texto: 'deu 5', formatoPost: 'remotion' }, HOJE).responder, false);
+});
+
+test('série Ano Pessoal 2027: todas as respostas passam nas regras do post social', () => {
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22]) {
+    for (let m = 0; m < 4; m++) {
+      const { texto } = respostaDoAnoPessoal(n, m);
+      assert.deepEqual(problemasDoPostSocial(texto), [], `${n}/${m}: ${texto}`);
+    }
+  }
 });

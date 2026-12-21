@@ -421,6 +421,19 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   assert.ok(!chamadas.respostas[0].mensagem.includes('ano-pessoal-2027') && !chamadas.respostas[0].mensagem.includes('quadrado-de-pitagoras'));
 });
 
+test('comentários: o Reels em Remotion dos dias da série Ano Pessoal 2027 vira "serie_ano" pro bot', async () => {
+  const db = novoDb();
+  // 23/12/2026 = 1º dia da série; o bot olha os últimos 7 dias a partir de "hoje"
+  db.social_posts.push({ data: '2026-12-23', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'remotion', post_id: 'midia-1' });
+  const { comentaFeedPublicado } = await import('../lib/socialServidor.js');
+  const mapa = await comentaFeedPublicado(fakeSupabase(db), '2026-12-24');
+  assert.equal(mapa.get('midia-1'), 'serie_ano');
+  // Remotion fora da série (antes de 23/12) não vira série
+  const db2 = novoDb();
+  db2.social_posts.push({ data: '2026-12-18', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'remotion', post_id: 'midia-1' });
+  assert.equal((await comentaFeedPublicado(fakeSupabase(db2), '2026-12-24')).get('midia-1'), undefined);
+});
+
 test('comentários: respeita o limite por hora', async () => {
   const db = novoDb();
   comentarios = Array.from({ length: 10 }, (_, k) => ({ id: `x${k}`, text: `0${(k % 9) + 1}/05/1990`, from: { id: `u${k}` } }));
