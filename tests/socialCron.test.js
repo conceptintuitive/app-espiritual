@@ -401,8 +401,9 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   comentarios = [{ id: 'a1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
   await responderComentarios({ supabase: fakeSupabase(dbAno), pausaMs: 0 });
   assert.equal(chamadas.respostas.length, 1);
-  assert.ok(chamadas.respostas[0].mensagem.includes('ano-pessoal-2027'));
+  assert.ok(!chamadas.respostas[0].mensagem.includes('http'), 'resposta pública sem link');
   assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularAnoPessoal('1990-07-14', 2027))));
+  assert.ok(chamadas.diretas[0].mensagem.includes('ano-pessoal-2027'), 'o link da página vai no direct');
 
   chamadas.respostas = [];
   const dbPsico = novoDb();
@@ -410,7 +411,8 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   comentarios = [{ id: 'p1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
   await responderComentarios({ supabase: fakeSupabase(dbPsico), pausaMs: 0 });
   assert.equal(chamadas.respostas.length, 1);
-  assert.ok(chamadas.respostas[0].mensagem.includes('/quadrado-de-pitagoras'));
+  assert.ok(!chamadas.respostas[0].mensagem.includes('http'));
+  assert.ok(chamadas.diretas.at(-1).mensagem.includes('/quadrado-de-pitagoras'));
   assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularPsicomatriz('1990-07-14').primeiro)));
 
   // post comum (número de vida), sem tema comenta_*: continua como sempre
@@ -419,6 +421,19 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   comentarios = [{ id: 'n1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
   await responderComentarios({ supabase: fakeSupabase(dbComum), pausaMs: 0 });
   assert.ok(!chamadas.respostas[0].mensagem.includes('ano-pessoal-2027') && !chamadas.respostas[0].mensagem.includes('quadrado-de-pitagoras'));
+});
+
+test('comentários: o Reels em Remotion dos dias da série Ano Pessoal 2027 vira "serie_ano" pro bot', async () => {
+  const db = novoDb();
+  // 23/12/2026 = 1º dia da série; o bot olha os últimos 7 dias a partir de "hoje"
+  db.social_posts.push({ data: '2026-12-23', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'remotion', post_id: 'midia-1' });
+  const { comentaFeedPublicado } = await import('../lib/socialServidor.js');
+  const mapa = await comentaFeedPublicado(fakeSupabase(db), '2026-12-24');
+  assert.equal(mapa.get('midia-1'), 'serie_ano');
+  // Remotion fora da série (antes de 23/12) não vira série
+  const db2 = novoDb();
+  db2.social_posts.push({ data: '2026-12-18', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'remotion', post_id: 'midia-1' });
+  assert.equal((await comentaFeedPublicado(fakeSupabase(db2), '2026-12-24')).get('midia-1'), undefined);
 });
 
 test('comentários: respeita o limite por hora', async () => {
