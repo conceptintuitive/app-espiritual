@@ -251,31 +251,42 @@ test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcul
     assert.ok(a.jeitos.includes(`Ano Pessoal ${ano}`));
     const tags = hashtagsDoRemotion(d, a);
     assert.ok(tags.length >= 3 && tags.length <= 5 && tags.includes('#anopessoal2027'));
-    const manda = ['2026-12-23', '2026-12-24', '2026-12-25'].map((dt) => RR.ctaDoDia(dt, a)).find((c) => c.tipo === 'manda');
-    assert.equal(manda.exemplo, `Manda pra quem está no Ano Pessoal ${ano}.`);
-    assert.ok(manda.confere(manda.exemplo));
+    const cta = RR.ctaDoDia('2026-12-23', a);
+    if (ano === 9) { assert.equal(cta.exemplo, 'Salva e manda pra quem é 9.'); assert.ok(cta.confere(cta.exemplo)); }
+    else { assert.equal(cta.exemplo, `Não deu ${ano}? Segue a página: o seu ano sai nos próximos dias.`); assert.ok(cta.penultima(`Não deu ${ano}?`)); assert.ok(cta.confere('Segue a página: o seu ano sai nos próximos dias.')); }
   }
 });
 
-test('validação da série: exige "Ano Pessoal N" na 2ª frase, a conta na fala e o ano na 2ª cena', () => {
-  const assunto = RR.assuntoDosDados(dadosDoAnoPessoal(5));
+const roteiroDaSerie = (n, fecho) => RR.normalizarRoteiroRemotion({
+  gancho: 'Faz essa conta antes de 2027 começar.',
+  narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${n}? Escolhe um projeto e marca no calendário o dia de começar. Evita pedir a opinião de todo mundo antes do primeiro passo. ${fecho}`,
+  cenas: [{ texto_tela: '2027', visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' }, { texto_tela: `Ano ${n}`, visual: 'estrela' }, { texto_tela: '', visual: 'aviao' }, { texto_tela: '', visual: 'silencio' }, ...fecho.split(/(?<=[?.])\s+/).map(() => ({ texto_tela: '', visual: 'volta' }))],
+  legenda_instagram: [`O Ano Pessoal ${n} de 2027 pede começar.`, 'Faz a conta com a sua data.', 'Manda pra alguém que vai fazer a conta junto.'],
+  legenda_tiktok: 'Qual número deu pra você?',
+  hashtags: ['#anopessoal2027', `#anopessoal${n}`, '#numerologia'],
+});
+
+test('validação da série: gancho pra todos, a conta, "Deu N?", fazer + evitar concretos e o fechamento fixo', () => {
+  const assunto = RR.assuntoDosDados(dadosDoAnoPessoal(1));
   const cta = RR.ctaDoDia('2026-12-23', assunto);
-  const bom = RR.normalizarRoteiroRemotion({
-    gancho: 'Você quer mudar tudo de uma vez?',
-    narracao: `Você quer mudar tudo de uma vez? É o Ano Pessoal 5 chegando em 2027. O ano pede movimento. Pra saber o seu, soma o dia e o mês do seu aniversário com 2027. ${cta.exemplo}`,
-    cenas: [{ texto_tela: 'mudar', visual: 'estrela' }, { texto_tela: 'Ano 5', visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
-    legenda_instagram: ['O Ano Pessoal 5 de 2027 pede movimento.', 'A conta: o dia e o mês do aniversário com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
-    legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',
-    hashtags: ['#anopessoal2027', '#anopessoal5', '#numerologia'],
-  });
+  const bom = roteiroDaSerie(1, cta.exemplo);
   const v = RR.validarRoteiroRemotion(bom, { assunto, cta });
   assert.ok(v.ok, v.problemas.join(' | '));
-  const semConta = { ...bom, narracao: bom.narracao.replace(/Pra saber o seu[^.]+\./, 'Esse ano pede coragem pra largar o que pesa.') };
-  assert.ok(RR.validarRoteiroRemotion(semConta, { assunto, cta }).problemas.some((p) => /diz a conta/.test(p)));
-  const soletrada = { ...bom, narracao: bom.narracao.replace('com 2027.', 'com 2, 0, 2, 7.') };
-  assert.ok(RR.validarRoteiroRemotion(soletrada, { assunto, cta }).problemas.some((p) => /soletra/.test(p)));
-  const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 1 ? { ...c, texto_tela: 'Ano' } : c)) };
-  assert.ok(RR.validarRoteiroRemotion(semAno, { assunto, cta }).problemas.some((p) => /2ª cena mostra o Ano Pessoal/.test(p)));
+  const prob = (r) => RR.validarRoteiroRemotion(r, { assunto, cta }).problemas;
+  const troca = (de, para) => ({ ...bom, narracao: bom.narracao.replace(de, para), gancho: de === bom.gancho ? para : bom.gancho });
+  assert.ok(prob(troca('Soma o dia e o mês do seu aniversário com 2027.', 'Esse ano pede coragem pra começar.')).some((p) => /diz a conta/.test(p)));
+  assert.ok(prob(troca('com 2027.', 'com 2, 0, 2, 7.')).some((p) => /soletra/.test(p)));
+  assert.ok(prob(troca('Deu 1? ', '')).some((p) => /Deu 1\?/.test(p)));
+  assert.ok(prob(troca('Evita pedir a opinião de todo mundo antes do primeiro passo.', 'Parado, ele incomoda.')).some((p) => /evitar|abstrato/.test(p)));
+  assert.ok(prob(troca('Faz essa conta antes de 2027 começar.', 'Você sente que precisa recomeçar?')).some((p) => /convida todo mundo/.test(p)));
+  assert.ok(prob(troca('Segue a página: o seu ano sai nos próximos dias.', 'Comenta o seu Ano Pessoal.')).some((p) => /fechamento da série/.test(p)));
+  const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 2 ? { ...c, texto_tela: 'Ano' } : c)) };
+  assert.ok(prob(semAno).some((p) => /Deu 1\?" mostra o Ano Pessoal/.test(p)));
+  // último episódio (Ano 9): salva e manda
+  const a9 = RR.assuntoDosDados(dadosDoAnoPessoal(9));
+  const c9 = RR.ctaDoDia('2027-01-20', a9);
+  const v9 = RR.validarRoteiroRemotion(roteiroDaSerie(9, c9.exemplo), { assunto: a9, cta: c9 });
+  assert.ok(v9.ok, v9.problemas.join(' | '));
 });
 
 test('contagem: algarismo solto e sinal não contam; 2027 e 10 contam', () => {
