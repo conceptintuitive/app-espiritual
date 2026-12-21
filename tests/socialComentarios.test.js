@@ -132,6 +132,14 @@ test('decide: só o ano, depois de um dia/mês sem ano no mesmo post, junta e re
   assert.ok(ano.direto.includes('ano-pessoal-2027'), 'o link vai só no direct, igual a uma data completa');
 });
 
+test('dia/mês sem ano e o ano sozinho valem também nos Reels da série Ano Pessoal 2027 (comentaFeed: serie_ano)', () => {
+  const pedePrimeiro = decidirResposta({ id: 's1', texto: '04/01', comentaFeed: 'serie_ano' }, HOJE);
+  assert.equal(pedePrimeiro.tipo, 'pede_ano');
+  const combinado = decidirResposta({ id: 's2', texto: '1988', comentariosDoAutor: [{ texto: '04/01' }], comentaFeed: 'serie_ano' }, HOJE);
+  assert.equal(combinado.tipo, 'ano');
+  assert.ok(combinado.direto.includes(`/ano-pessoal-2027/${calcularAnoPessoal('1988-01-04', 2027)}`));
+});
+
 test('resposta do Ano Pessoal 2027: número certo, ação do ano, sem tarô e sem link em público (link só no direct), 4 modelos diferentes', () => {
   const textos = new Set();
   for (let m = 0; m < 4; m++) {
