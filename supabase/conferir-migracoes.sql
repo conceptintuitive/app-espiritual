@@ -356,7 +356,11 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0048
   ('0048_reels_remotion', 'tabela', 'social_reels_remotion', null),
   ('0048_reels_remotion', 'coluna', 'social_reels_remotion', 'palavras'),
-  ('0048_reels_remotion', 'rls', 'social_reels_remotion', null)
+  ('0048_reels_remotion', 'rls', 'social_reels_remotion', null),
+  -- 0049
+  ('0049_visitas_sinais', 'coluna', 'social_visitas', 'navegador'),
+  ('0049_visitas_sinais', 'coluna', 'social_visitas', 'ficou_5s'),
+  ('0049_visitas_sinais', 'coluna', 'social_visitas', 'interagiu')
 ),
 conferido as (
   select e.*,

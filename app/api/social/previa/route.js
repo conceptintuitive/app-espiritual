@@ -60,7 +60,7 @@ import { modoInstagram } from '@/lib/instagram';
 import { decidirResposta } from '@/lib/socialComentarios';
 import { trilhaDoDia } from '@/lib/socialReels';
 import { TRILHAS_DO_REPOSITORIO, itemDoDia } from '@/lib/reelsVideo';
-import { funilSocial } from '@/lib/utmSocialServidor';
+import { funilSocial, sinaisDasVisitas } from '@/lib/utmSocialServidor';
 import { CAMINHO_DA_BIO, taxa } from '@/lib/utmSocial';
 import { funilQuiz } from '@/lib/quizEtapasServidor';
 import { ETAPAS, taxa as taxaQuiz, maiorPerda } from '@/lib/quizEtapas';
@@ -408,9 +408,16 @@ export async function GET(request) {
       const corpo = f.linhas.length
         ? `<table><thead><tr><th>Rede · formato</th><th>Visitas</th><th>Quiz <small>/visitas</small></th><th>Teste grátis <small>/quiz</small></th><th>Assinatura <small>/teste</small></th><th>Manual pago <small>/quiz</small></th></tr></thead><tbody>${f.linhas.map((l) => linha(l)).join('')}${linha(f.total, true)}</tbody></table>`
         : '<p class="meta">Ainda sem visitas das redes com UTM nos últimos 56 dias.</p>';
+      // Sinais das visitas (migração 0049): robô, ficou 5s, rolou/tocou
+      const sv = await sinaisDasVisitas({ supabase, dias: 14 });
+      const pct = (n, d) => (d ? `${Math.round((100 * n) / d)}%` : '–');
+      const linhasSinais = Object.entries(sv.porRede).map(([rede, r]) => `<tr><td>${esc(rede)}</td><td>${r.visitas}</td><td>${r.medidas}</td><td>${r.robo} <small>${pct(r.robo, r.medidas)}</small></td><td>${r.ficou} <small>${pct(r.ficou, r.medidas)}</small></td><td>${r.interagiu} <small>${pct(r.interagiu, r.medidas)}</small></td><td><small>${esc(Object.entries(r.navegadores).map(([n, q]) => `${n} ${q}`).join(' · '))}</small></td></tr>`).join('');
+      const sinais = sv.erro
+        ? `<p class="aviso">Sinais das visitas: ${esc(sv.erro)}</p>`
+        : `<h3>Sinais das visitas <small>últimos 14 dias · "medidas" = visitas depois da migração 0049 · % sobre as medidas</small></h3>${linhasSinais ? `<table><thead><tr><th>Rede</th><th>Visitas</th><th>Medidas</th><th>Robô</th><th>Ficou 5s</th><th>Rolou/tocou</th><th>Navegador</th></tr></thead><tbody>${linhasSinais}</tbody></table>` : '<p class="meta">Sem visitas no período.</p>'}`;
       funil = `<section class="dia" id="funil"><h2>Funil das redes por formato <small>chegadas desde ${dataCurta(f.desde)} · pessoas contadas 1x por linha · "provável" = visita pelo link da bio, contada pro Reel publicado no dia da chegada (link em legenda e comentário não é clicável)</small></h2>
       <p class="meta">Link da bio: ${bio}</p>
-      ${f.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}${corpo}</section>`;
+      ${f.avisos.map((a) => `<p class="aviso">${esc(a)}</p>`).join('')}${corpo}${sinais}</section>`;
     } catch (err) {
       funil = `<section class="dia"><h2>Funil das redes por formato</h2><p class="aviso">${esc(err.message)}</p></section>`;
     }
