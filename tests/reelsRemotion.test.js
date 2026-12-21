@@ -259,7 +259,7 @@ test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcul
 
 const roteiroDaSerie = (n, fecho) => RR.normalizarRoteiroRemotion({
   gancho: 'Faz essa conta antes de 2027 começar.',
-  narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${n}? Escolhe um projeto e marca no calendário o dia de começar. Evita pedir a opinião de todo mundo antes do primeiro passo. ${fecho}`,
+  narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${n}? Escolhe um projeto e marca o dia. Evita pedir opinião antes de começar. ${fecho}`,
   cenas: [{ texto_tela: '2027', visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' }, { texto_tela: `Ano ${n}`, visual: 'estrela' }, { texto_tela: '', visual: 'aviao' }, { texto_tela: '', visual: 'silencio' }, ...fecho.split(/(?<=[?.])\s+/).map(() => ({ texto_tela: '', visual: 'volta' }))],
   legenda_instagram: [`O Ano Pessoal ${n} de 2027 pede começar.`, 'Faz a conta com a sua data.', 'Manda pra alguém que vai fazer a conta junto.'],
   legenda_tiktok: 'Qual número deu pra você?',
@@ -277,10 +277,11 @@ test('validação da série: gancho pra todos, a conta, "Deu N?", fazer + evitar
   assert.ok(prob(troca('Soma o dia e o mês do seu aniversário com 2027.', 'Esse ano pede coragem pra começar.')).some((p) => /diz a conta/.test(p)));
   assert.ok(prob(troca('com 2027.', 'com 2, 0, 2, 7.')).some((p) => /soletra/.test(p)));
   assert.ok(prob(troca('Deu 1? ', '')).some((p) => /Deu 1\?/.test(p)));
-  assert.ok(prob(troca('Evita pedir a opinião de todo mundo antes do primeiro passo.', 'Parado, ele incomoda.')).some((p) => /evitar|abstrato/.test(p)));
+  assert.ok(prob(troca('Evita pedir opinião antes de começar.', 'Parado, ele incomoda.')).some((p) => /evitar|abstrato/.test(p)));
   assert.ok(prob(troca('Faz essa conta antes de 2027 começar.', 'Você sente que precisa recomeçar?')).some((p) => /convida todo mundo/.test(p)));
   assert.ok(prob(troca('Segue a página: o seu ano sai nos próximos dias.', 'Comenta o seu Ano Pessoal.')).some((p) => /fechamento da série/.test(p)));
   const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 2 ? { ...c, texto_tela: 'Ano' } : c)) };
+  assert.ok(prob({ ...bom, narracao: bom.narracao.replace('marca o dia.', 'marca o dia no calendário que fica na porta da geladeira da cozinha de casa.') }).some((p) => /de 35 a 46/.test(p)));
   assert.ok(prob(semAno).some((p) => /Deu 1\?" mostra o Ano Pessoal/.test(p)));
   // último episódio (Ano 9): salva e manda
   const a9 = RR.assuntoDosDados(dadosDoAnoPessoal(9));

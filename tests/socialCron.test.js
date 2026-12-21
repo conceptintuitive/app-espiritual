@@ -1710,7 +1710,7 @@ function roteiroRemotionDoPedido(usuario) {
     return {
       formato: 'identificacao',
       gancho: 'Faz essa conta antes de 2027 começar.',
-      narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${ano}? Escolhe um projeto e marca no calendário o dia de começar. Evita pedir a opinião de todo mundo antes do primeiro passo. ${fecho}`,
+      narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${ano}? Escolhe um projeto e marca o dia. Evita pedir opinião antes de começar. ${fecho}`,
       cenas: [{ texto_tela: '2027', visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' }, { texto_tela: `Ano ${ano}`, visual: 'estrela' }, { texto_tela: '', visual: 'aviao' }, { texto_tela: '', visual: 'silencio' }, ...fecho.split(/(?<=[?.])\s+/).map(() => ({ texto_tela: '', visual: 'volta' }))],
       legenda_instagram: [`O Ano Pessoal ${ano} de 2027 pede escolher poucas frentes.`, 'Faz a conta com a sua data.', 'Manda pra alguém que vai fazer a conta junto.'],
       legenda_tiktok: 'Qual número deu pra você?',
