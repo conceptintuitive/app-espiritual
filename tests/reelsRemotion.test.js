@@ -179,3 +179,57 @@ test('IA: as hashtags são as do tema (a IA não escolhe)', async () => {
   assert.ok(!r.roteiro.hashtags.includes('#numero7vida'));
   assert.ok(r.roteiro.hashtags.length >= 3 && r.roteiro.hashtags.length <= 5);
 });
+
+// ── Série Ano Pessoal 2027 (dez/2026) ─────────────────────────────────────
+import { temaDoRemotion, INICIO_SERIE_ANO_PESSOAL, FIM_SERIE_ANO_PESSOAL } from '../lib/reelsRemotion.js';
+import { DIAS_REMOTION } from '../lib/reelsInterativo.js';
+import { dadosDoAnoPessoal } from '../lib/socialServidor.js';
+import { hashtagsDoRemotion } from '../lib/socialIA.js';
+import { calcularAnoPessoal } from '../lib/calculos.js';
+import * as RR from '../lib/reelsRemotion.js';
+
+test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9); depois número e signo alternando; antes, o do narrado', () => {
+  const dias = [];
+  for (let d = INICIO_SERIE_ANO_PESSOAL; d <= FIM_SERIE_ANO_PESSOAL; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) dias.push(d);
+  }
+  assert.deepEqual(dias.map((d) => temaDoRemotion(d, DIAS_REMOTION).ano), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.equal(temaDoRemotion('2026-12-22').tipo, 'narrado');
+  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['numero', 'signo', 'numero', 'signo']);
+});
+
+test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcularAnoPessoal) e o assunto/hashtags saem do ano', () => {
+  for (let ano = 1; ano <= 9; ano++) {
+    const d = dadosDoAnoPessoal(ano);
+    const [dia, mes] = d.fatos.exemplo_de_conta.slice(0, 5).split('/');
+    assert.equal(calcularAnoPessoal(`2000-${mes}-${dia}`, 2027), ano, d.fatos.exemplo_de_conta);
+    assert.ok(d.fatos.exemplo_de_conta.endsWith(`${ano}`));
+    const a = RR.assuntoDosDados(d);
+    assert.deepEqual([a.tipo, a.valor], ['ano_pessoal', String(ano)]);
+    assert.ok(a.jeitos.includes(`Ano Pessoal ${ano}`));
+    const tags = hashtagsDoRemotion(d, a);
+    assert.ok(tags.length >= 3 && tags.length <= 5 && tags.includes('#anopessoal2027'));
+    const manda = ['2026-12-23', '2026-12-24', '2026-12-25'].map((dt) => RR.ctaDoDia(dt, a)).find((c) => c.tipo === 'manda');
+    assert.equal(manda.exemplo, `Manda pra quem está no Ano Pessoal ${ano}.`);
+    assert.ok(manda.confere(manda.exemplo));
+  }
+});
+
+test('validação da série: exige "Ano Pessoal N" na 2ª frase, a conta na fala e o ano na 2ª cena', () => {
+  const assunto = RR.assuntoDosDados(dadosDoAnoPessoal(5));
+  const cta = RR.ctaDoDia('2026-12-23', assunto);
+  const bom = RR.normalizarRoteiroRemotion({
+    gancho: 'Você quer mudar tudo de uma vez?',
+    narracao: `Você quer mudar tudo de uma vez? É o Ano Pessoal 5 chegando em 2027. O ano pede movimento. Pra saber o seu, soma o dia e o mês do seu aniversário com 2, 0, 2, 7 até sobrar um número. ${cta.exemplo}`,
+    cenas: [{ texto_tela: 'mudar', visual: 'estrela' }, { texto_tela: 'Ano 5', visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
+    legenda_instagram: ['O Ano Pessoal 5 de 2027 pede movimento.', 'A conta: o dia e o mês do aniversário com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
+    legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',
+    hashtags: ['#anopessoal2027', '#anopessoal5', '#numerologia'],
+  });
+  const v = RR.validarRoteiroRemotion(bom, { assunto, cta });
+  assert.ok(v.ok, v.problemas.join(' | '));
+  const semConta = { ...bom, narracao: bom.narracao.replace(/Pra saber o seu[^.]+\./, 'Esse ano pede coragem pra largar o que pesa.') };
+  assert.ok(RR.validarRoteiroRemotion(semConta, { assunto, cta }).problemas.some((p) => /ensina a conta/.test(p)));
+  const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 1 ? { ...c, texto_tela: 'Ano' } : c)) };
+  assert.ok(RR.validarRoteiroRemotion(semAno, { assunto, cta }).problemas.some((p) => /2ª cena mostra o Ano Pessoal/.test(p)));
+});
