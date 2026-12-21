@@ -8,6 +8,7 @@ import { processarLoteAvaliacao } from "@/lib/avaliacao";
 import { processarLoteCortesia } from "@/lib/cortesiaEmail";
 import { processarLotePixAbandonado } from "@/lib/pixAbandonado";
 import { campanhaAtiva } from "@/lib/campanhaReveillonEmail";
+import { sequenciaAtiva, processarLoteSequenciaDia2, processarLoteSequenciaDia4, processarLoteSequenciaDia6 } from "@/lib/sequenciaMapa";
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from "@/lib/envioCota";
 
 export const runtime = "nodejs";
@@ -299,6 +300,12 @@ function emailLeadSemanalTemplate({ nome, mes, gancho, link, unsubUrl }) {
 // estiver no ar (DATA_INICIO_CAMPANHA a DATA_FIM_CAMPANHA) e volta sozinha no
 // primeiro dia fora da janela, sem precisar de nenhuma marca por pessoa —
 // nessa janela ela entra com 0 na contagem central (lib/envioCota.js).
+//
+// Com a sequência de quem fez o mapa e não comprou ligada (SEQUENCIA_MAPA_EMAIL,
+// lib/sequenciaMapa.js), ela cobre os dias 2/4/6 com um trecho real do mapa —
+// a nutrição quinzenal passa a começar só no dia 8, pra não se sobrepor. Com a
+// sequência desligada, continua a partir do dia 3 de sempre (sem gap nos dias
+// 3-7 enquanto a flag não é ligada).
 async function processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite = 40 }) {
   if (limite <= 0) return { candidatos: 0, enviados: 0, motivo: "sem orçamento hoje" };
   if (campanhaAtiva()) {
@@ -306,7 +313,8 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite = 4
   }
 
   const semanaAtual = String(Math.floor(Date.now() / (15 * 24 * 60 * 60 * 1000)));
-  const tresDiasAtras = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+  const diasMinimos = sequenciaAtiva() ? 8 : 3;
+  const corteDias = new Date(Date.now() - diasMinimos * 24 * 60 * 60 * 1000).toISOString();
 
   const { data: candidatos, error } = await supabase
     .from("analises")
@@ -316,7 +324,7 @@ async function processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite = 4
     .not("data_nascimento", "is", null)
     .or("unsubscribed.is.null,unsubscribed.eq.false")
     .or(`lead_ultima_semana_email.is.null,lead_ultima_semana_email.neq.${semanaAtual}`)
-    .lte("created_at", tresDiasAtras)
+    .lte("created_at", corteDias)
     .limit(limite);
 
   if (error) throw error;
@@ -383,17 +391,18 @@ export async function GET(request) {
     const baseUrl = getBaseUrl();
 
     // Orçamento do dia a partir da contagem central (lib/envioCota.js): soma
-    // Seu Dia, quem já paga, lembretes 1h/24h, as 2 campanhas e Mês Pessoal/
-    // nutrição que outros crons já mandaram hoje. Os lotes abaixo rodam nesta
-    // ORDEM DE PRIORIDADE (decidida com a Bianca) e cada um desconta do mesmo
-    // `restante` antes do próximo: (1) quem já é cliente (avaliação, fim da
-    // cortesia) — nunca throttlado de propósito, só limitado ao que sobrar
-    // por segurança; (2) Pix abandonado; (3) lembretes 1h/24h de quem não
-    // comprou; (4) Mês Pessoal + nutrição quinzenal, a prioridade mais baixa
-    // do dia — essa última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro
-    // que ainda chega hoje (entrega do Manual pós-pagamento, Pix abandonado,
-    // 1h/24h de quem completar o mapa mais tarde). A sequência de quem fez o
-    // mapa e não comprou entra aqui quando existir, entre (3) e (4).
+    // Seu Dia, quem já paga, lembretes 1h/24h, a sequência, as 2 campanhas e
+    // Mês Pessoal/nutrição que outros crons já mandaram hoje. Os lotes abaixo
+    // rodam nesta ORDEM DE PRIORIDADE (decidida com a Bianca) e cada um
+    // desconta do mesmo `restante` antes do próximo: (1) quem já é cliente
+    // (avaliação, fim da cortesia) — nunca throttlado de propósito, só
+    // limitado ao que sobrar por segurança; (2) Pix abandonado; (3) lembretes
+    // 1h/24h de quem não comprou; (4) sequência de quem fez o mapa e não
+    // comprou (dias 2/4/6, lib/sequenciaMapa.js, atrás de SEQUENCIA_MAPA_EMAIL);
+    // (5) Mês Pessoal + nutrição quinzenal, a prioridade mais baixa do dia —
+    // essa última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro que
+    // ainda chega hoje (entrega do Manual pós-pagamento, Pix abandonado,
+    // 1h/24h de quem completar o mapa mais tarde).
     const enviadosHoje = await contarEnviadosHoje(supabase);
     let restante = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
 
@@ -431,6 +440,27 @@ export async function GET(request) {
     });
     restante = Math.max(0, restante - (lote24h.enviados || 0));
 
+    // Sequência de quem fez o mapa e não comprou (lib/sequenciaMapa.js):
+    // dias 2, 4 e 6, atrás de SEQUENCIA_MAPA_EMAIL (desligada de fábrica). A
+    // flag é checada aqui, não dentro das funções — mesmo padrão de
+    // CAMPANHA_COMECE_2027_EMAIL/CAMPANHA_REVEILLON_EMAIL nos crons de campanha.
+    let loteSequenciaDia2 = { candidatos: 0, enviados: 0, motivo: "desligada" };
+    let loteSequenciaDia4 = { candidatos: 0, enviados: 0, motivo: "desligada" };
+    let loteSequenciaDia6 = { candidatos: 0, enviados: 0, motivo: "desligada" };
+    if (sequenciaAtiva()) {
+      loteSequenciaDia2 = await processarLoteSequenciaDia2({ supabase, resend, baseUrl, limite: restante })
+        .catch((e) => ({ erro: String(e?.message || e) }));
+      restante = Math.max(0, restante - (loteSequenciaDia2.enviados || 0));
+
+      loteSequenciaDia4 = await processarLoteSequenciaDia4({ supabase, resend, baseUrl, limite: restante })
+        .catch((e) => ({ erro: String(e?.message || e) }));
+      restante = Math.max(0, restante - (loteSequenciaDia4.enviados || 0));
+
+      loteSequenciaDia6 = await processarLoteSequenciaDia6({ supabase, resend, baseUrl, limite: restante })
+        .catch((e) => ({ erro: String(e?.message || e) }));
+      restante = Math.max(0, restante - (loteSequenciaDia6.enviados || 0));
+    }
+
     // Mês Pessoal e nutrição são a prioridade mais baixa do dia: nunca usam
     // os últimos RESERVA_PRIORIDADES_ALTAS (30) e-mails, guardados pro que
     // ainda chega hoje com prioridade maior (entrega do Manual pós-pagamento,
@@ -441,7 +471,12 @@ export async function GET(request) {
 
     const loteLeadsSemanal = await processarLoteLeadsSemanal({ supabase, resend, baseUrl, limite: Math.min(40, restanteBaixaPrioridade) });
 
-    return NextResponse.json({ ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total), loteAvaliacao, loteCortesia, lotePixAbandonado, lote1h, lote24h, loteMesPessoal, loteLeadsSemanal });
+    return NextResponse.json({
+      ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total),
+      loteAvaliacao, loteCortesia, lotePixAbandonado, lote1h, lote24h,
+      loteSequenciaDia2, loteSequenciaDia4, loteSequenciaDia6,
+      loteMesPessoal, loteLeadsSemanal,
+    });
   } catch (error) {
     console.error("❌ Erro no cron de lembretes:", error);
     return NextResponse.json(
