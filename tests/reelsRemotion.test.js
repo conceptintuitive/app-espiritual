@@ -158,6 +158,15 @@ test('IA: revisão reprovou → a roteirista reescreve com o motivo (até 2x) an
   assert.equal(m, 5);
 });
 
+test('reescrita de roteiro longo pede o corte exato (alvo no meio da faixa)', async () => {
+  const dados = dadosDoDia(DATA, 6, 'numero');
+  const longo = { ...BOM, narracao: BOM.narracao.replace('Comenta o seu número.', `${'Mais uma frase que sobra aqui. '.repeat(8)}Comenta o seu número.`) };
+  const pedidos = [];
+  let n = 0;
+  await gerarRoteiroRemotion(dados, { assunto: ASSUNTO, cta: CTA, chamar: async (sis, ped) => { pedidos.push(ped); n++; if (n === 1) return longo; if (n <= 3) return { aprovado: false, problemas: ['longo'], conteudo: longo }; return BOM; } });
+  assert.match(pedidos[3], /CORTE PELO MENOS \d+ PALAVRAS: mire em 45/);
+});
+
 test('55 palavras passam, 56 não', () => {
   const base = BOM.narracao.split(/\s+/);
   const encher = (n) => { const fim = base.slice(-3); const meio = base.slice(0, -3); while (meio.length + fim.length < n) meio.splice(meio.length - 1, 0, 'mesmo'); return [...meio, ...fim].join(' '); };
