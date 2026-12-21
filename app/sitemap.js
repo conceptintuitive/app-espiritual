@@ -6,6 +6,7 @@ import { RAMOS } from '@/lib/bazi';
 import { DEUSES } from '@/lib/seoChines';
 import { ARCANOS_SEO } from '@/lib/seoTarot';
 import { ANOS_PESSOAIS_2027 } from '@/lib/anoPessoal2027';
+import { PARES } from '@/lib/compatibilidadePares';
 
 const BASE_URL = 'https://intuitiveconcept.com.br';
 
@@ -68,5 +69,12 @@ export default function sitemap() {
     priority: 0.6,
   }));
 
-  return [...estaticas, ...posts, ...signos, ...numeros, ...anosPessoais2027];
+  const pares = PARES.map((p) => ({
+    url: `${BASE_URL}/compatibilidade/${p.slug}`,
+    lastModified: new Date(),
+    changeFrequency: 'monthly',
+    priority: 0.4,
+  }));
+
+  return [...estaticas, ...posts, ...signos, ...numeros, ...anosPessoais2027, ...pares];
 }

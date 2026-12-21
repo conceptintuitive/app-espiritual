@@ -310,7 +310,7 @@ export default function AbaInicio({ perfil, leitura, hoje, onIr, abas = null }) 
             <p className={s.tambem}>
               Também grátis:{' '}
               <a href="/hexagrama-do-dia" onClick={() => evento('ma_gratis', { destino: 'hexagrama' })}>Hexagrama do dia</a>{' · '}
-              <a href="/compatibilidade" onClick={() => evento('ma_gratis', { destino: 'compatibilidade' })}>Vocês combinam?</a>{' · '}
+              <Link href="/compatibilidade" onClick={() => evento('ma_gratis', { destino: 'compatibilidade' })}>Vocês combinam?</Link>{' · '}
               <a href="/oraculo" onClick={() => evento('ma_gratis', { destino: 'oraculo' })}>Oráculo</a>
             </p>
           </aside>

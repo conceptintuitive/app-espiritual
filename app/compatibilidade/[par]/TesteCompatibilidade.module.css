@@ -1,0 +1,28 @@
+/* Teste de compatibilidade embutido no fim de /compatibilidade/[par] — usa os
+   tokens de app/blog/blog.module.css (--ouro, --ouro-2, --linha, --mono,
+   --serif, --texto, --areia, --apagado), herdados do .blog que envolve a
+   página; nenhum token novo aqui. */
+
+.caixa { margin: 36px 0; padding: 24px; border-radius: 16px; border: 1px solid var(--linha); background: rgba(242,199,123,.025); }
+.rotulo { font-family: var(--mono); font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--apagado); margin: 0 0 14px; }
+
+.picker { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.select {
+  font-family: var(--serif); font-size: 17px; color: var(--texto);
+  background: #0d0816; border: 1px solid rgba(243,233,218,.25); border-radius: 10px;
+  padding: 10px 14px; cursor: pointer; flex: 1 1 auto; min-width: 140px;
+}
+.select:hover { border-color: var(--ouro); }
+.mais { color: var(--apagado); font-size: 16px; }
+
+.resultado { padding-top: 18px; border-top: 1px solid var(--linha); }
+.notaLinha { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.nota { font-family: var(--mono); font-size: 20px; color: var(--ouro); font-variant-numeric: tabular-nums; }
+.barra { flex: 1; height: 6px; border-radius: 3px; background: rgba(243,233,218,.12); overflow: hidden; }
+.barraPreenchida { height: 100%; border-radius: 3px; background: var(--ouro); }
+.headline { font-family: var(--serif); font-size: 22px; line-height: 1.2; margin: 0 0 10px; color: var(--texto); }
+.corpo { font-size: 15px; line-height: 1.6; color: var(--areia); margin: 0; }
+
+@media (min-width: 700px) {
+  .select { font-size: 18px; }
+}
