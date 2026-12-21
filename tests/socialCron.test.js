@@ -1706,14 +1706,14 @@ import { TABELA_REMOTION } from '../lib/socialServidor.js';
 function roteiroRemotionDoPedido(usuario) {
   const ano = /ASSUNTO: Ano Pessoal (\d+)/.exec(usuario)?.[1];
   if (ano) {
-    const cta = /PEDIDO DE AÇÃO DO DIA[^"]*"([^"]+)"/.exec(usuario)?.[1];
+    const fecho = /Fechamento fixo, igual: "([^"]+)"/.exec(usuario)?.[1];
     return {
       formato: 'identificacao',
-      gancho: 'Você quer começar tudo agora?',
-      narracao: `Você quer começar tudo agora? É o Ano Pessoal ${ano} chegando em 2027. O ano pede escolher poucas portas. Pra saber o seu, soma o dia e o mês do seu aniversário com 2027. ${cta}`,
-      cenas: [{ texto_tela: 'começar', visual: 'estrela' }, { texto_tela: `Ano ${ano}`, visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
-      legenda_instagram: [`O Ano Pessoal ${ano} de 2027 pede escolher poucas frentes.`, 'A conta: o dia e o mês do aniversário somados com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
-      legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',
+      gancho: 'Faz essa conta antes de 2027 começar.',
+      narracao: `Faz essa conta antes de 2027 começar. Soma o dia e o mês do seu aniversário com 2027. Deu ${ano}? Escolhe um projeto e marca no calendário o dia de começar. Evita pedir a opinião de todo mundo antes do primeiro passo. ${fecho}`,
+      cenas: [{ texto_tela: '2027', visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' }, { texto_tela: `Ano ${ano}`, visual: 'estrela' }, { texto_tela: '', visual: 'aviao' }, { texto_tela: '', visual: 'silencio' }, ...fecho.split(/(?<=[?.])\s+/).map(() => ({ texto_tela: '', visual: 'volta' }))],
+      legenda_instagram: [`O Ano Pessoal ${ano} de 2027 pede escolher poucas frentes.`, 'Faz a conta com a sua data.', 'Manda pra alguém que vai fazer a conta junto.'],
+      legenda_tiktok: 'Qual número deu pra você?',
     };
   }
   const signo = /ASSUNTO: signo de ([^ (]+)/.exec(usuario)?.[1];
@@ -1734,7 +1734,7 @@ function roteiroRemotionDoPedido(usuario) {
   };
 }
 const iaRemotion = (contador = { remotion: 0 }) => async (sistema, usuario) => {
-  if (!String(usuario).includes('PEDIDO DE AÇÃO DO DIA')) return null;
+  if (!/PEDIDO DE AÇÃO DO DIA|SÉRIE ANO PESSOAL 2027/.test(String(usuario))) return null;
   contador.remotion += 1;
   const r = roteiroRemotionDoPedido(usuario);
   return sistema.includes('editora-chefe') ? { aprovado: true, problemas: [], conteudo: r } : r;
@@ -1792,7 +1792,8 @@ test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois d
     const linha = db[TABELA_REMOTION].find((l) => l.data === '2026-12-23');
     assert.equal(linha.tema, 'ano_pessoal');
     assert.deepEqual([linha.roteiro.assunto.tipo, linha.roteiro.assunto.valor], ['ano_pessoal', '1']);
-    assert.match(linha.roteiro.narracao, /Ano Pessoal 1/);
+    assert.match(linha.roteiro.narracao, /Deu 1\?/);
+    assert.match(linha.roteiro.narracao, /Segue a página/);
     assert.ok(linha.roteiro.hashtags.includes('#anopessoal2027'));
     const t2 = await trabalhoDoReels({ supabase: sb, data: '2027-01-22', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
     assert.ok(t2.remotion, t2.aviso);
