@@ -52,7 +52,7 @@ import { roteiroMapa, legendaMapa, escolherItemDoMapa, codigoDoItem } from '@/li
 import { fraseDoDia, creditoDaFrase, frasesNoRodizio, FRASES, ehDominioPublico } from '@/lib/frases';
 import { METRICAS_REELS } from '@/lib/instagram';
 import {
-  FORMATO_POR_DIA, FORMATOS_INTERATIVOS, NOME_FORMATO, formatoDoDia, formatoDoReel, DIA_FRASE, DIA_MAPA, roteiroInterativo, textoDoSegmento, textoDoRoteiro, legendaInterativa,
+  FORMATO_POR_DIA, FORMATOS_INTERATIVOS, NOME_FORMATO, formatoDoDia, formatoDoReel, DIA_FRASE, DIA_MAPA, DIAS_REMOTION, roteiroInterativo, textoDoSegmento, textoDoRoteiro, legendaInterativa,
 } from '@/lib/reelsInterativo';
 import { narracaoConfigurada, limiteMensal, mesBrasilia } from '@/lib/elevenlabs';
 import { contarPalavras, duracaoDoVideo } from '@/lib/reelsRoteiro';
@@ -355,7 +355,8 @@ export async function GET(request) {
     </div>`;
   };
   const formatoDoReels = (d) => {
-    const f = formatoDoReel(d.data, { frase: fraseLigada(), mapa: mapaLigado() });
+    const f = formatoDoReel(d.data, { frase: fraseLigada(), mapa: mapaLigado(), remotion: remotionLigado() });
+    if (f === 'remotion') return 'Remotion (roteiro da IA, 12–20s)';
     if (f === 'mapa') return 'Por dentro do seu mapa (15s, sem voz)';
     if (f === 'frase') return 'Frase do dia';
     if (interativoLigado() && FORMATOS_INTERATIVOS.includes(f)) return `interativo, ${NOME_FORMATO[f]}`;
@@ -363,7 +364,7 @@ export async function GET(request) {
     return motor ? 'card de 9s' : `sem Reels (SOCIAL_REELS) · no rodízio: ${NOME_FORMATO[f]}`;
   };
   const rodizio = `<section class="dia"><h2>Reels da semana <small>${interativoLigado() ? 'interativo ligado (SOCIAL_REELS_INTERATIVO=on): carta, pausa e número nos dias abaixo, narrado nos outros; falhou = narrado, depois card' : 'interativo desligado (SOCIAL_REELS_INTERATIVO): o rodízio abaixo é o que sai quando ligar'}</small></h2>
-  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${k === DIA_MAPA ? `Por dentro do seu mapa ${mapaLigado() ? '(ligado)' : '(com SOCIAL_REELS_MAPA=on; desligado, sai o narrado)'}` : k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table></section>`;
+  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${DIAS_REMOTION.includes(k) ? `Remotion ${remotionLigado() ? '(ligado' : '(com SOCIAL_REELS_REMOTION=on; desligado'}, falhou = ${k === DIA_FRASE ? 'Frase do dia' : esc(NOME_FORMATO[f])})` : k === DIA_MAPA ? `Por dentro do seu mapa ${mapaLigado() ? '(ligado)' : '(com SOCIAL_REELS_MAPA=on; desligado, sai o narrado)'}` : k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table></section>`;
 
   // Frase do dia: o Story das 21h de cada dia (mesma frase do Reel da sexta)
   const verificadas = frasesNoRodizio();
