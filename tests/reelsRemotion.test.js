@@ -188,14 +188,14 @@ import { hashtagsDoRemotion } from '../lib/socialIA.js';
 import { calcularAnoPessoal } from '../lib/calculos.js';
 import * as RR from '../lib/reelsRemotion.js';
 
-test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 15/01; depois número e signo alternando; antes, o do narrado', () => {
+test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9); depois número e signo alternando; antes, o do narrado', () => {
   const dias = [];
   for (let d = INICIO_SERIE_ANO_PESSOAL; d <= FIM_SERIE_ANO_PESSOAL; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
     if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) dias.push(d);
   }
-  assert.deepEqual(dias.map((d) => temaDoRemotion(d, DIAS_REMOTION).ano), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(dias.map((d) => temaDoRemotion(d, DIAS_REMOTION).ano), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(temaDoRemotion('2026-12-22').tipo, 'narrado');
-  assert.deepEqual(['2027-01-20', '2027-01-22', '2027-01-27', '2027-01-29'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['numero', 'signo', 'numero', 'signo']);
+  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['numero', 'signo', 'numero', 'signo']);
 });
 
 test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcularAnoPessoal) e o assunto/hashtags saem do ano', () => {

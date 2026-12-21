@@ -1782,7 +1782,7 @@ test('remotion: trabalho com roteiro + voz (1 vez), props do vídeo, legenda do 
   bancoAtual = null;
 });
 
-test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois de 15/01, número e signo alternando', async () => {
+test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois de 20/01, número e signo alternando', async () => {
   await comEnv(ENV_REMOTION, async () => {
     const db = dbRemotion();
     bancoAtual = db;
@@ -1794,11 +1794,11 @@ test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois d
     assert.deepEqual([linha.roteiro.assunto.tipo, linha.roteiro.assunto.valor], ['ano_pessoal', '1']);
     assert.match(linha.roteiro.narracao, /Ano Pessoal 1/);
     assert.ok(linha.roteiro.hashtags.includes('#anopessoal2027'));
-    const t2 = await trabalhoDoReels({ supabase: sb, data: '2027-01-20', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
+    const t2 = await trabalhoDoReels({ supabase: sb, data: '2027-01-22', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
     assert.ok(t2.remotion, t2.aviso);
-    await trabalhoDoReels({ supabase: sb, data: '2027-01-22', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
-    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-20').roteiro.assunto.tipo, 'numero');
-    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-22').roteiro.assunto.tipo, 'signo');
+    await trabalhoDoReels({ supabase: sb, data: '2027-01-27', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-22').roteiro.assunto.tipo, 'numero');
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-27').roteiro.assunto.tipo, 'signo');
   });
   bancoAtual = null;
 });
