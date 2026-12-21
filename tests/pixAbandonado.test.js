@@ -29,13 +29,19 @@ test('montarEmailPixAbandonado: sem nome, saudação neutra', () => {
   assert.match(m.html, /^(?!.*,\s*,)/s); // nunca ", seu Pix" com vírgula solta
 });
 
-test('montarEmailPixAbandonado: dentro da janela de 24h, mostra o preço e a hora (Brasília) em que fecha', () => {
-  const expiraJanelaEm = Date.parse('2026-12-11T11:00:00.000Z'); // 08:00 em Brasília (UTC-3)
-  const m = montarEmailPixAbandonado({ nome: 'Ana', link: 'https://x.com', descadastro: 'https://x.com/d', expiraJanelaEm });
-  assert.match(m.html, /ainda está por R\$ 27 até as 08:00/);
-  assert.match(m.text, /ainda está por R\$ 27 até as 08:00/);
-  assert.deepEqual(problemasDoTexto('O Manual do seu Mapa ainda está por R$ 27 até as 08:00.'), []);
-  assert.deepEqual(problemasDeEstiloManual('O Manual do seu Mapa ainda está por R$ 27 até as 08:00.'), []);
+test('montarEmailPixAbandonado: dentro da janela de 24h, mostra o preço com o dia e a hora (Brasília) em que fecha', () => {
+  const expiraJanelaEm = Date.parse('2026-12-11T11:00:00.000Z'); // 08:00 em Brasília (UTC-3), dia seguinte ao de AGORA
+  const m = montarEmailPixAbandonado({ nome: 'Ana', link: 'https://x.com', descadastro: 'https://x.com/d', expiraJanelaEm, agora: AGORA });
+  assert.match(m.html, /ainda está por R\$ 27 até amanhã, 8h\./);
+  assert.match(m.text, /ainda está por R\$ 27 até amanhã, 8h\./);
+  assert.deepEqual(problemasDoTexto('O Manual do seu Mapa ainda está por R$ 27 até amanhã, 8h.'), []);
+  assert.deepEqual(problemasDeEstiloManual('O Manual do seu Mapa ainda está por R$ 27 até amanhã, 8h.'), []);
+});
+
+test('montarEmailPixAbandonado: mesmo dia (hoje), minuto não-zero formatado "HhMM"', () => {
+  const expiraJanelaEm = Date.parse('2026-12-10T23:53:00.000Z'); // 20:53 em Brasília, mesmo dia de AGORA
+  const m = montarEmailPixAbandonado({ nome: 'Ana', link: 'https://x.com', descadastro: 'https://x.com/d', expiraJanelaEm, agora: AGORA });
+  assert.match(m.html, /ainda está por R\$ 27 até hoje, 20h53\./);
 });
 
 test('montarEmailPixAbandonado: sem expiraJanelaEm (já passou das 24h), não fala de preço', () => {
@@ -112,7 +118,7 @@ test('lote: dentro das 24h desde created_at, o e-mail mostra o preço até a hor
   const enviados = [];
   const resend = { emails: { send: async (m) => { enviados.push(m); return { error: null }; } } };
   await processarLotePixAbandonado({ supabase: fakeSupabase(linhas), resend, baseUrl: 'https://x.com', agora: AGORA });
-  assert.match(enviados[0].html, /ainda está por R\$ 27 até as 08:00/);
+  assert.match(enviados[0].html, /ainda está por R\$ 27 até amanhã, 8h\./);
 });
 
 test('lote: depois das 24h desde created_at, o e-mail não fala de preço', async () => {

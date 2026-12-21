@@ -4,6 +4,7 @@ import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
 import { precoManualComParceira } from "@/lib/parceiras";
 import { precoManualComCampanha2027PorId } from "@/lib/campanha2027Email";
+import { precoManualComSequenciaPorId } from "@/lib/sequenciaMapa";
 import { salvarAtribuicao } from "@/lib/ga4";
 
 export const runtime = "nodejs"; // força Node (Stripe não roda no Edge)
@@ -101,10 +102,13 @@ if (analise.payment_status === "paid") {
     // garantido se a análise veio de um link de parceira ativa
     // (lib/parceiras.js), ou 72h se recebeu o e-mail da campanha "Comece
     // 2027 com o seu Manual" (lib/campanha2027Email.js, parceira tem
-    // prioridade). *100 porque o Stripe trabalha em centavos, MP não.
+    // prioridade), ou 48h se recebeu o e-mail do dia 6 da sequência de quem
+    // fez o mapa e não comprou (lib/sequenciaMapa.js). *100 porque o Stripe
+    // trabalha em centavos, MP não.
     const { preco: precoBaseReais, parceira } = await precoManualComParceira(supabase, analise);
     const campanha2027 = parceira ? { ativa: false } : await precoManualComCampanha2027PorId(supabase, analise);
-    const precoManualReais = campanha2027.ativa ? campanha2027.preco : precoBaseReais;
+    const sequencia = (parceira || campanha2027.ativa) ? { ativa: false } : await precoManualComSequenciaPorId(supabase, analise);
+    const precoManualReais = campanha2027.ativa ? campanha2027.preco : (sequencia.ativa ? sequencia.preco : precoBaseReais);
     const precoManual = Math.round(precoManualReais * 100);
 
     const sessionParams = {

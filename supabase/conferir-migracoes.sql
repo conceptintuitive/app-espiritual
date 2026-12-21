@@ -360,7 +360,11 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0049
   ('0049_visitas_sinais', 'coluna', 'social_visitas', 'navegador'),
   ('0049_visitas_sinais', 'coluna', 'social_visitas', 'ficou_5s'),
-  ('0049_visitas_sinais', 'coluna', 'social_visitas', 'interagiu')
+  ('0049_visitas_sinais', 'coluna', 'social_visitas', 'interagiu'),
+  -- 0050
+  ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d2_email_em'),
+  ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d4_email_em'),
+  ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d6_email_em')
 ),
 conferido as (
   select e.*,
