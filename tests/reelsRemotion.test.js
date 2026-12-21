@@ -169,7 +169,7 @@ test('reescrita de roteiro longo pede o corte exato (alvo no meio da faixa)', as
 
 test('55 palavras passam, 56 não', () => {
   const base = BOM.narracao.split(/\s+/);
-  const encher = (n) => { const fim = base.slice(-3); const meio = base.slice(0, -3); while (meio.length + fim.length < n) meio.splice(meio.length - 1, 0, 'mesmo'); return [...meio, ...fim].join(' '); };
+  const encher = (n) => { const fim = base.slice(-3); const meio = base.slice(0, -3); while (RR.contarPalavras([...meio, ...fim].join(' ')) < n) meio.splice(meio.length - 1, 0, 'mesmo'); return [...meio, ...fim].join(' '); };
   const p = (n) => validar({ ...BOM, narracao: encher(n) }).problemas.filter((x) => x.includes('palavras (quero'));
   assert.equal(p(55).length, 0);
   assert.equal(p(56).length, 1);
@@ -262,7 +262,7 @@ test('validação da série: exige "Ano Pessoal N" na 2ª frase, a conta na fala
   const cta = RR.ctaDoDia('2026-12-23', assunto);
   const bom = RR.normalizarRoteiroRemotion({
     gancho: 'Você quer mudar tudo de uma vez?',
-    narracao: `Você quer mudar tudo de uma vez? É o Ano Pessoal 5 chegando em 2027. O ano pede movimento. Pra saber o seu, soma o dia e o mês do seu aniversário com 2, 0, 2, 7 até sobrar um número. ${cta.exemplo}`,
+    narracao: `Você quer mudar tudo de uma vez? É o Ano Pessoal 5 chegando em 2027. O ano pede movimento. Pra saber o seu, soma o dia e o mês do seu aniversário com 2027. ${cta.exemplo}`,
     cenas: [{ texto_tela: 'mudar', visual: 'estrela' }, { texto_tela: 'Ano 5', visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
     legenda_instagram: ['O Ano Pessoal 5 de 2027 pede movimento.', 'A conta: o dia e o mês do aniversário com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
     legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',
@@ -271,7 +271,39 @@ test('validação da série: exige "Ano Pessoal N" na 2ª frase, a conta na fala
   const v = RR.validarRoteiroRemotion(bom, { assunto, cta });
   assert.ok(v.ok, v.problemas.join(' | '));
   const semConta = { ...bom, narracao: bom.narracao.replace(/Pra saber o seu[^.]+\./, 'Esse ano pede coragem pra largar o que pesa.') };
-  assert.ok(RR.validarRoteiroRemotion(semConta, { assunto, cta }).problemas.some((p) => /ensina a conta/.test(p)));
+  assert.ok(RR.validarRoteiroRemotion(semConta, { assunto, cta }).problemas.some((p) => /diz a conta/.test(p)));
+  const soletrada = { ...bom, narracao: bom.narracao.replace('com 2027.', 'com 2, 0, 2, 7.') };
+  assert.ok(RR.validarRoteiroRemotion(soletrada, { assunto, cta }).problemas.some((p) => /soletra/.test(p)));
   const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 1 ? { ...c, texto_tela: 'Ano' } : c)) };
   assert.ok(RR.validarRoteiroRemotion(semAno, { assunto, cta }).problemas.some((p) => /2ª cena mostra o Ano Pessoal/.test(p)));
+});
+
+test('contagem: algarismo solto e sinal não contam; 2027 e 10 contam', () => {
+  assert.equal(RR.contarPalavras('Soma o dia com 2, 0, 2, 7 + = 10 em 2027.'), 7);
+});
+
+test('conta do Ano Pessoal na tela: data de exemplo que dá cada Ano (1 a 9), igual ao calcularAnoPessoal', async () => {
+  const { calcularAnoPessoal } = await import('../lib/calculos.js');
+  for (let ano = 1; ano <= 9; ano++) {
+    const c = RR.contaDoAnoPessoal(ano);
+    assert.ok(c, `Ano ${ano} sem exemplo`);
+    assert.equal(calcularAnoPessoal(`2000-${c.mes.padStart(2, '0')}-${c.dia.padStart(2, '0')}`, 2027), ano);
+    assert.deepEqual(c.termos.slice(-4), ['2', '0', '2', '7']);
+    assert.equal((c.passos.at(-1)?.soma ?? c.soma), ano);
+    assert.match(RR.textoDaConta(c), new RegExp(`= ${ano}$`));
+  }
+});
+
+test('propsDoVideo: no Ano Pessoal a frase da conta vira a cena com a conta animada', () => {
+  const assunto = RR.assuntoDosDados(dadosDoAnoPessoal(5));
+  const r = RR.normalizarRoteiroRemotion({
+    narracao: 'Você quer mudar tudo? É o Ano Pessoal 5. Soma o dia e o mês do seu aniversário com 2027. Manda pra quem está no Ano Pessoal 5.',
+    cenas: [{ texto_tela: 'mudar', visual: 'estrela' }, { texto_tela: 'Ano 5', visual: 'estrela' }, { texto_tela: '', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
+  });
+  const palavras = r.narracao.split(' ').map((texto, i) => ({ texto, ini: i * 0.3, fim: i * 0.3 + 0.25 }));
+  const p = RR.propsDoVideo(r, palavras, { assunto });
+  assert.equal(p.cenas[2].conta?.ano, 5);
+  assert.equal(p.cenas[2].forte, false);
+  assert.ok(p.cenas.filter((c) => c.conta).length === 1);
+  assert.equal(RR.fraseDaConta(r.narracao), 2);
 });

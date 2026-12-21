@@ -1710,7 +1710,7 @@ function roteiroRemotionDoPedido(usuario) {
     return {
       formato: 'identificacao',
       gancho: 'Você quer começar tudo agora?',
-      narracao: `Você quer começar tudo agora? É o Ano Pessoal ${ano} chegando em 2027. O ano pede escolher poucas portas. Pra saber o seu, soma o dia e o mês do seu aniversário com 2, 0, 2, 7 até sobrar um número. ${cta}`,
+      narracao: `Você quer começar tudo agora? É o Ano Pessoal ${ano} chegando em 2027. O ano pede escolher poucas portas. Pra saber o seu, soma o dia e o mês do seu aniversário com 2027. ${cta}`,
       cenas: [{ texto_tela: 'começar', visual: 'estrela' }, { texto_tela: `Ano ${ano}`, visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
       legenda_instagram: [`O Ano Pessoal ${ano} de 2027 pede escolher poucas frentes.`, 'A conta: o dia e o mês do aniversário somados com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
       legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',

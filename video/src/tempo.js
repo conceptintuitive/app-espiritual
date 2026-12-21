@@ -150,7 +150,8 @@ export function cenasComRitmo(cenas, duracao, { max = MAX_SEM_MUDAR, alvo = ALVO
   ord.forEach((c, i) => {
     const fim = i + 1 < ord.length ? ord[i + 1].ini : duracao;
     const vao = fim - c.ini;
-    const n = vao > max ? Math.ceil(vao / alvo) : 1;
+    // a conta animada (Ano Pessoal) é uma cena contínua: sem cortes extras no meio
+    const n = !c.conta && vao > max ? Math.ceil(vao / alvo) : 1;
     for (let k = 0; k < n; k++) {
       saida.push({ ...c, ini: +(c.ini + (vao * k) / n).toFixed(3), variante: k, sub: k > 0, inicioDaCena: c.ini, fimDaCena: fim });
     }

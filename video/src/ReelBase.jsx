@@ -195,6 +195,70 @@ function Legenda({ palavras, blocos, destaques, t, fps }) {
   );
 }
 
+// Ano Pessoal: a conta ensinada na tela durante a frase "soma o dia e o mês do
+// seu aniversário com 2027". Data de exemplo → algarismos entrando um a um
+// (os de 2027 em dourado) → a soma → a redução → "Ano N" grande.
+// Tempos relativos à duração da cena (a fala dessa frase dura uns 3s).
+function Conta({ cena, t, fps }) {
+  const c = cena.conta;
+  const ini = cena.inicioDaCena ?? cena.ini ?? 0;
+  const dur = Math.max(1.6, (cena.fimDaCena ?? ini + 3) - ini);
+  const p = (t - ini) / dur; // 0 → 1 ao longo da cena
+  const aparece = (quando) => {
+    const f = Math.round((p - quando) * dur * fps);
+    return f < 0 ? 0 : spring({ frame: f, fps, config: { damping: 12, stiffness: 220, mass: 0.6 } });
+  };
+  const doAno = c.termos.length - c.ano_serie.length; // daqui em diante são os algarismos de 2027
+  const linhas = [
+    { termos: c.termos, soma: c.soma },
+    ...c.passos,
+  ];
+  // janela de cada etapa: termos da 1ª linha entre 0,08 e 0,5; a soma logo depois;
+  // cada redução num pedaço do que sobra até 0,78; "Ano N" em 0,8
+  const fimTermos = 0.5;
+  const passoRed = linhas.length > 1 ? (0.76 - 0.6) / (linhas.length - 1) : 0;
+  const tamanho = 104;
+  const Peca = ({ texto, quando, ouro, grande }) => {
+    const a = aparece(quando);
+    return (
+      <span style={{ display: 'inline-block', opacity: a, transform: `translateY(${(1 - a) * 30}px) scale(${interpolate(a, [0, 1], [0.6, 1])})`, color: ouro ? OURO : CLARO, textShadow: ouro ? GLOW : `0 0 18px rgba(255,226,160,.5)`, fontSize: grande ? tamanho * 1.15 : tamanho }}>
+        {texto}
+      </span>
+    );
+  };
+  const anoN = aparece(0.8);
+  return (
+    <div style={{ position: 'absolute', left: 70, right: 150, top: 230, height: 690, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', rowGap: 18, fontFamily: '"Instrument Serif", serif', lineHeight: 1 }}>
+      <div style={{ fontFamily: 'Geist, sans-serif', fontWeight: 600, fontSize: 46, letterSpacing: '0.06em', color: TEXTO, opacity: aparece(0) * 0.9, marginBottom: 6 }}>
+        EX.: {c.data} + {c.ano_serie}
+      </div>
+      {linhas.map((l, n) => {
+        const base = n === 0 ? 0.08 : 0.6 + passoRed * (n - 1) + 0.02;
+        const passo = n === 0 ? (fimTermos - 0.08) / Math.max(1, l.termos.length) : 0.025;
+        const fimDaLinha = base + passo * l.termos.length;
+        // linha anterior some um pouco quando a redução entra
+        const apaga = n < linhas.length - 1 ? interpolate(aparece(0.6 + passoRed * n), [0, 1], [1, 0.45]) : 1;
+        return (
+          <div key={n} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'baseline', columnGap: 10, rowGap: 4, opacity: n === linhas.length - 1 ? interpolate(anoN, [0, 1], [1, 0.5]) : apaga, whiteSpace: 'nowrap' }}>
+            {n > 0 && <Peca texto="→" quando={base - 0.01} />}
+            {l.termos.map((d, i) => (
+              <span key={i} style={{ display: 'inline-flex', columnGap: 10 }}>
+                {i > 0 && <Peca texto="+" quando={base + passo * i - 0.005} />}
+                <Peca texto={d} quando={base + passo * i} ouro={n === 0 && i >= doAno} />
+              </span>
+            ))}
+            <Peca texto="=" quando={fimDaLinha + 0.02} />
+            <Peca texto={String(l.soma)} quando={fimDaLinha + 0.05} ouro grande />
+          </div>
+        );
+      })}
+      <div style={{ fontStyle: 'italic', fontSize: 170, color: CLARO, WebkitTextStroke: `2px ${OURO}`, textShadow: GLOW, opacity: anoN, transform: `scale(${interpolate(anoN, [0, 1], [0.5, 1])})`, marginTop: 10, whiteSpace: 'nowrap' }}>
+        Ano {c.ano}
+      </div>
+    </div>
+  );
+}
+
 // Cena sem palavra gigante: o ícone ocupa o alto da tela, grande.
 const ICONE_NO_ALTO = { top: 430, escala: 1.5 };
 
@@ -242,8 +306,9 @@ function Reel({ palavras = [], cenas = [], destaques = [], voz, trilha, ceu, mar
       <Fundo ceu={ceu} t={t} duracao={duracao} flash={flash} />
       {!primeiro && <Anel idade={t - cena.ini} />}
       {cena.forte && <Elemento cena={cena} pop={pop} t={t} />}
+      {cena.conta && <Conta cena={cena} t={t} fps={fps} />}
       <Legenda palavras={palavras} blocos={blocos} destaques={new Set(destaques)} t={t} fps={fps} />
-      <Ilustracao cena={cena} t={t} pop={cena.forte ? popIcone : pop} noAlto={!cena.forte} />
+      {!cena.conta && <Ilustracao cena={cena} t={t} pop={cena.forte ? popIcone : pop} noAlto={!cena.forte} />}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center', fontFamily: 'Geist, sans-serif', fontWeight: 600, fontSize: 44, letterSpacing: '0.02em', color: TEXTO, opacity: 0.85, textShadow: `0 2px 18px ${FUNDO}` }}>{marca}</div>
 
       {voz && <Audio src={src(voz)} volume={vol.voz} />}
