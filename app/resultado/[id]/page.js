@@ -42,6 +42,8 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '@/lib/preco';
 import { BONUS_MANUAL, brl } from '@/lib/planos';
 import { emailValido } from '@/lib/emailValidacao';
 import SiteNav from '@/app/components/SiteNav';
+import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
+import { consumirIntencaoPresente } from '@/lib/presenteNatal';
 import { salvarSeForMeu } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
@@ -170,6 +172,10 @@ export default function ResultadoPage() {
   const [ehPresente, setEhPresente] = useState(false);
   const [presenteEmail, setPresenteEmail] = useState('');
   const [presenteDe, setPresenteDe] = useState('');
+  // Faixa de Natal (dez/2026): quem chega de /tarot ou da home, ou clica na
+  // faixa aqui mesmo, abre o painel de presente sozinho e rola até ele.
+  const [scrollParaPresente, setScrollParaPresente] = useState(false);
+  const presenteRef = useRef(null);
   // Barra fixa do celular: aparece depois do topo, some com o bloco do Manual na tela.
   const [passouTopo, setPassouTopo] = useState(false);
   const [manualNaTela, setManualNaTela] = useState(false);
@@ -420,6 +426,24 @@ export default function ResultadoPage() {
     return () => obs.forEach((o) => o.disconnect());
   }, [analise]);
 
+  // Faixa de Natal: quem clicou nela em /tarot ou na home marcou a intenção
+  // de presentear (lib/presenteNatal.js) antes de chegar aqui — abre o painel
+  // sozinho, sem precisar caçar o botão no rodapé. Só faz sentido sem pagar
+  // ainda (quem já pagou esta análise não pode mais presenteá-la).
+  useEffect(() => {
+    if (!analise || analise.payment_status === 'paid') return;
+    if (!consumirIntencaoPresente()) return;
+    setPresenteAberto(true);
+    setEhPresente(true);
+    setScrollParaPresente(true);
+  }, [analise]);
+
+  useEffect(() => {
+    if (!scrollParaPresente || !presenteAberto) return;
+    presenteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setScrollParaPresente(false);
+  }, [scrollParaPresente, presenteAberto]);
+
   // Instrumentação: profundidade de rolagem — pra saber até onde a pessoa lê
   // antes de desistir. Cada marco dispara só 1x por visita.
   const firedDepthRef = useRef(new Set());
@@ -656,9 +680,16 @@ export default function ResultadoPage() {
   const cortesiaAtiva = pago && analise.paid_at && Date.now() - new Date(analise.paid_at).getTime() < 30 * 86400000;
   const mostrarBarra = !pago && passouTopo && !manualNaTela;
 
+  const abrirPresenteAqui = () => {
+    setPresenteAberto(true);
+    setEhPresente(true);
+    setScrollParaPresente(true);
+  };
+
   return (
     <Pagina>
       <SiteNav active="meu-mapa" />
+      <FaixaPresenteNatal onAbrirPresenteAqui={abrirPresenteAqui} pagoAqui={pago} />
 
       {/* Pagamento recusado no MP — volta aqui via back_urls.failure */}
       {pagamentoRecusado && (
@@ -852,7 +883,7 @@ export default function ResultadoPage() {
             <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={r.link}>Instagram {INSTAGRAM_HANDLE}</a>
           </div>
           {!pago && presenteAberto && (
-            <div className={r.presente}>
+            <div className={r.presente} ref={presenteRef}>
               <span className={r.rotulo}>Dar um Manual de presente</span>
               <p className={r.nota}>O Manual continua sendo sobre os dados que você preencheu; o acesso vai direto pro e-mail abaixo, com uma mensagem de presente.</p>
               <label className={r.presenteCheck}>

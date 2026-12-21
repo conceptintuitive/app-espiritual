@@ -18,6 +18,7 @@ import { lerCeuDados, consumirAbrirQuiz, limparCeuDados } from '@/lib/ceuDados';
 import { lerPerfil, salvarPerfil } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
 import SiteNav, { EVENTO_ABRIR_QUIZ } from '@/app/components/SiteNav';
+import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
 import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
@@ -526,6 +527,11 @@ export default function Home() {
       <SiteNav />
 
       <div className={h.home}>
+        {/* Faixa temporária do presente de Natal (urgente, até 25/12 23h59 de
+            Brasília): some sozinha (presenteNatalAtivo, lib/presenteNatal.js),
+            sem deploy. */}
+        <FaixaPresenteNatal onAbrirQuizAqui={openQuiz} />
+
         {/* Faixa temporária do Réveillon (dez/2026–jan/2027): some sozinha
             depois do corte (reveillonAtivo, lib/reveillon2027.js), sem deploy. */}
         {reveillonAtivo() && (

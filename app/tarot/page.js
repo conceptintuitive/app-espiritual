@@ -17,6 +17,7 @@
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
 import CtaMapa from '@/app/components/CtaMapa';
+import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
 import CartaDoDia from './CartaDoDia';
 import { TireSuaCartaCarregada as TireSuaCarta, CartaDatasCarregada as CartaDatas, TiragensCarregada as Tiragens } from './Carregadores';
 import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
@@ -64,6 +65,7 @@ export default function TarotPage() {
     <div className={b.blog}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonSeguro(jsonLd) }} />
       <SiteNav active="tarot" />
+      <FaixaPresenteNatal />
 
       <main className={b.ctr}>
         <header className={b.topo}>
