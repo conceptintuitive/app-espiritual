@@ -84,7 +84,13 @@ test('cenas: 1 por frase, visual conhecido, palavra gigante em no máximo 3', ()
   const visual = { ...BOM, cenas: [{ ...BOM.cenas[0], visual: 'foguete' }, ...BOM.cenas.slice(1)] };
   assert.ok(validar(visual).problemas.some((p) => p.includes('não existe')));
   const faltando = { ...BOM, cenas: BOM.cenas.slice(0, 4) };
-  assert.ok(validar(faltando).problemas.some((p) => p.includes('1 cena por frase')));
+  assert.ok(validarRoteiroRemotion(faltando, ctx).problemas.some((p) => p.includes('1 cena por frase')));
+  // a normalização alinha: falta 1, repete a ilustração da última sem palavra gigante; sobra, corta
+  const alinhado = RR.normalizarRoteiroRemotion({ ...BOM, cenas: BOM.cenas.slice(0, BOM.cenas.length - 1) });
+  assert.equal(alinhado.cenas.length, BOM.cenas.length);
+  assert.equal(alinhado.cenas.at(-1).texto_tela, '');
+  assert.equal(alinhado.cenas.at(-1).visual, BOM.cenas.at(-2).visual);
+  assert.equal(RR.normalizarRoteiroRemotion({ ...BOM, cenas: [...BOM.cenas, { texto_tela: '', visual: 'estrela' }] }).cenas.length, BOM.cenas.length);
 });
 
 test('a lista de visuais é a mesma das ilustrações do vídeo', () => {
@@ -194,8 +200,8 @@ test('a 1ª prévia real é reprovada em cada um dos problemas achados', () => {
   const um = { tipo: 'numero', valor: '1', jeitos: ['1', 'um'] };
   const v = validarRoteiroRemotion(normalizarRoteiroRemotion(PREVIA_1), { assunto: um, cta: ctaDoDia('2026-12-22', um), problemasDoTexto: problemasDoPostSocial });
   const tem = (s) => assert.ok(v.problemas.some((p) => p.includes(s)), `esperava "${s}" em ${JSON.stringify(v.problemas)}`);
-  tem('adjetivo com gênero (sozinho, cansada…): use "por conta própria", "no limite", um verbo na narração');
-  tem('adjetivo com gênero (sozinho, cansada…): use "por conta própria", "no limite", um verbo na legenda do Instagram');
+  tem('adjetivo com gênero (sozinho, cansada…): use "por conta própria", "no limite", um verbo (achei "sozinho"');
+  tem('troque a palavra) na legenda do Instagram');
   tem('cena 1: adjetivo com gênero');
   tem('"si mesmo"');
   tem('"nunca" no fim da frase');
@@ -281,7 +287,7 @@ test('validação da série: gancho pra todos, a conta, "Deu N?", fazer + evitar
   assert.ok(prob(troca('Faz essa conta antes de 2027 começar.', 'Você sente que precisa recomeçar?')).some((p) => /convida todo mundo/.test(p)));
   assert.ok(prob(troca('Segue a página: o seu ano sai nos próximos dias.', 'Comenta o seu Ano Pessoal.')).some((p) => /fechamento da série/.test(p)));
   const semAno = { ...bom, cenas: bom.cenas.map((c, k) => (k === 2 ? { ...c, texto_tela: 'Ano' } : c)) };
-  assert.ok(prob({ ...bom, narracao: bom.narracao.replace('marca o dia.', 'marca o dia no calendário que fica na porta da geladeira da cozinha de casa.') }).some((p) => /de 35 a 46/.test(p)));
+  assert.ok(prob({ ...bom, narracao: bom.narracao.replace('marca o dia.', 'marca o dia no calendário que fica na porta da geladeira da cozinha de casa.') }).some((p) => /de 35 a 48/.test(p)));
   assert.ok(prob(semAno).some((p) => /Deu 1\?" mostra o Ano Pessoal/.test(p)));
   // último episódio (Ano 9): salva e manda
   const a9 = RR.assuntoDosDados(dadosDoAnoPessoal(9));
