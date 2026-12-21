@@ -20,7 +20,7 @@ const versaoServida = (db, data) => {
 };
 
 // ── Supabase falso (só o que a automação usa) ──────────────────────────────
-const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'] };
+const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'], social_reels_remotion: ['data'] };
 class Q {
   constructor(db, t) { Object.assign(this, { db, t, f: [], op: 'select', unico: false }); }
   select(_, o = {}) { this.head = !!o.head; return this; }
@@ -1704,6 +1704,18 @@ import { TABELA_REMOTION } from '../lib/socialServidor.js';
 
 // Roteiro falso que passa nas regras do Remotion pro assunto e o pedido do dia.
 function roteiroRemotionDoPedido(usuario) {
+  const ano = /ASSUNTO: Ano Pessoal (\d+)/.exec(usuario)?.[1];
+  if (ano) {
+    const cta = /PEDIDO DE AÇÃO DO DIA[^"]*"([^"]+)"/.exec(usuario)?.[1];
+    return {
+      formato: 'identificacao',
+      gancho: 'Você quer começar tudo agora?',
+      narracao: `Você quer começar tudo agora? É o Ano Pessoal ${ano} chegando em 2027. O ano pede escolher poucas portas. Pra saber o seu, soma o dia e o mês do seu aniversário com 2, 0, 2, 7 até sobrar um número. ${cta}`,
+      cenas: [{ texto_tela: 'começar', visual: 'estrela' }, { texto_tela: `Ano ${ano}`, visual: 'estrela' }, { texto_tela: '', visual: 'volta' }, { texto_tela: 'a conta', visual: 'pensamento' }, { texto_tela: '', visual: 'aviao' }],
+      legenda_instagram: [`O Ano Pessoal ${ano} de 2027 pede escolher poucas frentes.`, 'A conta: o dia e o mês do aniversário somados com 2, 0, 2, 7.', 'Manda pra alguém que vai fazer a conta junto.'],
+      legenda_tiktok: 'Qual é o seu Ano Pessoal em 2027?',
+    };
+  }
   const signo = /ASSUNTO: signo de ([^ (]+)/.exec(usuario)?.[1];
   const n = /ASSUNTO: número de vida (\d+)/.exec(usuario)?.[1] || signo || '7';
   const revela = signo ? `Isso tem cara de ${signo}.` : `Isso tem cara de número de vida ${n}.`;
@@ -1766,6 +1778,27 @@ test('remotion: trabalho com roteiro + voz (1 vez), props do vídeo, legenda do 
     assert.doesNotMatch(c.legenda, /Comenta MAPA/);
     assert.match(c.legenda, /\n#\w+/); // hashtags do tema, não as da IA
     assert.equal(db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels').formato, 'remotion');
+  });
+  bancoAtual = null;
+});
+
+test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois de 15/01, número e signo alternando', async () => {
+  await comEnv(ENV_REMOTION, async () => {
+    const db = dbRemotion();
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const t = await trabalhoDoReels({ supabase: sb, data: '2026-12-23', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
+    assert.ok(t.remotion, t.aviso);
+    const linha = db[TABELA_REMOTION].find((l) => l.data === '2026-12-23');
+    assert.equal(linha.tema, 'ano_pessoal');
+    assert.deepEqual([linha.roteiro.assunto.tipo, linha.roteiro.assunto.valor], ['ano_pessoal', '1']);
+    assert.match(linha.roteiro.narracao, /Ano Pessoal 1/);
+    assert.ok(linha.roteiro.hashtags.includes('#anopessoal2027'));
+    const t2 = await trabalhoDoReels({ supabase: sb, data: '2027-01-20', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
+    assert.ok(t2.remotion, t2.aviso);
+    await trabalhoDoReels({ supabase: sb, data: '2027-01-22', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-20').roteiro.assunto.tipo, 'numero');
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-22').roteiro.assunto.tipo, 'signo');
   });
   bancoAtual = null;
 });

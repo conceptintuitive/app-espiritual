@@ -37,6 +37,7 @@
 // aparece com o texto de reserva, andando as séries a partir do banco. As
 // imagens usam as mesmas URLs assinadas que as redes vão baixar.
 
+import { temaDoRemotion } from '@/lib/reelsRemotion';
 import { createClient } from '@supabase/supabase-js';
 import {
   hojeBrasilia, dataValida, energiaDoDia, montarLegenda, caminhoImagem, assinarImagem, redesLigadas, chaveLigada, diaDaSemana, dataCurta, TEMAS,
@@ -364,7 +365,7 @@ export async function GET(request) {
     return motor ? 'card de 9s' : `sem Reels (SOCIAL_REELS) · no rodízio: ${NOME_FORMATO[f]}`;
   };
   const rodizio = `<section class="dia"><h2>Reels da semana <small>${interativoLigado() ? 'interativo ligado (SOCIAL_REELS_INTERATIVO=on): carta, pausa e número nos dias abaixo, narrado nos outros; falhou = narrado, depois card' : 'interativo desligado (SOCIAL_REELS_INTERATIVO): o rodízio abaixo é o que sai quando ligar'}</small></h2>
-  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${DIAS_REMOTION.includes(k) ? `Remotion ${remotionLigado() ? '(ligado' : '(com SOCIAL_REELS_REMOTION=on; desligado'}, falhou = ${k === DIA_FRASE ? 'Frase do dia' : esc(NOME_FORMATO[f])})` : k === DIA_MAPA ? `Por dentro do seu mapa ${mapaLigado() ? '(ligado)' : '(com SOCIAL_REELS_MAPA=on; desligado, sai o narrado)'}` : k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table></section>`;
+  <table><thead><tr><th>Dia</th><th>Formato</th></tr></thead><tbody>${FORMATO_POR_DIA.map((f, k) => `<tr><td>${DIAS[k]}</td><td>${DIAS_REMOTION.includes(k) ? `Remotion ${remotionLigado() ? '(ligado' : '(com SOCIAL_REELS_REMOTION=on; desligado'}, falhou = ${k === DIA_FRASE ? 'Frase do dia' : esc(NOME_FORMATO[f])})` : k === DIA_MAPA ? `Por dentro do seu mapa ${mapaLigado() ? '(ligado)' : '(com SOCIAL_REELS_MAPA=on; desligado, sai o narrado)'}` : k === DIA_FRASE ? `Frase do dia ${fraseLigada() ? '(ligada)' : '(com SOCIAL_FRASE_DO_DIA=on; desligada, sai o narrado)'}` : `${esc(NOME_FORMATO[f])}${f === 'narrado' ? ' (roteiro da IA, #158)' : ''}`}</td></tr>`).join('')}</tbody></table>${temasDoRemotionHtml(inicio)}</section>`;
 
   // Frase do dia: o Story das 21h de cada dia (mesma frase do Reel da sexta)
   const verificadas = frasesNoRodizio();
@@ -579,4 +580,17 @@ ${blocos}
 </main></body></html>`;
 
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+}
+
+// Tema dos próximos 6 dias de Remotion: série Ano Pessoal 2027 até 15/01, depois número e signo alternando.
+function temasDoRemotionHtml(inicio) {
+  const itens = [];
+  for (let k = 0; itens.length < 6 && k < 60; k++) {
+    const d = new Date(Date.parse(`${inicio}T12:00:00Z`) + k * 86400000).toISOString().slice(0, 10);
+    if (!DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) continue;
+    const t = temaDoRemotion(d, DIAS_REMOTION);
+    const rotulo = t.tipo === 'ano_pessoal' ? `Ano Pessoal ${t.ano} (série 2027)` : t.tipo === 'numero' ? 'número de vida' : t.tipo === 'signo' ? 'signo' : 'tema do narrado';
+    itens.push(`${d.slice(8, 10)}/${d.slice(5, 7)}: ${rotulo}`);
+  }
+  return `<p class="meta">Tema do Remotion nos próximos dias dele: ${itens.join(' · ')}</p>`;
 }
