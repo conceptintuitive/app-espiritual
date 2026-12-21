@@ -2,12 +2,11 @@
 // roteiro do Reels (lib/socialReels.js) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
+import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
-import { cartaDoAnoPessoal2027 } from '../lib/tarotAnoPessoal2027.js';
 
 const HOJE = new Date(Date.UTC(2026, 10, 24));
 
@@ -69,15 +68,16 @@ test('decide: própria conta, ofensivo, sem data, com data', () => {
   assert.ok(ok.texto.includes(String(calcularNumeroVida('1990-07-14'))));
 });
 
-test('resposta do Ano Pessoal 2027: número certo, link certo, carta do tarô (fase 1), 4 modelos diferentes', () => {
+test('resposta do Ano Pessoal 2027: número certo, ação do ano, sem tarô e sem link em público (link só no direct), 4 modelos diferentes', () => {
   const textos = new Set();
   for (let m = 0; m < 4; m++) {
     const r = respostaParaAnoPessoal('1990-07-14', m);
     assert.equal(r.numero, calcularAnoPessoal('1990-07-14', 2027));
-    assert.equal(r.carta, cartaDoAnoPessoal2027(r.numero).nome);
-    assert.ok(r.texto.includes(`ano-pessoal-2027/${r.numero}`));
+    assert.ok(!/https?:|\.com|tarô|carta/i.test(r.texto), r.texto);
+    assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+    assert.ok(r.texto.toLowerCase().includes(ACAO_ANO_2027[r.numero].slice(1, 20).toLowerCase()), `traz a ação do ano: ${r.texto}`);
+    assert.ok(r.linkDireto.includes(`/ano-pessoal-2027/${r.numero}`));
     assert.ok(r.texto.includes(String(r.numero)));
-    assert.ok(r.texto.includes(r.carta), `cita a carta "${r.carta}": ${r.texto}`);
     assert.ok(r.texto.length < 300);
     textos.add(r.texto);
   }
@@ -89,7 +89,8 @@ test('resposta da Psicomatriz: 1º número certo, link pra /quadrado-de-pitagora
   for (let m = 0; m < 4; m++) {
     const r = respostaParaPsicomatriz('1990-07-14', m);
     assert.equal(r.numero, calcularPsicomatriz('1990-07-14').primeiro);
-    assert.ok(r.texto.includes('/quadrado-de-pitagoras'));
+    assert.ok(!/https?:|\.com/.test(r.texto), r.texto);
+    assert.ok(r.linkDireto.includes('/quadrado-de-pitagoras'));
     assert.ok(r.texto.includes(String(r.numero)));
     assert.ok(r.texto.length < 300);
     textos.add(r.texto);
@@ -106,8 +107,9 @@ test('decide: comentaFeed escolhe a resposta certa (Ano Pessoal, Psicomatriz ou 
   assert.equal(ano.responder, true);
   assert.equal(psico.responder, true);
   assert.ok(semFeed.texto.includes(String(calcularNumeroVida('1990-07-14'))));
-  assert.ok(ano.texto.includes('ano-pessoal-2027'));
-  assert.ok(psico.texto.includes('/quadrado-de-pitagoras'));
+  assert.ok(ano.direto.includes('ano-pessoal-2027') && !ano.texto.includes('http'));
+  assert.ok(psico.direto.includes('/quadrado-de-pitagoras') && !psico.texto.includes('http'));
+  assert.ok(ano.direto.includes('/comecar') && psico.direto.includes('/comecar'));
   // o mesmo id/modelo em cada caminho, só o conteúdo muda
   assert.notEqual(semFeed.texto, ano.texto);
   assert.notEqual(ano.texto, psico.texto);
@@ -203,7 +205,8 @@ test('série Ano Pessoal 2027 (Reels): data vira Ano Pessoal de 2027, número co
   const ano = calcularAnoPessoal('1990-07-14', 2027);
   assert.equal(d.responder, true);
   assert.equal(d.tipo, 'ano');
-  assert.ok(d.texto.includes(`/ano-pessoal-2027/${ano}`));
+  assert.ok(!d.texto.includes('http') && !d.textoSemDireto.includes('http'), 'nada de link em público');
+  assert.ok(d.direto.includes(`/ano-pessoal-2027/${ano}`));
   assert.ok(d.direto.includes('/comecar'), 'o link do mapa vai no direct');
   assert.ok(d.direto.includes(`Ano ${ano}`) || d.direto.includes(` ${ano}`));
   // número comentado ("deu 5", "ano 7", "11", "cinco")
@@ -211,7 +214,8 @@ test('série Ano Pessoal 2027 (Reels): data vira Ano Pessoal de 2027, número co
     const r = decidirResposta({ id: `n${texto}`, texto, ...serie }, HOJE);
     assert.equal(r.responder, true, texto);
     assert.equal(r.tipo, 'ano', texto);
-    assert.ok(r.texto.includes(`/ano-pessoal-2027/${n}`), texto);
+    assert.ok(r.texto.includes(String(n)) && !r.texto.includes('http'), texto);
+    assert.ok(r.direto.includes(`/ano-pessoal-2027/${n}`), texto);
     assert.ok(r.direto.includes('/comecar'), texto);
   }
   // não é Ano Pessoal: fica sem resposta (na dúvida, não responde)
@@ -230,6 +234,7 @@ test('série Ano Pessoal 2027: todas as respostas passam nas regras do post soci
     for (let m = 0; m < 4; m++) {
       const { texto } = respostaDoAnoPessoal(n, m);
       assert.deepEqual(problemasDoPostSocial(texto), [], `${n}/${m}: ${texto}`);
+      assert.deepEqual(problemasDoPostSocial(ACAO_ANO_2027[n]), [], `ação ${n}`);
     }
   }
 });

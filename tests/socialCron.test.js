@@ -401,8 +401,9 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   comentarios = [{ id: 'a1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
   await responderComentarios({ supabase: fakeSupabase(dbAno), pausaMs: 0 });
   assert.equal(chamadas.respostas.length, 1);
-  assert.ok(chamadas.respostas[0].mensagem.includes('ano-pessoal-2027'));
+  assert.ok(!chamadas.respostas[0].mensagem.includes('http'), 'resposta pública sem link');
   assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularAnoPessoal('1990-07-14', 2027))));
+  assert.ok(chamadas.diretas[0].mensagem.includes('ano-pessoal-2027'), 'o link da página vai no direct');
 
   chamadas.respostas = [];
   const dbPsico = novoDb();
@@ -410,7 +411,8 @@ test('comentários: no post "comenta sua data" do Ano Pessoal/Psicomatriz, respo
   comentarios = [{ id: 'p1', text: 'Nasci em 14/07/1990!', from: { id: 'u1' } }];
   await responderComentarios({ supabase: fakeSupabase(dbPsico), pausaMs: 0 });
   assert.equal(chamadas.respostas.length, 1);
-  assert.ok(chamadas.respostas[0].mensagem.includes('/quadrado-de-pitagoras'));
+  assert.ok(!chamadas.respostas[0].mensagem.includes('http'));
+  assert.ok(chamadas.diretas.at(-1).mensagem.includes('/quadrado-de-pitagoras'));
   assert.ok(chamadas.respostas[0].mensagem.includes(String(calcularPsicomatriz('1990-07-14').primeiro)));
 
   // post comum (número de vida), sem tema comenta_*: continua como sempre
