@@ -172,8 +172,8 @@ export default function ResultadoPage() {
   const [ehPresente, setEhPresente] = useState(false);
   const [presenteEmail, setPresenteEmail] = useState('');
   const [presenteDe, setPresenteDe] = useState('');
-  // Faixa de Natal (dez/2026): quem chega de /tarot ou da home, ou clica na
-  // faixa aqui mesmo, abre o painel de presente sozinho e rola até ele.
+  // Faixa de Natal (dez/2026): quem preencheu o quiz em modo presente chega
+  // aqui com o painel de presente já aberto sozinho, rolado até ele.
   const [scrollParaPresente, setScrollParaPresente] = useState(false);
   const presenteRef = useRef(null);
   // Barra fixa do celular: aparece depois do topo, some com o bloco do Manual na tela.
@@ -426,10 +426,10 @@ export default function ResultadoPage() {
     return () => obs.forEach((o) => o.disconnect());
   }, [analise]);
 
-  // Faixa de Natal: quem clicou nela em /tarot ou na home marcou a intenção
-  // de presentear (lib/presenteNatal.js) antes de chegar aqui — abre o painel
-  // sozinho, sem precisar caçar o botão no rodapé. Só faz sentido sem pagar
-  // ainda (quem já pagou esta análise não pode mais presenteá-la).
+  // Faixa de Natal: o quiz em modo presente (lib/presenteNatal.js) marca a
+  // intenção antes de criar esta análise nova — abre o painel sozinho, sem
+  // precisar caçar o botão no rodapé. Só faz sentido sem pagar ainda (quem já
+  // pagou esta análise não pode mais presenteá-la).
   useEffect(() => {
     if (!analise || analise.payment_status === 'paid') return;
     if (!consumirIntencaoPresente()) return;
@@ -438,10 +438,24 @@ export default function ResultadoPage() {
     setScrollParaPresente(true);
   }, [analise]);
 
+  // Rola até o painel de presente algumas vezes num intervalo curto: a página
+  // ainda está montando seções via next/dynamic (VoceTambem, PixManual…) quando
+  // isso dispara, e cada uma que entra empurra o painel pra baixo — uma
+  // chamada só de scrollIntoView vira "achismo" de onde ele vai estar.
   useEffect(() => {
     if (!scrollParaPresente || !presenteAberto) return;
-    presenteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setScrollParaPresente(false);
+    let tentativas = 0;
+    const rolar = () => presenteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    rolar();
+    // setScrollParaPresente(false) só depois das tentativas, não antes: mudar o
+    // estado de cara re-roda este efeito e a limpeza (clearInterval) do run
+    // anterior mata o intervalo quase na hora, antes de qualquer retry valer.
+    const t = setInterval(() => {
+      tentativas += 1;
+      rolar();
+      if (tentativas >= 5) { clearInterval(t); setScrollParaPresente(false); }
+    }, 300);
+    return () => clearInterval(t);
   }, [scrollParaPresente, presenteAberto]);
 
   // Instrumentação: profundidade de rolagem — pra saber até onde a pessoa lê
@@ -680,16 +694,10 @@ export default function ResultadoPage() {
   const cortesiaAtiva = pago && analise.paid_at && Date.now() - new Date(analise.paid_at).getTime() < 30 * 86400000;
   const mostrarBarra = !pago && passouTopo && !manualNaTela;
 
-  const abrirPresenteAqui = () => {
-    setPresenteAberto(true);
-    setEhPresente(true);
-    setScrollParaPresente(true);
-  };
-
   return (
     <Pagina>
       <SiteNav active="meu-mapa" />
-      <FaixaPresenteNatal onAbrirPresenteAqui={abrirPresenteAqui} pagoAqui={pago} />
+      <FaixaPresenteNatal />
 
       {/* Pagamento recusado no MP — volta aqui via back_urls.failure */}
       {pagamentoRecusado && (

@@ -6,54 +6,35 @@
 // sem deploy. Classes globais puras (mesma técnica do SiteFooter.js), porque
 // este componente roda fora do escopo do CSS module de cada página.
 //
-// Pra onde leva: o fluxo de presente já existe no rodapé de /resultado/[id]
-// (botão "Dar um Manual de presente", funciona no Pix e no cartão). Em vez de
-// só linkar pra lá e deixar a pessoa caçar o botão, a faixa decide pelo que já
-// existe no aparelho (useEstadoMapa): sem mapa → quiz; mapa sem pagar → direto
-// pro /resultado; Manual já pago → refaz o mapa (dá pra presentear uma análise
-// nova). Em qualquer caso que não seja "aqui mesmo", marca a intenção
-// (marcarIntencaoPresente) pra /resultado/[id] abrir o painel sozinho.
+// Pra onde leva: SEMPRE um quiz novo, em modo presente (lib/presenteNatal.js
+// explica por quê — o Manual de presente é sobre os dados de quem vai ganhar,
+// nunca sobre os de quem já fez o próprio mapa). Na home, abre o quiz sem
+// navegar (`onAbrirQuizAqui`); nas outras páginas, inclusive num /resultado de
+// um mapa normal já feito, navega pra home com `?quiz=1` — nunca abre o
+// painel de presente do mapa que a página já está mostrando.
 
-import { useEstadoMapa } from './CtaMapa';
+import Link from 'next/link';
 import { presenteNatalAtivo, marcarIntencaoPresente } from '@/lib/presenteNatal';
 
 function evento(nome, params = {}) {
   try { window?.gtag?.('event', nome, { event_category: 'presente_natal', ...params }); } catch {}
 }
 
-/**
- * @param {{
- *   onAbrirQuizAqui?: (e: Event) => void,     // home: abre o quiz sem navegar
- *   onAbrirPresenteAqui?: () => void,          // /resultado/[id]: abre e rola pro painel desta própria análise
- *   pagoAqui?: boolean,                        // /resultado/[id]: esta análise já foi paga (sem presente nela)
- * }} props
- */
-export default function FaixaPresenteNatal({ onAbrirQuizAqui, onAbrirPresenteAqui, pagoAqui = false }) {
-  const { estado, id } = useEstadoMapa();
+/** @param {{ onAbrirQuizAqui?: (e: Event) => void }} props — só a home passa isso */
+export default function FaixaPresenteNatal({ onAbrirQuizAqui }) {
   if (!presenteNatalAtivo()) return null;
 
-  const podeAbrirAqui = !!onAbrirPresenteAqui && !pagoAqui;
-  const href = podeAbrirAqui ? '#presente'
-    : estado === 'manual' ? '/?refazer=1'
-      : estado === 'mapa' ? `/resultado/${id}`
-        : '/?quiz=1';
-
   const onClick = (e) => {
-    evento('presente_natal_faixa_clique', { estado: podeAbrirAqui ? 'aqui' : estado });
-    if (podeAbrirAqui) {
-      e.preventDefault();
-      onAbrirPresenteAqui();
-      return;
-    }
+    evento('presente_natal_faixa_clique');
     marcarIntencaoPresente();
-    if (estado === 'sem-mapa' && onAbrirQuizAqui) {
+    if (onAbrirQuizAqui) {
       e.preventDefault();
       onAbrirQuizAqui(e);
     }
   };
 
   return (
-    <a href={href} className="faixa-presente-natal" onClick={onClick}>
+    <Link href="/?quiz=1" className="faixa-presente-natal" onClick={onClick}>
       <strong>Presente de última hora:</strong> dê um Manual do Mapa. Chega por e-mail na hora.
       <style jsx global>{`
         .faixa-presente-natal {
@@ -65,6 +46,6 @@ export default function FaixaPresenteNatal({ onAbrirQuizAqui, onAbrirPresenteAqu
         .faixa-presente-natal:hover { background: rgba(242, 199, 123, 0.16); }
         .faixa-presente-natal strong { color: #fff; font-weight: 600; }
       `}</style>
-    </a>
+    </Link>
   );
 }
