@@ -2,7 +2,11 @@
 // roteiro do Reels (lib/socialReels.js) — `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataNoComentario, ehOfensivo, modeloDaResposta, respostaParaData, respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027, CTA_RESPOSTA, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA } from '../lib/socialComentarios.js';
+import {
+  dataNoComentario, dataParcialNoComentario, anoApenasNoComentario, ehOfensivo, modeloDaResposta, respostaParaData,
+  respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027,
+  CTA_RESPOSTA, PEDE_O_ANO, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA,
+} from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
@@ -25,6 +29,27 @@ test('acha a data de nascimento nos formatos comuns', () => {
     '29/02/1996 e a do meu marido 05/06/1994': '1996-02-29', // a 1ª
   };
   for (const [texto, esperado] of Object.entries(casos)) assert.equal(dataNoComentario(texto, HOJE), esperado, texto);
+});
+
+test('dia/mês sem ano, nos 4 formatos do bug de produção', () => {
+  for (const t of ['04/01', '4/1', '04-01', '4 de janeiro']) {
+    assert.deepEqual(dataParcialNoComentario(t), { dia: 4, mes: 1 }, t);
+  }
+  // com ano, quem decide é dataNoComentario (não duplica a checagem)
+  assert.equal(dataNoComentario('04/01', HOJE), null);
+  // dia/mês implausível ou só ruído: null
+  for (const t of ['40/01', '04/13', 'amei esse post', '04/01/1990', '3 de outubro de 1988', '1234567']) {
+    assert.equal(dataParcialNoComentario(t), null, t);
+  }
+});
+
+test('ano sozinho ("1988", "nasci em 1988"): só quando não sobra mais nada no comentário', () => {
+  for (const t of ['1988', 'nasci em 1988', 'sou de 1988', '  1988  ']) {
+    assert.equal(anoApenasNoComentario(t, HOJE), 1988, t);
+  }
+  for (const t of ['19 1988', 'nasci em 1988 em sp', '2030', '1850', 'meu número é 7', '']) {
+    assert.equal(anoApenasNoComentario(t, HOJE), null, t);
+  }
 });
 
 test('ignora o que não é data de nascimento', () => {
@@ -59,6 +84,13 @@ test('modelo varia pelo id do comentário e é estável', () => {
   for (const m of modelos) assert.ok(m >= 0 && m <= 3);
 });
 
+test('dia/mês sem ano ganha prioridade sobre "mapa" e sobre o Reels interativo (o bug real: "Acha o seu número")', () => {
+  assert.equal(decidirResposta({ id: 'c7', texto: 'mapa 04/01' }, HOJE).tipo, 'pede_ano');
+  // no Reels "Ache seu número" (formato: 'numero'), "04/01" não é um número de 1 a 31: sem a correção, caía em "sem escolha"
+  const r = decidirResposta({ id: 'c8', texto: '04/01', interativo: { formato: 'numero', data: '2026-11-30' } }, HOJE);
+  assert.equal(r.tipo, 'pede_ano');
+});
+
 test('decide: própria conta, ofensivo, sem data, com data', () => {
   assert.deepEqual(decidirResposta({ id: '1', texto: '14/07/1990', proprio: true }, HOJE), { responder: false, motivo: 'da própria conta' });
   assert.equal(decidirResposta({ id: '1', texto: 'golpe 14/07/1990' }, HOJE).motivo, 'ofensivo ou spam');
@@ -66,6 +98,38 @@ test('decide: própria conta, ofensivo, sem data, com data', () => {
   const ok = decidirResposta({ id: '1', texto: 'Nasci 14/07/1990' }, HOJE);
   assert.equal(ok.responder, true);
   assert.ok(ok.texto.includes(String(calcularNumeroVida('1990-07-14'))));
+});
+
+test('decide: dia/mês sem ano pede o ano, sem direct, uma vez só por pessoa por post', () => {
+  for (const t of ['04/01', '4/1', '04-01', '4 de janeiro']) {
+    const d = decidirResposta({ id: 'c1', texto: t }, HOJE);
+    assert.equal(d.responder, true, t);
+    assert.equal(d.tipo, 'pede_ano', t);
+    assert.equal(d.texto, PEDE_O_ANO, t);
+    assert.equal(d.direto, undefined, `${t}: sem direct, ainda não é uma data de verdade`);
+  }
+  assert.deepEqual(problemasDoPostSocial(PEDE_O_ANO), []);
+  // já pediu o ano antes (outro comentário dela, dia/mês sem ano, no mesmo post): não pede de novo
+  const dup = decidirResposta({ id: 'c2', texto: '05/02', comentariosDoAutor: [{ texto: '04/01' }] }, HOJE);
+  assert.deepEqual(dup, { responder: false, motivo: 'já pedimos o ano' });
+  // pessoa diferente (sem comentariosDoAutor): pede normalmente
+  const outraPessoa = decidirResposta({ id: 'c3', texto: '05/02' }, HOJE);
+  assert.equal(outraPessoa.responder, true);
+  assert.equal(outraPessoa.tipo, 'pede_ano');
+});
+
+test('decide: só o ano, depois de um dia/mês sem ano no mesmo post, junta e responde normal (número de vida)', () => {
+  const d = decidirResposta({ id: 'c4', texto: '1988', comentariosDoAutor: [{ texto: '04/01' }] }, HOJE);
+  assert.equal(d.responder, true);
+  assert.equal(d.tipo, 'data');
+  assert.equal(d.textoSemDireto, respostaParaData('1988-01-04', d.modelo).texto);
+  assert.match(d.direto, /comecar\?/, 'junto já é uma data de verdade: leva o link no direct, como a data completa');
+  // sem um dia/mês anterior dela no post: o ano sozinho não vira nada
+  assert.equal(decidirResposta({ id: 'c5', texto: '1988' }, HOJE).motivo, 'sem data');
+  // respeita o comentaFeed (Ano Pessoal/Psicomatriz) igual a uma data completa
+  const ano = decidirResposta({ id: 'c6', texto: '1988', comentariosDoAutor: [{ texto: '4 de janeiro' }], comentaFeed: 'comenta_ano' }, HOJE);
+  assert.equal(ano.tipo, 'ano');
+  assert.ok(ano.direto.includes('ano-pessoal-2027'), 'o link vai só no direct, igual a uma data completa');
 });
 
 test('resposta do Ano Pessoal 2027: número certo, ação do ano, sem tarô e sem link em público (link só no direct), 4 modelos diferentes', () => {
