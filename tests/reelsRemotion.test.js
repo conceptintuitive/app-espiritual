@@ -243,24 +243,22 @@ test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9)
   }
   assert.deepEqual(dias.map((d) => temaDoRemotion(d, DIAS_REMOTION).ano), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(temaDoRemotion('2026-12-22').tipo, 'narrado');
-  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['animal_chines', 'anjo', 'compatibilidade', 'numero']);
+  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['animal_chines', 'animal_chines', 'animal_chines', 'animal_chines']);
 });
 
-test('temaDoRemotion: depois de 20/01, 5 temas em rodízio (animal chinês primeiro, pra caber antes do Lichun de 2027; depois, anjo/compatibilidade/número/signo); a partir do Lichun, só os 4 sem prazo', () => {
+test('temaDoRemotion: depois de 20/01, animal chinês sozinho (sem dividir com os outros) até 15/02/2027 (dentro, 12/02; fora, 17/02); depois, anjo/compatibilidade/número/signo em rodízio, sem o animal chinês nunca mais', () => {
+  // janela exclusiva do animal chinês: todo dia de Remotion entre a série e 15/02
+  for (const d of ['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03', '2027-02-05', '2027-02-10', '2027-02-12']) {
+    assert.equal(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
+  }
+  // a partir de FIM_ANIMAL_CHINES, rodízio limpo dos 4 sem prazo, nunca o animal chinês de novo
   assert.deepEqual(
-    ['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03', '2027-02-05', '2027-02-10', '2027-02-12'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo),
-    ['animal_chines', 'anjo', 'compatibilidade', 'numero', 'anjo', 'compatibilidade', 'numero'],
+    ['2027-02-17', '2027-02-19', '2027-02-24', '2027-02-26', '2027-03-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo),
+    ['anjo', 'compatibilidade', 'numero', 'signo', 'anjo'],
   );
-  // o animal chinês nunca aparece a partir de FIM_ANIMAL_CHINES, por mais dias de Remotion que passem
   for (let d = RR.FIM_ANIMAL_CHINES, i = 0; i < 40; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), i++) {
     if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) assert.notEqual(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
   }
-  // antes do Lichun, o animal chinês aparece normalmente no rodízio
-  const antes = [];
-  for (let d = '2027-01-21', i = 0; i < 14; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), i++) {
-    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay()) && d < RR.FIM_ANIMAL_CHINES) antes.push(temaDoRemotion(d, DIAS_REMOTION).tipo);
-  }
-  assert.ok(antes.includes('animal_chines'));
 });
 
 test('roteiroFixoDoTema: anjo, compatibilidade e animal_chines passam em validarRoteiroRemotion (regras da marca inclusas)', () => {
