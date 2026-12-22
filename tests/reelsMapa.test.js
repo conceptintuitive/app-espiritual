@@ -42,6 +42,16 @@ test('formatoDoReel: domingo vira "mapa" só com a chave; outros dias nunca', ()
   assert.equal(formatoDoReel('2026-12-25', { mapa: true, frase: true }), 'frase'); // sexta continua a frase
 });
 
+test('formatoDoReel: lua (já resolvido por quem chama) tem prioridade sobre remotion, mapa e frase', () => {
+  // lua:false nunca força nada (o dia segue a regra de sempre)
+  assert.equal(formatoDoReel('2026-12-20', { mapa: true, lua: false }), 'mapa'); // domingo
+  assert.equal(formatoDoReel('2026-12-23', { remotion: true, lua: false }), 'remotion'); // quarta
+  // lua:true vence qualquer outro overlay no mesmo dia, mesmo remotion/mapa/frase juntos
+  assert.equal(formatoDoReel('2026-12-23', { remotion: true, mapa: true, frase: true, lua: true }), 'lua');
+  assert.equal(formatoDoReel('2026-12-20', { mapa: true, lua: true }), 'lua');
+  assert.equal(formatoDoReel('2026-12-21', { lua: true }), 'lua'); // segunda, dia sem nenhum overlay de base
+});
+
 test('item da semana: número da segunda e signo da terça, alternando; sem um, o outro; sem nada, o sorteio', () => {
   assert.deepEqual(diasDaSerie('2026-12-20'), { numero: '2026-12-14', signo: '2026-12-15' });
   const itens = DOMINGOS.map((d) => escolherItemDoMapa(d, { numero: '7', signo: 'Câncer' }));

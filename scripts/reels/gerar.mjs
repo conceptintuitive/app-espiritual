@@ -36,6 +36,13 @@
 // trabalho vem com numerosSituacoes: true e duracao: 27, sem narração (só a
 // trilha) — mesmo molde do mapa. Falhou aqui = pede &semnumeros=1 (o "numero"
 // de sempre, Ache seu número).
+// "LUA CHEIA/NOVA" (SOCIAL_REELS_LUA=on, overlay — qualquer dia, até um dia
+// de Remotion fora da janela das séries): o trabalho vem com lua: true e
+// duracao: 14, sem narração (só a trilha), mesmo molde do mapa/numeros.
+// Checado ANTES de remotion/mapa/numerosSituacoes porque o fallback dela
+// (&semlua=1) pode cair em qualquer um desses formatos, que então são
+// alcançados normalmente nos blocos seguintes. Falhou aqui = pede &semlua=1
+// (o formato de sempre do dia).
 // REMOTION (SOCIAL_REELS_REMOTION=on, Fase 2): o trabalho vem com remotion:
 // { palavras, cenas, destaques, voz } e o vídeo sai do projeto video/
 // (`remotion render` + loudnorm -14 LUFS). Falhou aqui = pede &semremotion=1.
@@ -287,7 +294,7 @@ async function principal() {
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.numerosSituacoes ? `"Cada número quando…", ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.numerosSituacoes ? `"Cada número quando…", ${t.duracao}s` : t.lua ? `"Lua Cheia/Nova", ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -300,9 +307,27 @@ async function principal() {
     log(`trilha: ${trilha ? trilha.split('/').pop() : 'nenhuma'}`);
     const saida = join(pasta, 'reels.mp4');
 
+    // lua → (formato de sempre do dia, inclusive remotion/mapa — por isso vem
+    // primeiro na cadeia: o fallback dela pode cair em qualquer um dos blocos
+    // abaixo, então eles precisam vir depois pra serem alcançados de novo),
     // remotion → narrado/card, mapa → (formato de sempre do dia) e
     // interativo → narrado → card: nunca fica sem post
     let feito = null;
+    if (trabalho.lua) {
+      try {
+        await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
+        await montar({ pasta, trilha, saida, duracao: trabalho.duracao });
+        feito = 'lua';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ "Lua Cheia/Nova" falhou aqui (${err.message}); tentando o formato de sempre do dia`);
+        await limparQuadros(pasta);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semlua: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
     if (trabalho.remotion) {
       try {
         await fazerRemotion(trabalho, { pasta, trilha, saida });
@@ -378,6 +403,7 @@ async function principal() {
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
       ...(feito === 'numerosSituacoes' && { numerosSituacoes: true }),
+      ...(feito === 'lua' && { lua: true }),
       ...tiktok,
     };
     const r = await api('/api/social/reels/publicar', { method: 'POST', body });
