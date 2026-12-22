@@ -84,7 +84,10 @@ function QuizOverlay({ onClose }) {
   const [querSeuDia, setQuerSeuDia] = useState(true);
   // Modo presente (faixa de Natal): capturado 1x na abertura — o resto do
   // quiz não lê o localStorage de novo, pra não sumir se a intenção expirar
-  // (validade de 1h) no meio do preenchimento.
+  // (validade de 1h) no meio do preenchimento. Além do aviso no topo, muda as
+  // perguntas das etapas 1 e 2 pra falar de quem vai ganhar, não de quem
+  // preenche (as etapas 3 e 4 continuam iguais: dados de nascimento de quem
+  // ganha, e-mail de quem compra).
   const [modoPresente] = useState(() => intencaoPresenteAtiva());
 
   // Veio do /ceu (Olho Cósmico)? Pré-preenche nome, data, hora e cidade pra
@@ -264,7 +267,8 @@ function QuizOverlay({ onClose }) {
           </div>
           {step < 4 && !loading && (
             <p className={h.faltam}>
-              {4 - step > 1 ? `Faltam só ${4 - step} perguntas.` : 'Falta só 1 pergunta.'} O que vem depois muda como você vê os próximos 12 meses.
+              {4 - step > 1 ? `Faltam só ${4 - step} perguntas.` : 'Falta só 1 pergunta.'}
+              {!modoPresente && ' O que vem depois muda como você vê os próximos 12 meses.'}
             </p>
           )}
         </div>
@@ -287,8 +291,8 @@ function QuizOverlay({ onClose }) {
             {step === 1 && (
               <div>
                 <p className={h.etapa}>Etapa 1</p>
-                <h2 className={h.pergunta}>Qual área da sua vida está mais travada agora?</h2>
-                <p className={h.apoio}>Escolha a que mais ressoa com você neste momento.</p>
+                <h2 className={h.pergunta}>{modoPresente ? 'Qual área da vida dessa pessoa está mais travada agora?' : 'Qual área da sua vida está mais travada agora?'}</h2>
+                <p className={h.apoio}>{modoPresente ? 'Escolha a que mais ressoa com essa pessoa neste momento.' : 'Escolha a que mais ressoa com você neste momento.'}</p>
                 <div className={h.opcoes}>
                   {AREAS.map((label) => (
                     <button key={label} type="button"
@@ -306,7 +310,7 @@ function QuizOverlay({ onClose }) {
             {step === 2 && (
               <div>
                 <p className={h.etapa}>Etapa 2</p>
-                <h2 className={h.pergunta}>Você sente que repete os mesmos padrões, mesmo tentando mudar?</h2>
+                <h2 className={h.pergunta}>{modoPresente ? 'Essa pessoa sente que repete os mesmos padrões, mesmo tentando mudar?' : 'Você sente que repete os mesmos padrões, mesmo tentando mudar?'}</h2>
                 <p className={h.apoio}>Não existe resposta errada.</p>
                 <div className={h.opcoes}>
                   {PADROES.map((label) => (
