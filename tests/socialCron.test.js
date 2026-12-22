@@ -1356,12 +1356,16 @@ test('bot: no Reels interativo de carta publicado, "2" ganha o recado da carta 2
   assert.deepEqual(chamadas.respostas.map((x) => x.comentario), ['k1', 'k2', 'k7']);
   const cartas = cartasDoDia(hoje, ARCANOS_MAIORES);
   const { REFLEXAO_ARCANOS } = await import('../lib/tarotReflexao.js');
+  const { CARTA_PUBLICAS } = await import('../lib/socialComentarios.js');
   const carta2 = REFLEXAO_ARCANOS[cartas[1].id];
-  assert.ok(chamadas.respostas[0].mensagem.includes(cartas[1].nome) && chamadas.respostas[0].mensagem.includes(carta2.central) && chamadas.respostas[0].mensagem.includes(carta2.pratica));
-  assert.ok(carta2.perguntas.some((q) => chamadas.respostas[0].mensagem.includes(q)), '1 das 3 perguntas da carta');
-  assert.ok(chamadas.respostas[1].mensagem.includes(cartas[2].nome));
-  // o link do mapa foi no direct, junto com a leitura (k1, k2 e k7)
-  assert.ok(chamadas.respostas.every((x) => x.mensagem.endsWith('Mandamos o link do seu mapa grátis no direct.')));
+  const carta3 = REFLEXAO_ARCANOS[cartas[2].id];
+  // dez/2026: em público, nada da carta — só 1 das 3 frases fixas (a leitura vai pro direct)
+  assert.ok(CARTA_PUBLICAS.includes(chamadas.respostas[0].mensagem), chamadas.respostas[0].mensagem);
+  assert.ok(!chamadas.respostas[0].mensagem.includes(cartas[1].nome) && !chamadas.respostas[0].mensagem.includes(carta2.central));
+  assert.ok(CARTA_PUBLICAS.includes(chamadas.respostas[1].mensagem), chamadas.respostas[1].mensagem);
+  assert.ok(!chamadas.respostas[1].mensagem.includes(cartas[2].nome) && !chamadas.respostas[1].mensagem.includes(carta3.central));
+  // k7 é uma data de nascimento (tipo "data", sem mudança): continua com o aviso de sempre
+  assert.ok(chamadas.respostas[2].mensagem.endsWith('Mandamos o link do seu mapa grátis no direct.'));
   assert.deepEqual(chamadas.diretas.map((x) => x.comentario), ['k1', 'k2', 'k7']);
   assert.ok(chamadas.diretas.every((x) => /\/comecar\?/.test(x.mensagem)));
   assert.ok(chamadas.diretas[0].mensagem.includes(carta2.central), 'o direct leva a leitura da carta');

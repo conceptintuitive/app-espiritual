@@ -13,7 +13,7 @@ import { acharContrastes } from '../lib/manualEstilo.js';
 import { ARCANOS_MAIORES } from '../lib/tarot.js';
 import { TEMAS } from '../lib/seuDiaTextos.js';
 import { NUMERO_PROFUNDO } from '../lib/manualgenerator.js';
-import { numeroEscolhido, respostaInterativa, decidirResposta, CTA_RESPOSTA, CTA_NO_DIRETO, ABERTURAS_CARTA, variacaoDaCarta } from '../lib/socialComentarios.js';
+import { numeroEscolhido, respostaInterativa, decidirResposta, CTA_RESPOSTA, CTA_NO_DIRETO, ABERTURAS_CARTA, variacaoDaCarta, CARTA_PUBLICAS, CARTA_SEM_DIRETO } from '../lib/socialComentarios.js';
 import { REFLEXAO_ARCANOS } from '../lib/tarotReflexao.js';
 import { montarLegenda, CHAMADA_DIRETO } from '../lib/social.js';
 
@@ -217,11 +217,12 @@ test('bot: "2" só ganha resposta no Reels interativo do dia; ofensa e a própri
   assert.deepEqual(decidirResposta({ id: 'c1', texto: '2' }), { responder: false, motivo: 'sem data' }, 'fora do Reels interativo, "2" não é nada');
   const d = decidirResposta({ id: 'c1', texto: '2', interativo });
   assert.equal(d.responder, true);
-  // o link do mapa vai no direct junto com a leitura; em público, o aviso (ou a bio, se o direct falhar)
-  assert.match(d.texto, /^.+ Mandamos o link do seu mapa grátis no direct\.$/);
-  assert.match(d.textoSemDireto, /^.+ Seu mapa é grátis: link na bio\.$/);
-  assert.equal(d.texto.replace(CTA_NO_DIRETO, ''), d.textoSemDireto.replace(CTA_RESPOSTA, ''), 'a mesma leitura nos dois');
-  assert.ok(d.direto.startsWith(d.texto.replace(` ${CTA_NO_DIRETO}`, '')), 'o direct começa com a mesma leitura');
+  // dez/2026: a carta (nome, significado, prática, pergunta) vai só no direct;
+  // em público, uma das 3 frases fixas, sem nada da carta — CARTA_PUBLICAS/
+  // CARTA_SEM_DIRETO testadas de verdade logo abaixo
+  assert.ok(CARTA_PUBLICAS.includes(d.texto), d.texto);
+  assert.equal(d.textoSemDireto, CARTA_SEM_DIRETO);
+  assert.ok(d.direto.includes(cartasDoDia('2026-12-01', ARCANOS_MAIORES)[1].nome), 'a leitura de verdade só está no direct');
   assert.match(d.direto, /https:\/\/intuitiveconcept\.com\.br\/comecar\?.*utm_medium=comentario/);
   assert.equal(d.tipo, 'carta');
   const dn = decidirResposta({ id: 'c9', texto: 'sou 4', interativo: { formato: 'numero', data: '2026-11-30' }, formatoPost: 'numero' });
@@ -236,6 +237,35 @@ test('bot: "2" só ganha resposta no Reels interativo do dia; ofensa e a própri
   assert.match(decidirResposta({ id: 'c1', texto: '14/07/1990', interativo }, new Date('2026-12-01')).texto, /número de vida|Deu|Número|→/);
   // pausa: não tem escolha numérica pra responder
   assert.equal(decidirResposta({ id: 'c1', texto: '3', interativo: { formato: 'pausa', data: '2026-12-02' } }).responder, false);
+});
+
+test('"Escolhe uma carta": resposta pública não entrega nome, significado, prática nem pergunta da carta — só no direct', () => {
+  const interativo = { formato: 'carta', data: '2026-12-01' };
+  const cartas = cartasDoDia('2026-12-01', ARCANOS_MAIORES);
+  const c2 = cartas[1];
+  const r2 = REFLEXAO_ARCANOS[c2.id];
+  for (let k = 0; k < 40; k++) {
+    const id = `carta-${k}`;
+    const d = decidirResposta({ id, texto: '2', interativo });
+    // público: 1 das 3 frases fixas, nada do conteúdo da carta
+    assert.ok(CARTA_PUBLICAS.includes(d.texto), d.texto);
+    assert.ok(!d.texto.includes(c2.nome) && !d.texto.includes(r2.central) && !d.texto.includes(r2.pratica), 'nada da carta em público');
+    assert.equal(d.textoSemDireto, CARTA_SEM_DIRETO);
+    assert.ok(!CARTA_SEM_DIRETO.includes('bio'), 'sem "link na bio" quando o direct falha: a carta só existe lá');
+    // direct: a leitura completa de sempre (nome, significado, prática, 1 pergunta) + o link do mapa
+    assert.ok(d.direto.includes(c2.nome) && d.direto.includes(r2.central) && d.direto.includes(r2.pratica), d.direto);
+    assert.ok(r2.perguntas.some((q) => d.direto.includes(q)), 'uma das 3 perguntas está no direct');
+    assert.ok(d.direto.includes('comecar'), 'o link do mapa está no direct');
+    // nenhuma das 3 frases públicas, nem a de falha, tem problema de marca (emoji incluso)
+    for (const t of [...CARTA_PUBLICAS, CARTA_SEM_DIRETO]) assert.deepEqual(problemasDoTexto(t), [], t);
+  }
+  // mesmo comentário (mesmo id) sempre dá a mesma frase pública (determinístico, sem sortear de verdade)
+  const d1 = decidirResposta({ id: 'carta-7', texto: '2', interativo });
+  const d2 = decidirResposta({ id: 'carta-7', texto: '2', interativo });
+  assert.equal(d1.texto, d2.texto);
+  // as 3 frases aparecem em comentários diferentes (não trava sempre na mesma)
+  const vistas = new Set(Array.from({ length: 40 }, (_, k) => decidirResposta({ id: `v-${k}`, texto: '2', interativo }).texto));
+  assert.equal(vistas.size, CARTA_PUBLICAS.length);
 });
 
 test('legenda do post: chamada pro comentário (pausa/número), promessa de resposta só com o bot ligado', () => {
