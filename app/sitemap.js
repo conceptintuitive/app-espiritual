@@ -5,6 +5,7 @@ import { SELOS } from '@/lib/kin';
 import { RAMOS } from '@/lib/bazi';
 import { DEUSES } from '@/lib/seoChines';
 import { ARCANOS_SEO } from '@/lib/seoTarot';
+import { todasAsCartasMenores } from '@/lib/tarotMenores';
 import { ANOS_PESSOAIS_2027 } from '@/lib/anoPessoal2027';
 import { PARES } from '@/lib/compatibilidadePares';
 
@@ -39,6 +40,7 @@ export default function sitemap() {
     ...DEUSES.map((x) => ({ url: `${BASE_URL}/astrologia-chinesa/dez-deuses/${x.slug}`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.5 })),
     ...ANJOS.map((a) => ({ url: `${BASE_URL}/anjo-da-guarda/${a.slug}`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.5 })),
     ...ARCANOS_SEO.map((a) => ({ url: `${BASE_URL}/tarot/${a.slug}`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.5 })),
+    ...todasAsCartasMenores().map((c) => ({ url: `${BASE_URL}/tarot/menores/${c.naipe}/${c.slug}`, lastModified: new Date(), changeFrequency: 'yearly', priority: 0.4 })),
   ];
 
   const posts = BLOG_POSTS.map((post) => ({
