@@ -235,6 +235,7 @@ import { dadosDoAnoPessoal } from '../lib/socialServidor.js';
 import { hashtagsDoRemotion } from '../lib/socialIA.js';
 import { calcularAnoPessoal } from '../lib/calculos.js';
 import * as RR from '../lib/reelsRemotion.js';
+import { TENSOES as TENSOES_MAPA } from '../lib/mapaSintese.js';
 
 test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9); depois número e signo alternando; antes, o do narrado', () => {
   const dias = [];
@@ -246,18 +247,21 @@ test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9)
   assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['animal_chines', 'animal_chines', 'animal_chines', 'animal_chines']);
 });
 
-test('temaDoRemotion: depois de 20/01, animal chinês sozinho (sem dividir com os outros) até 15/02/2027 (dentro, 12/02; fora, 17/02); depois, anjo/compatibilidade/número/signo em rodízio, sem o animal chinês nunca mais', () => {
+test('temaDoRemotion: depois de 20/01, animal chinês sozinho (sem dividir com os outros) até 15/02/2027 (dentro, 12/02; fora, 17/02); depois, anjo/compatibilidade/signo×número em rodízio, sem o animal chinês nunca mais', () => {
   // janela exclusiva do animal chinês: todo dia de Remotion entre a série e 15/02
   for (const d of ['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03', '2027-02-05', '2027-02-10', '2027-02-12']) {
     assert.equal(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
   }
-  // a partir de FIM_ANIMAL_CHINES, rodízio limpo dos 4 sem prazo, nunca o animal chinês de novo
+  // a partir de FIM_ANIMAL_CHINES, rodízio limpo dos 3 sem prazo, nunca o animal chinês de novo
   assert.deepEqual(
     ['2027-02-17', '2027-02-19', '2027-02-24', '2027-02-26', '2027-03-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo),
-    ['anjo', 'compatibilidade', 'numero', 'signo', 'anjo'],
+    ['anjo', 'compatibilidade', 'signo_numero', 'anjo', 'compatibilidade'],
   );
   for (let d = RR.FIM_ANIMAL_CHINES, i = 0; i < 40; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), i++) {
-    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) assert.notEqual(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
+    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) {
+      assert.notEqual(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
+      assert.ok(!['numero', 'signo'].includes(temaDoRemotion(d, DIAS_REMOTION).tipo), d);
+    }
   }
 });
 
@@ -270,6 +274,68 @@ test('roteiroFixoDoTema: anjo, compatibilidade e animal_chines passam em validar
     assert.ok(res.ok, tipo);
   }
   assert.equal(RR.roteiroFixoDoTema('numero'), null);
+  // Signo × Número não é "fixo" (muda por dia, ver roteiroSignoNumeroDoDia)
+  assert.equal(RR.roteiroFixoDoTema('signo_numero'), null);
+});
+
+// ── Signo × Número (dez/2026) ──────────────────────────────────────────────
+test('roteiroSignoNumeroDoDia: os 108 pares (12 signos × 9 números) passam em validarRoteiroRemotion, cobrindo os 3 ramos (convergência, tensão, genérico)', () => {
+  const contagem = { convergencia: 0, tensao: 0, generico: 0 };
+  RR.PARES_SIGNO_NUMERO.forEach(({ signo, numero }, vez) => {
+    const cta = RR.ctaSignoNumero(vez, signo, numero);
+    const { branch, frases, cenas } = RR.conteudoSignoNumero(signo, numero, cta);
+    contagem[branch] += 1;
+    const assunto = { tipo: 'signo_numero', valor: `${signo} e número ${numero}`, jeitos: [signo, `número ${numero}`], signo, numero };
+    const roteiro = normalizarRoteiroRemotion({
+      formato: 'identificacao', gancho: frases[0], narracao: frases.join(' '), cenas,
+      legenda_instagram: ['Salva pra ver se bate com o seu.', 'Mais uma linha pra fechar a legenda.'],
+      legenda_tiktok: 'Bate com o seu?', hashtags: ['#numerologia', '#astrologia', '#signos', '#autoconhecimento'],
+    });
+    const res = validarRoteiroRemotion(roteiro, { assunto, cta, problemasDoTexto: problemasDoPostSocial });
+    assert.deepEqual(res.problemas, [], `${signo}+${numero}`);
+  });
+  assert.equal(contagem.convergencia + contagem.tensao + contagem.generico, 108);
+  assert.ok(contagem.convergencia > 0 && contagem.tensao > 0 && contagem.generico > 0, JSON.stringify(contagem));
+});
+
+test('roteiroSignoNumeroDoDia: percorre os 108 pares inteiros antes de repetir, nunca trava no mesmo pedido de ação (comenta/manda/salva) e passa em validarRoteiroRemotion com a legenda real', () => {
+  const vistos = [];
+  const ctaTipos = new Set();
+  let d = RR.FIM_ANIMAL_CHINES;
+  for (let i = 0; i < 1300 && vistos.length < 130; i++) {
+    const dow = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (DIAS_REMOTION.includes(dow) && temaDoRemotion(d, DIAS_REMOTION).tipo === 'signo_numero') {
+      const { roteiro, assunto, cta } = RR.roteiroSignoNumeroDoDia(d, DIAS_REMOTION);
+      ctaTipos.add(cta.tipo);
+      const res = validarRoteiroRemotion(roteiro, { assunto, cta, problemasDoTexto: problemasDoPostSocial });
+      assert.deepEqual(res.problemas, [], `${d} ${assunto.signo}+${assunto.numero}`);
+      vistos.push(`${assunto.signo}+${assunto.numero}`);
+    }
+    d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  }
+  assert.equal(new Set(vistos.slice(0, 108)).size, 108, 'os 108 primeiros são todos diferentes');
+  assert.equal(vistos[108], vistos[0], 'o 109º repete o 1º (deu a volta completa)');
+  assert.deepEqual([...ctaTipos].sort(), ['comenta', 'manda', 'salva']);
+});
+
+test('conselhoCorrigido: a correção da Bianca (liberdade×construir, sem "não uma prisão") e os 3 travessões de TENSOES saem sem travessão neste formato, sem editar lib/mapaSintese.js', () => {
+  const semPrisao = RR.PARES_SIGNO_NUMERO.find(({ signo, numero }) => {
+    const cta = RR.ctaSignoNumero(0, signo, numero);
+    return RR.conteudoSignoNumero(signo, numero, cta).frases.some((f) => f.includes('equilíbrio está em construir'));
+  });
+  assert.ok(semPrisao, 'algum par devia cair na tensão liberdade×construir');
+  // nenhuma das frases geradas pelos 108 pares tem "não uma prisão" nem travessão
+  for (const { signo, numero } of RR.PARES_SIGNO_NUMERO) {
+    const cta = RR.ctaSignoNumero(0, signo, numero);
+    const frases = RR.conteudoSignoNumero(signo, numero, cta).frases;
+    for (const f of frases) {
+      assert.doesNotMatch(f, /não uma prisão/, `${signo}+${numero}`);
+      assert.doesNotMatch(f, /[—–]/, `${signo}+${numero}: "${f}"`);
+    }
+  }
+  // a tabela compartilhada (lib/mapaSintese.js) continua como estava — este PR não mexe nela
+  const par = TENSOES_MAPA.find((t) => (t.a === 'liberdade' && t.b === 'construir') || (t.a === 'construir' && t.b === 'liberdade'));
+  assert.match(par.conselho, /não uma prisão/, 'a tabela de /resultado e do Manual não mudou — fica pra Bianca decidir separadamente');
 });
 
 test('roteiro do anjo pede "o dia e o mês" (não "a sua data completa"): o bot responde sem o ano, animal chinês continua pedindo a data completa', () => {
