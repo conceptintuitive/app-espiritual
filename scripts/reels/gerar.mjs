@@ -32,6 +32,10 @@
 // "POR DENTRO DO SEU MAPA" (SOCIAL_REELS_MAPA=on, domingo): o trabalho vem com
 // mapa: 'numero:7'|'signo:Câncer' e duracao: 15, sem narração (só a trilha).
 // Falhou aqui = pede &semmapa=1 (o formato de sempre do domingo).
+// "CADA NÚMERO QUANDO…" (SOCIAL_REELS_NUMEROS_SITUACOES=on, segunda): o
+// trabalho vem com numerosSituacoes: true e duracao: 27, sem narração (só a
+// trilha) — mesmo molde do mapa. Falhou aqui = pede &semnumeros=1 (o "numero"
+// de sempre, Ache seu número).
 // REMOTION (SOCIAL_REELS_REMOTION=on, Fase 2): o trabalho vem com remotion:
 // { palavras, cenas, destaques, voz } e o vídeo sai do projeto video/
 // (`remotion render` + loudnorm -14 LUFS). Falhou aqui = pede &semremotion=1.
@@ -283,7 +287,7 @@ async function principal() {
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.numerosSituacoes ? `"Cada número quando…", ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -327,6 +331,21 @@ async function principal() {
         trabalho = t2;
       }
     }
+    if (trabalho.numerosSituacoes) {
+      try {
+        await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
+        await montar({ pasta, trilha, saida, duracao: trabalho.duracao });
+        feito = 'numerosSituacoes';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ "Cada número quando…" falhou aqui (${err.message}); tentando o "numero" de sempre`);
+        await limparQuadros(pasta);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semnumeros: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
     while (trabalho.narrado && !trabalho.remotion && !feito) {
       try {
         await fazerNarrado(trabalho, { pasta, trilha, saida });
@@ -358,6 +377,7 @@ async function principal() {
       ...(feito === 'remotion' && { remotion: true }),
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
+      ...(feito === 'numerosSituacoes' && { numerosSituacoes: true }),
       ...tiktok,
     };
     const r = await api('/api/social/reels/publicar', { method: 'POST', body });

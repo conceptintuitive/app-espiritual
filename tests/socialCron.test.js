@@ -1289,6 +1289,59 @@ test('Tarô 1909 (SOCIAL_REELS_TAROT_1909=on): só o dia de carta, página com v
   });
 });
 
+test('"Cada número quando…" (SOCIAL_REELS_NUMEROS_SITUACOES=on): só segunda, sem ElevenLabs, sem gravar social_reels_interativos; formato gravado "numeros_situacoes" e nunca vai pro TikTok; falha cai pro "numero" de sempre', async () => {
+  const SEGUNDA = '2026-11-30'; // numero
+  const ENV_NUMEROS = { ...ENV_INTERATIVO, SOCIAL_REELS_NUMEROS_SITUACOES: 'on', SOCIAL_AUTOMACAO: 'instagram,tiktok' };
+  await comEnv(ENV_NUMEROS, async () => {
+    const db = dbInterativo();
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const t = await trabalhoDoReels({ supabase: sb, data: SEGUNDA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.equal(t.numerosSituacoes, true);
+    assert.equal(t.duracao, 27);
+    assert.equal(t.narrado, false);
+    assert.equal(t.interativo, undefined);
+    assert.equal(chamadas.eleven.length, 0, 'sem voz: não chama o ElevenLabs');
+    assert.equal(db.social_reels_interativos.length, 0, 'não escreve na tabela do interativo');
+    const pag = new URL(t.pagina);
+    assert.equal(pag.searchParams.get('n'), '4');
+    const v = versaoServida(db, SEGUNDA);
+    assert.ok(conferirAssinatura({ data: SEGUNDA, formato: 'reels-numeros', indice: db.social_conteudos[0].indice, v, t: pag.searchParams.get('t') }, 'segredo'));
+
+    // sexta também é "numero" na FORMATO_POR_DIA de base (só não aparece hoje
+    // porque o Remotion toma a sexta) — a chave não se aplica fora da segunda
+    const tSex = await trabalhoDoReels({ supabase: fakeSupabase(dbInterativo()), data: '2026-12-04', baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(tSex.numerosSituacoes, undefined);
+    assert.equal(tSex.interativo, 'numero');
+
+    // falhou lá no GitHub: &semnumeros=1 cai pro "numero" de sempre (o ramo do
+    // interativo continua de pé) — conferido ANTES de publicar (que reivindica o dia)
+    const t2 = await trabalhoDoReels({ supabase: sb, data: SEGUNDA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado(), semNumeros: true });
+    assert.equal(t2.numerosSituacoes, undefined);
+    assert.equal(t2.interativo, 'numero');
+
+    db.storage.reels.add(t.upload.caminho);
+    const pub = await publicarReelsDoArquivo({ supabase: sb, data: SEGUNDA, caminho: t.upload.caminho, numerosSituacoes: true });
+    assert.ok(pub.ok);
+    const post = db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    assert.equal(post.formato, 'numeros_situacoes');
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.match(c.legenda, /^Cada número/);
+    assert.match(c.legenda, /Comenta o seu número\./);
+    // nunca vai pro TikTok, mesmo com a automação ligada (mesma regra do "numero" de sempre)
+    assert.equal(db.social_posts.some((p) => p.rede === 'tiktok' && p.tipo === 'reels'), false);
+  });
+  bancoAtual = null;
+
+  // chave desligada: a segunda segue no "numero" de sempre
+  await comEnv(ENV_INTERATIVO, async () => {
+    const db = dbInterativo();
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.numerosSituacoes, undefined);
+    assert.equal(t.interativo, 'numero');
+  });
+});
+
 test('interativo: nos outros dias (e com a chave), o narrado; chave desligada = só o narrado do #158', async () => {
   await comEnv(ENV_INTERATIVO, async () => {
     const db = dbInterativo();
