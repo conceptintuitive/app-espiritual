@@ -1241,6 +1241,54 @@ test('interativo: dia de carta → 1 narração por trecho, linha do tempo, pág
   bancoAtual = null;
 });
 
+test('Tarô 1909 (SOCIAL_REELS_TAROT_1909=on): só o dia de carta, página com v1909=1, duração e narração deslocadas, formato gravado "tarot_1909"; desligada, tudo igual a antes', async () => {
+  const { ENTRADA_1909 } = await import('../lib/reelsInterativo.js');
+  const ENV_TAROT_1909 = { ...ENV_INTERATIVO, SOCIAL_REELS_TAROT_1909: 'on' };
+  await comEnv(ENV_TAROT_1909, async () => {
+    const db = dbInterativo();
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const t = await trabalhoDoReels({ supabase: sb, data: TERCA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.equal(t.interativo, 'carta');
+    const row = db.social_reels_interativos[0];
+    // a linha guardada (o fallback de sempre) continua sem o deslocamento
+    assert.ok(Math.abs(t.duracao - (row.linha.duracao + ENTRADA_1909)) < 0.01);
+    assert.ok(Math.abs(t.narracao.vozes[0].inicio - (row.linha.vozes[0].inicio + ENTRADA_1909)) < 1e-9);
+    assert.ok(Math.abs(t.narracao.eventos.contador.ini - (row.linha.eventos.contador.ini + ENTRADA_1909)) < 1e-9);
+    assert.deepEqual(t.narracao.palavras.map((p) => p.texto), row.linha.palavras.map((p) => p.texto));
+    const pag = new URL(t.pagina);
+    assert.equal(pag.searchParams.get('n'), '2');
+    assert.equal(pag.searchParams.get('v1909'), '1');
+    const v = versaoServida(db, TERCA);
+    assert.ok(conferirAssinatura({ data: TERCA, formato: 'reels-interativo', indice: db.social_conteudos[0].indice, v, visual: '1909', t: pag.searchParams.get('t') }, 'segredo'));
+    // sem o visual certo (adulterado), a assinatura não bate — 404 na página
+    assert.ok(!conferirAssinatura({ data: TERCA, formato: 'reels-interativo', indice: db.social_conteudos[0].indice, v, visual: '', t: pag.searchParams.get('t') }, 'segredo'));
+
+    db.storage.reels.add(t.upload.caminho);
+    const pub = await publicarReelsDoArquivo({ supabase: sb, data: TERCA, caminho: t.upload.caminho, narrado: true, interativo: 'carta' });
+    assert.ok(pub.ok);
+    const post = db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    assert.equal(post.formato, 'tarot_1909', 'rótulo só de medição: o bot e a trava continuam lendo "carta"');
+  });
+  bancoAtual = null;
+
+  // outro dia de interativo (número): a chave do 1909 não se aplica, nada muda
+  await comEnv(ENV_TAROT_1909, async () => {
+    const db = dbInterativo();
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: '2026-11-30', baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.interativo, 'numero');
+    assert.equal(new URL(t.pagina).searchParams.get('v1909'), null);
+  });
+
+  // chave desligada: página e duração de sempre, sem v1909
+  await comEnv(ENV_INTERATIVO, async () => {
+    const db = dbInterativo();
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: TERCA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(new URL(t.pagina).searchParams.get('v1909'), null);
+    assert.equal(t.duracao, db.social_reels_interativos[0].linha.duracao);
+  });
+});
+
 test('interativo: nos outros dias (e com a chave), o narrado; chave desligada = só o narrado do #158', async () => {
   await comEnv(ENV_INTERATIVO, async () => {
     const db = dbInterativo();
