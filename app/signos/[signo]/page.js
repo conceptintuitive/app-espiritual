@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import SiteNav from '@/app/components/SiteNav';
 import { SIGNOS, signoSlug, signoPorSlug, dadosDoSigno } from '@/lib/seoConteudo';
+import { paresDoSigno } from '@/lib/compatibilidadePares';
 import CtaMapa from '@/app/components/CtaMapa';
 
 export function generateStaticParams() {
@@ -49,6 +50,7 @@ export default async function SignoPage({ params }) {
 
   const { perfil, elemento, regente, estilo } = dados;
   const outrosSignos = SIGNOS.filter((s) => s !== signo);
+  const pares = paresDoSigno(signo);
 
   return (
     <div className="wrap">
@@ -99,6 +101,15 @@ export default async function SignoPage({ params }) {
           <p>Isso é só o Sol. O Manual do seu Mapa cruza Sol, Lua, Ascendente, Número de Vida e muito mais.</p>
           <CtaMapa className="cta" origem="signos" />
         </div>
+
+        <section className="outros">
+          <h2>Compatibilidade de {signo}</h2>
+          <div className="outros-links">
+            {pares.map((p) => (
+              <Link key={p.slug} href={`/compatibilidade/${p.slug}`} className="outro-link">{signo} e {p.outro}</Link>
+            ))}
+          </div>
+        </section>
 
         <section className="outros">
           <h2>Outros signos</h2>
