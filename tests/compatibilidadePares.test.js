@@ -5,7 +5,7 @@ import { SIGNOS } from '../lib/compatibilidade.js';
 import {
   PARES, parSlug, parPorSlug, paresDoSigno, dadosDoPar, metaDoPar,
 } from '../lib/compatibilidadePares.js';
-import { problemasDoTexto } from '../lib/socialEditorial.js';
+import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 
 const NOMES = SIGNOS.map((s) => s.nome);
 
@@ -22,7 +22,7 @@ test('parSlug e parPorSlug fazem o caminho de ida e volta; ordem zodiacal fixa n
   assert.equal(parSlug('Áries', 'Touro'), 'aries-e-touro');
   assert.equal(parPorSlug('aries-e-touro').a, 'Áries');
   assert.equal(parPorSlug('aries-e-touro').b, 'Touro');
-  // a ordem inversa não existe como página própria (evita conteúdo duplicado)
+  // a ordem inversa não existe como página própria (next.config.js redireciona pra esta)
   assert.equal(parPorSlug('touro-e-aries'), null);
   assert.equal(parPorSlug('nao-existe'), null);
 });
@@ -39,35 +39,31 @@ test('paresDoSigno: 12 pares por signo (incluindo ele com ele mesmo), 1 por outr
   }
 });
 
-test('dadosDoPar: nota, texto do elemento, modalidade e regentes presentes pra todo par', () => {
+test('dadosDoPar: nota, headline/corpo e o parágrafo único (amor/briga/dica) presentes pra todo par', () => {
   for (const { a, b } of PARES) {
     const d = dadosDoPar(a, b);
     assert.ok(d, `${a}-${b}`);
     assert.ok(d.score >= 40 && d.score <= 97, `${a}-${b}`);
     assert.ok(d.headline && d.corpo, `${a}-${b}`);
-    assert.ok(d.modalidade?.texto, `${a}-${b}`);
-    assert.ok(d.textoRegentes, `${a}-${b}`);
+    assert.ok(d.paragrafo, `${a}-${b}`);
+    assert.match(d.paragrafo, /^No amor, /, `${a}-${b}: ${d.paragrafo}`);
+    assert.match(d.paragrafo, /A briga mais comum/, `${a}-${b}: ${d.paragrafo}`);
+    assert.match(d.paragrafo, /A dica é/, `${a}-${b}: ${d.paragrafo}`);
     assert.equal(d.mesmoSigno, a === b);
   }
 });
 
-test('dadosDoPar: par de signos diferentes', () => {
+test('dadosDoPar: par de signos diferentes nomeia os dois no lado do amor', () => {
   const d = dadosDoPar('Áries', 'Leão');
   assert.equal(d.mesmoSigno, false);
-  assert.equal(d.tracoA, 'iniciativa e impulso');
-  assert.equal(d.tracoB, 'brilho e lealdade');
-  assert.equal(d.regenteA, 'Marte');
-  assert.equal(d.regenteB, 'Sol');
-  assert.equal(d.textoRegentes, 'O regente de Áries é Marte. O regente de Leão é Sol.');
-  assert.match(d.modalidade.texto, /Áries/);
-  assert.match(d.modalidade.texto, /Leão/);
+  assert.match(d.paragrafo, /Áries/);
+  assert.match(d.paragrafo, /Leão/);
 });
 
-test('dadosDoPar: o mesmo signo com ele mesmo não repete a linha do regente', () => {
+test('dadosDoPar: o mesmo signo com ele mesmo não duplica o nome sem necessidade no lado do amor', () => {
   const d = dadosDoPar('Touro', 'Touro');
   assert.equal(d.mesmoSigno, true);
-  assert.equal(d.textoRegentes, 'O regente de Touro é Vênus.');
-  assert.equal((d.textoRegentes.match(/Touro/g) || []).length, 1);
+  assert.match(d.paragrafo, /^No amor, Touro e Touro /);
 });
 
 test('metaDoPar: título e description dentro do limite, com o nome dos dois signos', () => {
@@ -81,23 +77,27 @@ test('metaDoPar: título e description dentro do limite, com o nome dos dois sig
   }
 });
 
-test('textos novos (modalidade + regentes) passam nas regras da marca em todo par', () => {
+test('o parágrafo (amor + briga + dica) e a description passam nas regras do post social em todo par', () => {
   for (const { a, b } of PARES) {
     const d = dadosDoPar(a, b);
-    assert.deepEqual(problemasDoTexto(d.modalidade.texto), [], `${a}-${b}: ${d.modalidade.texto}`);
-    assert.deepEqual(problemasDoTexto(d.textoRegentes), [], `${a}-${b}: ${d.textoRegentes}`);
+    assert.deepEqual(problemasDoPostSocial(d.paragrafo), [], `${a}-${b}: ${d.paragrafo}`);
     const m = metaDoPar(a, b, d);
-    assert.deepEqual(problemasDoTexto(m.description), [], m.description);
+    assert.deepEqual(problemasDoPostSocial(m.description), [], m.description);
   }
 });
 
-test('as 6 combinações de modalidade existem e não têm texto repetido entre si', () => {
-  const textos = new Set();
+test('as 6 combinações de briga/dica por modalidade existem e não se repetem entre si', () => {
+  const brigas = new Set();
+  const dicas = new Set();
   for (const { a, b } of PARES) {
     const d = dadosDoPar(a, b);
-    // ignora o nome dos signos pra comparar só o "molde" da frase
-    const molde = d.modalidade.texto.replaceAll(a, '§').replaceAll(b, '§');
-    textos.add(molde);
+    // amor, briga e dica são cada um uma frase só (sem ponto interno), então
+    // o parágrafo "amor. briga. dica." sempre separa certinho em 3 partes.
+    const partes = d.paragrafo.split('. ');
+    assert.equal(partes.length, 3, d.paragrafo);
+    brigas.add(partes[1]);
+    dicas.add(partes[2]);
   }
-  assert.equal(textos.size, 6);
+  assert.equal(brigas.size, 6, [...brigas].join('\n'));
+  assert.equal(dicas.size, 6, [...dicas].join('\n'));
 });

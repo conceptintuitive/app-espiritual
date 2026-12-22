@@ -1,12 +1,14 @@
 // /compatibilidade/[par] — compatibilidade entre dois signos (78 páginas
 // estáticas, dez/2026): as 66 combinações entre os 12 signos + os 12 "o
-// mesmo signo com ele mesmo" (ex.: /compatibilidade/aries-e-escorpiao).
-// Server Component, no visual da Minha Área (mesma base de /tarot/[slug] e
-// /numerologia/numero-N). Sem IA e sem previsão: regras fixas por elemento
-// (lib/compatibilidade.js, o mesmo motor do /compatibilidade) e por
-// modalidade + regentes (lib/compatibilidadePares.js, texto novo). Termina
-// com o teste de compatibilidade (TesteCompatibilidade, client só aqui) e o
-// convite pro mapa grátis. Linkada a partir de /signos/[signo].
+// mesmo signo com ele mesmo" (ex.: /compatibilidade/aries-e-escorpiao; a
+// ordem invertida redireciona 301 pra esta, ver next.config.js). Server
+// Component, no visual da Minha Área (mesma base de /tarot/[slug] e
+// /numerologia/numero-N). Sem IA e sem previsão: nota e headline/corpo já
+// existiam (lib/compatibilidade.js, o mesmo motor do /compatibilidade) + o
+// parágrafo único da página — amor, onde brigam, dica — de
+// lib/compatibilidadePares.js. Termina com o teste de compatibilidade
+// (TesteCompatibilidade, client só aqui) e o convite pro mapa grátis.
+// Linkada a partir de /signos/[signo].
 
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -92,17 +94,8 @@ export default async function ParCompatibilidadePage({ params }) {
             {mesmoSigno ? `, a nota de ${signoA} com ele mesmo` : ''}. {dados.corpo}
           </p>
 
-          <h2>O elemento</h2>
-          <p>
-            {signoA} é do elemento {dados.signoA.elemento}{mesmoSigno ? '' : `, ${signoB} é do elemento ${dados.signoB.elemento}`}.
-            {' '}{mesmoSigno ? `Os dois trazem ${dados.tracoA} em dose dupla.` : `${signoA} traz ${dados.tracoA}. ${signoB} traz ${dados.tracoB}.`}
-          </p>
-
-          <h2>Como os dois lidam com mudança</h2>
-          <p className={s.pratica}>{dados.modalidade.texto}</p>
-
-          <h2>Os regentes</h2>
-          <p>{dados.textoRegentes}</p>
+          <h2>No dia a dia dos dois</h2>
+          <p className={s.pratica}>{dados.paragrafo}</p>
 
           <div className={b.ctaFim}>
             <p className={b.ctaFimTexto}>Isso é só o Sol. O Manual do seu Mapa cruza Lua, Ascendente, Vênus, Marte e muito mais.</p>
