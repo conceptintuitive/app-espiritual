@@ -42,3 +42,19 @@ test('getTopMatches continua funcionando depois da limpeza de texto', () => {
   assert.equal(top.length, 3);
   for (const t of top) assert.deepEqual(problemasDoPostSocial(t.corpo), [], t.corpo);
 });
+
+// Gênero (dez/2026, achado em produção: "exige paciência das duas" — o motor
+// fala dos SIGNOS, não de pessoa nenhuma, então nunca marca gênero.
+// "cada um"/"sozinho" (masculino, default neutro do português) continuam ok;
+// só as formas femininas marcadas são proibidas aqui.
+const GENERO_MOTOR = /\bdas duas\b|\bambas\b|\bsozinha\b|\bcada uma\b/i;
+
+test('sem gênero marcado em headline/corpo de nenhum par (das duas, ambas, sozinha, cada uma)', () => {
+  for (const a of NOMES) {
+    for (const b of NOMES) {
+      const r = getCompatibilidade(a, b);
+      assert.doesNotMatch(r.headline, GENERO_MOTOR, `${a}-${b} headline: ${r.headline}`);
+      assert.doesNotMatch(r.corpo, GENERO_MOTOR, `${a}-${b} corpo: ${r.corpo}`);
+    }
+  }
+});

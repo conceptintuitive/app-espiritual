@@ -77,6 +77,17 @@ test('metaDoPar: título e description dentro do limite, com o nome dos dois sig
   }
 });
 
+test('metaDoPar: description sem dois-pontos duplo (cada frase termina em ponto antes da próxima)', () => {
+  const d = dadosDoPar('Áries', 'Escorpião');
+  const m = metaDoPar('Áries', 'Escorpião', d);
+  assert.ok(m.description.startsWith('Áries e Escorpião têm 59% de compatibilidade pelo Sol. Fogo e água: intensidade que pede calibragem.'), m.description);
+  for (const { a, b } of PARES) {
+    const dd = dadosDoPar(a, b);
+    const mm = metaDoPar(a, b, dd);
+    assert.doesNotMatch(mm.description, /:[^.!?]*:/, `${a}-${b}: ${mm.description}`);
+  }
+});
+
 test('o parágrafo (amor + briga + dica) e a description passam nas regras do post social em todo par', () => {
   for (const { a, b } of PARES) {
     const d = dadosDoPar(a, b);
@@ -86,18 +97,32 @@ test('o parágrafo (amor + briga + dica) e a description passam nas regras do po
   }
 });
 
-test('as 6 combinações de briga/dica por modalidade existem e não se repetem entre si', () => {
-  const brigas = new Set();
-  const dicas = new Set();
+test('briga e dica nomeiam os dois signos do par; no mesmo signo, "os dois" (dez/2026)', () => {
+  const GENERICO = /quem inicia|quem sustenta|quem decide o rumo|variar do outro|vontade de um\b/i;
   for (const { a, b } of PARES) {
     const d = dadosDoPar(a, b);
-    // amor, briga e dica são cada um uma frase só (sem ponto interno), então
-    // o parágrafo "amor. briga. dica." sempre separa certinho em 3 partes.
-    const partes = d.paragrafo.split('. ');
-    assert.equal(partes.length, 3, d.paragrafo);
-    brigas.add(partes[1]);
-    dicas.add(partes[2]);
+    const [, briga, dica] = d.paragrafo.split('. ');
+    assert.doesNotMatch(briga, GENERICO, `${a}-${b} briga: ${briga}`);
+    assert.doesNotMatch(dica, GENERICO, `${a}-${b} dica: ${dica}`);
+    if (a === b) {
+      assert.match(`${briga}. ${dica}`, /os dois/, `${a}-${b}: "os dois" no mesmo signo`);
+    } else {
+      // pelo menos um dos dois nomes aparece na briga e na dica (alguns combos
+      // só nomeiam 1 lado, ex. Cardinal|Fixo: "pede pressa" não precisa do
+      // nome de quem inicia pra fazer sentido, só de quem sustenta)
+      assert.ok(briga.includes(a) || briga.includes(b), `${a}-${b} briga sem nome: ${briga}`);
+      assert.ok(dica.includes(a) || dica.includes(b), `${a}-${b} dica sem nome: ${dica}`);
+    }
   }
-  assert.equal(brigas.size, 6, [...brigas].join('\n'));
-  assert.equal(dicas.size, 6, [...dicas].join('\n'));
+});
+
+test('mesmo signo: só 3 moldes de briga/dica (1 por modalidade simétrica), repetidos nos 4 signos daquela modalidade', () => {
+  const moldes = new Set();
+  for (const { a, b } of PARES) {
+    if (a !== b) continue;
+    const d = dadosDoPar(a, b);
+    const [, briga, dica] = d.paragrafo.split('. ');
+    moldes.add(`${briga}. ${dica}`);
+  }
+  assert.equal(moldes.size, 3, [...moldes].join('\n'));
 });
