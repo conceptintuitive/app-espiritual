@@ -12,6 +12,9 @@
 //   n=2:   o Reels INTERATIVO (carta, pausa ou número, ReelsInterativo). Igual:
 //          captura recebe por window.__carregar; pra assistir, lê o guardado
 //          (migração 0029) e toca cada trecho de voz no seu segundo.
+//          &v1909=1 (formato "carta" + SOCIAL_REELS_TAROT_1909=on): embaralha
+//          e separa em 3 montes antes de subir, com a ilustração real de
+//          public/tarot/1909/ na frente de cada carta (lib/reelsInterativo.js).
 //   n=3:   o Reels "Por dentro do seu mapa" (ReelsMapa, lib/reelsMapa.js), 15s
 //          sem voz. &m=numero:7 | signo:Câncer (assinado no campo `visual`):
 //          o roteiro sai inteiro daqui (perfil fictício + quiz + resultado),
@@ -24,6 +27,7 @@ import ReelsNarrado from './ReelsNarrado';
 import ReelsInterativo from './ReelsInterativo';
 import ReelsMapa from './ReelsMapa';
 import { roteiroMapa, itemDoCodigo } from '@/lib/reelsMapa';
+import { deslocarLinhaCarta1909 } from '@/lib/reelsInterativo';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Reels do dia', robots: { index: false, follow: false } };
@@ -43,7 +47,7 @@ async function narracaoGuardada(data) {
   }
 }
 
-async function interativoGuardado(data) {
+async function interativoGuardado(data, { tarot1909 = false } = {}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
@@ -52,10 +56,14 @@ async function interativoGuardado(data) {
     const { data: row } = await sb.from('social_reels_interativos').select('formato, roteiro, segmentos, linha').eq('data', data).maybeSingle();
     if (!row?.linha?.palavras?.length) return null;
     const pub = (c) => sb.storage.from(process.env.SOCIAL_REELS_BUCKET || 'reels').getPublicUrl(c)?.data?.publicUrl || null;
-    return {
+    const linha = {
       formato: row.formato, cena: row.roteiro.cena, eventos: row.linha.eventos, palavras: row.linha.palavras, duracao: Number(row.linha.duracao),
       vozes: row.linha.vozes.map((v) => ({ id: v.id, inicio: v.inicio, audio: pub(row.segmentos.find((x) => x.id === v.id)?.audio_caminho) })),
     };
+    // Pra assistir o Tarô 1909 na prévia: a mesma linha guardada (o fallback
+    // "carta" de sempre lê exatamente este registro, sem o deslocamento),
+    // com ENTRADA_1909 a mais de céu sozinho antes da 1ª fala.
+    return tarot1909 && row.formato === 'carta' ? deslocarLinhaCarta1909(linha) : linha;
   } catch {
     return null;
   }
@@ -72,9 +80,10 @@ export default async function Pagina({ params, searchParams }) {
   const narrado = sp.n === '1';
   const interativo = sp.n === '2';
   const mapa = sp.n === '3';
+  const tarot1909 = interativo && sp.v1909 === '1';
   const segredo = process.env.CRON_SECRET;
   const formato = mapa ? 'reels-mapa' : interativo ? 'reels-interativo' : narrado ? 'reels-narrado' : 'reels';
-  const visual = mapa ? String(sp.m || '') : '';
+  const visual = mapa ? String(sp.m || '') : tarot1909 ? '1909' : '';
   if (!dataValida(data) || v == null || !conferirAssinatura({ data, formato, indice, v, visual, t: sp.t }, segredo)) notFound();
 
   const img = (f) => caminhoImagem({ data, formato: f, indice, v }, segredo);
@@ -84,7 +93,7 @@ export default async function Pagina({ params, searchParams }) {
     if (!item) notFound();
     return <ReelsMapa ceu={img('ceu')} roteiro={roteiroMapa(data, item)} captura={captura} dataRotulo={rotuloDaData(data)} />;
   }
-  if (interativo) return <ReelsInterativo ceu={img('ceu')} dados={captura ? null : await interativoGuardado(data)} captura={captura} dataRotulo={rotuloDaData(data)} />;
+  if (interativo) return <ReelsInterativo ceu={img('ceu')} dados={captura ? null : await interativoGuardado(data, { tarot1909 })} captura={captura} dataRotulo={rotuloDaData(data)} tarot1909={tarot1909} />;
   if (narrado) return <ReelsNarrado ceu={img('ceu')} narracao={captura ? null : await narracaoGuardada(data)} captura={captura} />;
   return <ReelsAnimacao ceu={img('ceu')} camadas={['r1', 'r2', 'r3'].map((id) => ({ id, src: img(id) }))} captura={captura} />;
 }

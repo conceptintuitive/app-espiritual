@@ -24,7 +24,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { REELS, escalaCeuNarrado } from '@/lib/reelsAnimacao';
 import { blocosDaLegenda, legendaNoTempo } from '@/lib/reelsRoteiro';
-import { cenaCarta, cenaPausa, cenaNumero, cenaFrase, NOME_FORMATO } from '@/lib/reelsInterativo';
+import { cenaCarta, cenaPausa, cenaNumero, cenaFrase, cenaEmbaralho, NOME_FORMATO, ENTRADA_1909 } from '@/lib/reelsInterativo';
+import { imagemDaCarta } from '@/lib/tarot';
 
 const OURO = '#f2c77b';
 const TEXTO = '#f3e9da';
@@ -104,7 +105,29 @@ function Verso({ posicao, brilho }) {
   );
 }
 
-function Frente({ carta }) {
+// Tarô 1909 (dez/2026): a ilustração real de public/tarot/1909/ no lugar da
+// Estrela genérica. `imagemOk` vem de cima (pré-carregada antes de marcar
+// window.__pronto — ver preCarregarCartas1909); false = a imagem não existe
+// ou não carregou, cai pro visual de sempre (cartaOriginal), carta por carta.
+function FrenteComImagem({ carta }) {
+  return (
+    <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', borderRadius: 18, border: `2px solid ${OURO}`, boxShadow: '0 0 50px rgba(242,199,123,.35)', overflow: 'hidden', background: '#120a1d' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={imagemDaCarta(carta.id)} alt={carta.nome} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(7,4,13,0) 54%, rgba(7,4,13,.94) 100%)' }} />
+      <div style={{ position: 'absolute', top: 18, left: 0, right: 0, textAlign: 'center', fontFamily: MONO, fontSize: 22, letterSpacing: '0.22em', color: OURO, textShadow: '0 2px 10px rgba(7,4,13,.9)' }}>{carta.romano}</div>
+      <div style={{ position: 'absolute', left: 20, right: 20, bottom: 22, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <div style={{ fontFamily: SERIF, fontSize: 44, lineHeight: 1.05, color: TEXTO, textAlign: 'center' }}>{carta.nome}</div>
+        <div style={{ fontFamily: MONO, fontSize: 15, letterSpacing: '0.1em', color: OURO, opacity: 0.9, textAlign: 'center', marginTop: 8, textTransform: 'uppercase' }}>
+          {(carta.palavras || []).join(' · ')}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Frente({ carta, tarot1909, imagemOk }) {
+  if (tarot1909 && imagemOk) return <FrenteComImagem carta={carta} />;
   return (
     <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)', borderRadius: 18, background: 'linear-gradient(170deg, #241634 0%, #120a1d 100%)', border: `2px solid ${OURO}`, boxShadow: '0 0 50px rgba(242,199,123,.35)', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px 18px 26px', boxSizing: 'border-box' }}>
       <div style={{ position: 'absolute', inset: 12, border: '1px solid rgba(242,199,123,.4)', borderRadius: 10 }} />
@@ -121,7 +144,47 @@ function Frente({ carta }) {
   );
 }
 
-function CenaCarta({ cena, eventos, t }) {
+// Embaralha (0 a EMBARALHAR_S) e separa em 3 montes (até ENTRADA_1909), antes
+// da sequência de sempre. Puramente decorativo: não lê `eventos`, só `t`.
+function CenaEmbaralhoTarot({ t }) {
+  const { fase, progresso } = cenaEmbaralho(t);
+  if (!fase) return null;
+  const centroX = REELS.largura / 2;
+  const centroY = CARTA.topo + CARTA.h / 2;
+  if (fase === 'embaralha') {
+    // o baralho junto "respira", cada carta do monte desloca um pouco e volta
+    return (
+      <div style={{ position: 'absolute', left: centroX - CARTA.w / 2, top: centroY - CARTA.h / 2, width: CARTA.w, height: CARTA.h }}>
+        {[0, 1, 2, 3, 4].map((k) => {
+          const fase2 = progresso * 10 + k * 1.3;
+          const dx = Math.sin(fase2) * 16 * (1 - progresso * 0.3);
+          const dy = Math.cos(fase2 * 0.8) * 6;
+          const rot = Math.sin(fase2 * 0.6) * 5;
+          return (
+            <div key={k} style={{ position: 'absolute', inset: 0, borderRadius: 18, background: 'linear-gradient(160deg, #1a1029 0%, #0d0716 100%)', border: `2px solid rgba(242,199,123,.5)`, boxShadow: '0 0 30px rgba(242,199,123,.18)', transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`, opacity: 0.9 - k * 0.1 }} />
+          );
+        })}
+      </div>
+    );
+  }
+  // montes: o baralho junto desliza pras 3 posições finais das cartas
+  const larguraTotal = 3 * CARTA.w + 2 * CARTA.gap;
+  const esquerda = (REELS.largura - larguraTotal) / 2;
+  const s = suave(progresso);
+  return (
+    <>
+      {[0, 1, 2].map((k) => {
+        const destinoX = esquerda + k * (CARTA.w + CARTA.gap);
+        const x = centroX - CARTA.w / 2 + (destinoX - (centroX - CARTA.w / 2)) * s;
+        return (
+          <div key={k} style={{ position: 'absolute', left: x, top: CARTA.topo, width: CARTA.w, height: CARTA.h, borderRadius: 18, background: 'linear-gradient(160deg, #1a1029 0%, #0d0716 100%)', border: `2px solid rgba(242,199,123,.55)`, boxShadow: '0 0 30px rgba(242,199,123,.2)', transform: `rotate(${((1 - s) * (k - 1) * 10).toFixed(1)}deg)` }} />
+        );
+      })}
+    </>
+  );
+}
+
+function CenaCarta({ cena, eventos, t, tarot1909, imagensOk }) {
   const { angulos, contador } = cenaCarta(eventos, t);
   const larguraTotal = 3 * CARTA.w + 2 * CARTA.gap;
   const esquerda = (REELS.largura - larguraTotal) / 2;
@@ -129,10 +192,17 @@ function CenaCarta({ cena, eventos, t }) {
   const c = eventos.contador;
   const noSegundo = contador ? (c.fim - t) - (contador - 1) : 0; // 1 → 0 dentro de cada segundo
   const anel = 2 * Math.PI * 96;
+  // tarot1909: `eventos` já chega deslocado (deslocarEventosCarta, lib/reelsInterativo.js)
+  // — contador/revelar/apontar comparam direto com o `t` bruto. Só a subida
+  // clássica das cartas (chegada, duas constantes que nunca foram marca de
+  // narração) precisa saber que a embaralhada/montes ocupou o tempo até
+  // ENTRADA_1909 antes dela começar.
+  const tChegada = tarot1909 ? Math.max(0, t - ENTRADA_1909) : t;
   return (
     <>
+      {tarot1909 && <CenaEmbaralhoTarot t={t} />}
       {cena.cartas.map((carta, k) => {
-        const chegada = suave((t - 0.1 - 0.16 * k) / 0.5); // dadas uma a uma, de baixo
+        const chegada = suave((tChegada - 0.1 - 0.16 * k) / 0.5); // dadas uma a uma, de baixo
         const ang = angulos[k];
         const virando = ang > 0 && ang < 180;
         const meio = Math.sin((ang / 180) * Math.PI); // 0 → 1 → 0 durante o giro
@@ -149,7 +219,7 @@ function CenaCarta({ cena, eventos, t }) {
           <div key={carta.posicao} style={{ position: 'absolute', left: esquerda + k * (CARTA.w + CARTA.gap), top: CARTA.topo, width: CARTA.w, height: CARTA.h, perspective: 1800, opacity: chegada * (1 - recua * 0.35), transform: `translateY(${y.toFixed(2)}px) rotate(${((1 - chegada) * (k - 1) * 7).toFixed(2)}deg) scale(${escala.toFixed(4)})`, zIndex: virando || ativa ? 2 : 1 }}>
             <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d', transform: `rotateY(${ang}deg)` }}>
               <Verso posicao={carta.posicao} brilho={brilho} />
-              <Frente carta={carta} />
+              <Frente carta={carta} tarot1909={tarot1909} imagemOk={imagensOk ? imagensOk[k] !== false : true} />
             </div>
           </div>
         );
@@ -336,22 +406,25 @@ function CenaFrase({ cena, eventos, palavras, t }) {
 
 // ── Página ─────────────────────────────────────────────────────────────────
 
-export default function ReelsInterativo({ ceu, dados: inicial, captura, dataRotulo }) {
+export default function ReelsInterativo({ ceu, dados: inicial, captura, dataRotulo, tarot1909 = false }) {
   const [dados, setDados] = useState(inicial);
   const [t, setT] = useState(0);
   const [escala, setEscala] = useState(1);
   const [tocando, setTocando] = useState(false);
+  const [imagensOk, setImagensOk] = useState(null);
   const ceuRef = useRef(null);
   const audiosRef = useRef([]);
   const inicioRef = useRef(0);
-  const prontoRef = useRef({ ceu: false, fontes: false });
+  // cartas = true por padrão (só o tarot1909 precisa esperar o pré-carregamento)
+  const prontoRef = useRef({ ceu: false, fontes: false, cartas: true });
 
   const palavras = useMemo(() => dados?.palavras || [], [dados]);
   const blocos = useMemo(() => blocosDaLegenda(palavras), [palavras]);
   const duracao = dados?.duracao || 1;
+  const cartasDaCena = tarot1909 && dados?.formato === 'carta' ? dados.cena?.cartas : null;
 
   const marcarPronto = useCallback(() => {
-    if (prontoRef.current.ceu && prontoRef.current.fontes && palavras.length) window.__pronto = true;
+    if (prontoRef.current.ceu && prontoRef.current.fontes && prontoRef.current.cartas && palavras.length) window.__pronto = true;
   }, [palavras.length]);
 
   useEffect(() => {
@@ -371,6 +444,29 @@ export default function ReelsInterativo({ ceu, dados: inicial, captura, dataRotu
       document.fonts.load(`22px "Geist Mono"`),
     ]).catch(() => {}).then(() => document.fonts.ready).then(() => { prontoRef.current.fontes = true; marcarPronto(); });
   }, [marcarPronto]);
+
+  // Tarô 1909: pré-carrega as 3 ilustrações antes de marcar pronto — uma
+  // imagem que ainda não carregou na hora da captura viraria um quadro em
+  // branco no vídeo. Falha em alguma (404, rede): essa carta cai pro visual
+  // de sempre (Estrela), sem travar a gravação.
+  useEffect(() => {
+    if (!cartasDaCena?.length) { prontoRef.current.cartas = true; marcarPronto(); return undefined; }
+    prontoRef.current.cartas = false;
+    let cancelado = false;
+    Promise.all(cartasDaCena.map((carta) => new Promise((resolve) => {
+      const el = new Image();
+      el.onload = () => resolve(true);
+      el.onerror = () => resolve(false);
+      el.src = imagemDaCarta(carta.id);
+    }))).then((ok) => {
+      if (cancelado) return;
+      setImagensOk(ok);
+      prontoRef.current.cartas = true;
+      marcarPronto();
+    });
+    return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartasDaCena?.map((c) => c.id).join(','), marcarPronto]);
 
   useEffect(() => { marcarPronto(); }, [marcarPronto]);
 
@@ -425,7 +521,7 @@ export default function ReelsInterativo({ ceu, dados: inicial, captura, dataRotu
             {NOME_FORMATO[formato].toUpperCase()}{dataRotulo ? ` · ${dataRotulo}` : ''}
           </div>
         )}
-        {formato === 'carta' && <CenaCarta cena={dados.cena} eventos={dados.eventos} t={t} />}
+        {formato === 'carta' && <CenaCarta cena={dados.cena} eventos={dados.eventos} t={t} tarot1909={tarot1909} imagensOk={imagensOk} />}
         {formato === 'pausa' && <CenaPausa cena={dados.cena} eventos={dados.eventos} t={t} />}
         {formato === 'numero' && <CenaNumero cena={dados.cena} eventos={dados.eventos} t={t} />}
         {formato === 'frase' && palavras.length > 0 && <CenaFrase cena={dados.cena} eventos={dados.eventos} palavras={palavras} t={t} />}

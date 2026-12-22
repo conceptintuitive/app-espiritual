@@ -6,11 +6,13 @@ import {
   roteiroInterativo, textoDoSegmento, textoDoRoteiro, linhaDoTempo, cenaCarta, cenaPausa, cenaNumero, legendaInterativa,
   CONTADOR_S, FLASH_S, N_FLASH,
   hashtagsDoInterativo, CHAMADA_INTERATIVO, FALA_CARTA,
+  cenaEmbaralho, EMBARALHAR_S, MONTES_S, ENTRADA_1909, deslocarEventosCarta, deslocarPalavras, deslocarVozes, deslocarLinhaCarta1909,
 } from '../lib/reelsInterativo.js';
+import { existsSync } from 'node:fs';
 import { contarPalavras, palavrasDoAlinhamento } from '../lib/reelsRoteiro.js';
 import { problemasDoTexto, acharContrasteSocial, problemasDeTravessaoSocial, problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { acharContrastes } from '../lib/manualEstilo.js';
-import { ARCANOS_MAIORES } from '../lib/tarot.js';
+import { ARCANOS_MAIORES, imagemDaCarta } from '../lib/tarot.js';
 import { TEMAS } from '../lib/seuDiaTextos.js';
 import { NUMERO_PROFUNDO } from '../lib/manualgenerator.js';
 import { numeroEscolhido, respostaInterativa, decidirResposta, CTA_RESPOSTA, CTA_NO_DIRETO, ABERTURAS_CARTA, variacaoDaCarta, CARTA_PUBLICAS, CARTA_SEM_DIRETO } from '../lib/socialComentarios.js';
@@ -411,6 +413,57 @@ test('TikTok: o corte cai no começo da chamada falada (Comenta MAPA, a carta co
   assert.equal(inicioDaChamadaFalada(falado('Seu número é 7. Salva pra ler de novo amanhã.')), null);
   assert.equal(inicioDaChamadaFalada(falado('Comenta o seu número.')), null);
   assert.equal(inicioDaChamadaFalada([]), null);
+});
+
+// ── Tarô 1909 animado (dez/2026, SOCIAL_REELS_TAROT_1909) ──────────────────
+
+test('Tarô 1909: as 22 ilustrações existem de verdade em public/tarot/1909/', () => {
+  for (const carta of ARCANOS_MAIORES) {
+    const caminho = new URL(`../public${imagemDaCarta(carta.id)}`, import.meta.url);
+    assert.ok(existsSync(caminho), `falta a ilustração da carta ${carta.id} (${carta.nome}): ${imagemDaCarta(carta.id)}`);
+  }
+});
+
+test('cenaEmbaralho: embaralha até EMBARALHAR_S, monta até ENTRADA_1909, depois null (a cena de sempre assume)', () => {
+  assert.equal(ENTRADA_1909, EMBARALHAR_S + MONTES_S);
+  assert.deepEqual(cenaEmbaralho(0), { fase: 'embaralha', progresso: 0 });
+  assert.ok(Math.abs(cenaEmbaralho(EMBARALHAR_S / 2).progresso - 0.5) < 1e-9);
+  assert.equal(cenaEmbaralho(EMBARALHAR_S - 0.001).fase, 'embaralha');
+  assert.equal(cenaEmbaralho(EMBARALHAR_S).fase, 'montes');
+  assert.ok(Math.abs(cenaEmbaralho(EMBARALHAR_S + MONTES_S / 2).progresso - 0.5) < 1e-9);
+  assert.equal(cenaEmbaralho(ENTRADA_1909 - 0.001).fase, 'montes');
+  assert.deepEqual(cenaEmbaralho(ENTRADA_1909), { fase: null, progresso: 1 });
+  assert.deepEqual(cenaEmbaralho(50), { fase: null, progresso: 1 });
+});
+
+test('deslocarLinhaCarta1909: desloca duração, palavras, vozes e os 3 eventos da carta em ENTRADA_1909 — nunca muda a linha original', () => {
+  const r = roteiroInterativo('2026-12-01', 'carta', F);
+  const original = linha(r);
+  const deslocada = deslocarLinhaCarta1909(original);
+  assert.equal(deslocada.duracao, Math.round((original.duracao + ENTRADA_1909) * 1000) / 1000);
+  assert.deepEqual(deslocada.palavras.map((p) => p.texto), original.palavras.map((p) => p.texto));
+  assert.ok(deslocada.palavras.every((p, i) => Math.abs(p.ini - (original.palavras[i].ini + ENTRADA_1909)) < 1e-9));
+  assert.ok(deslocada.palavras.every((p, i) => Math.abs(p.fim - (original.palavras[i].fim + ENTRADA_1909)) < 1e-9));
+  assert.deepEqual(deslocada.vozes.map((v) => v.id), original.vozes.map((v) => v.id));
+  assert.ok(deslocada.vozes.every((v, i) => Math.abs(v.inicio - (original.vozes[i].inicio + ENTRADA_1909)) < 1e-9));
+  assert.equal(deslocada.eventos.contador.ini, original.eventos.contador.ini + ENTRADA_1909);
+  assert.equal(deslocada.eventos.contador.fim, original.eventos.contador.fim + ENTRADA_1909);
+  assert.deepEqual(deslocada.eventos.revelar, original.eventos.revelar.map((m) => m + ENTRADA_1909));
+  assert.deepEqual(deslocada.eventos.apontar, original.eventos.apontar.map((m) => (m == null ? null : m + ENTRADA_1909)));
+  // cenaCarta lido com o `t` bruto na linha deslocada dá o mesmo resultado que
+  // a linha original lida ENTRADA_1909 segundos antes (é exatamente essa a ideia)
+  for (const t of [0.2, original.eventos.contador.ini + 1, original.eventos.revelar[2] + 0.5]) {
+    assert.deepEqual(cenaCarta(deslocada.eventos, t + ENTRADA_1909), cenaCarta(original.eventos, t));
+  }
+  // a linha original (o fallback "carta" de sempre) continua intacta
+  assert.equal(original.duracao, linha(r).duracao);
+});
+
+test('deslocarEventosCarta/deslocarPalavras/deslocarVozes: cada um só move o que é seu', () => {
+  const eventos = { contador: { ini: 1, fim: 4 }, revelar: [5, 6, 7], apontar: [2, null, 3] };
+  assert.deepEqual(deslocarEventosCarta(eventos, 10), { contador: { ini: 11, fim: 14 }, revelar: [15, 16, 17], apontar: [12, null, 13] });
+  assert.deepEqual(deslocarPalavras([{ texto: 'a', ini: 1, fim: 1.5 }], 2), [{ texto: 'a', ini: 3, fim: 3.5 }]);
+  assert.deepEqual(deslocarVozes([{ id: 'x', inicio: 1 }], 2), [{ id: 'x', inicio: 3 }]);
 });
 
 test('TikTok: ffmpeg corta no instante pedido, com fade no vídeo e no áudio; card e "Por dentro do seu mapa" antes da chamada da tela', () => {
