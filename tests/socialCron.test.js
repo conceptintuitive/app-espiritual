@@ -1991,3 +1991,81 @@ test('rodízio do Remotion: quarta e sexta; quinta segue narrada; desligado, nad
     assert.equal(formatoDoReel(d, { remotion: true }), formatoDoReel(d, {}), d);
   }
 });
+
+// ── "Lua Cheia/Nova" (SOCIAL_REELS_LUA=on, overlay) ─────────────────────────
+// Datas reais (lib/social.js#luaDoDia, conferidas em tests/reelsLua.test.js):
+//   2027-02-06 Lua Nova em Aquário, sábado — dia comum (base: "carta"), sem
+//              nenhum outro overlay: a Lua assume na hora.
+//   2026-12-23 Lua Cheia em Câncer, quarta — dentro da série do Ano Pessoal:
+//              PROTEGIDA, o Remotion continua.
+//   2027-06-04 Lua Nova em Gêmeos, sexta — bem depois de FIM_ANIMAL_CHINES
+//              (rodízio fixo anjo/compatibilidade/signo_numero): LIVRE, a Lua
+//              vence o Remotion (que nem chega a ser gerado).
+const ENV_LUA = { ...ENV_INTERATIVO, SOCIAL_REELS_LUA: 'on' };
+
+test('"Lua Cheia/Nova" (SOCIAL_REELS_LUA=on): assume um dia comum (sábado/carta), sem ElevenLabs, formato gravado "lua", nunca vai pro TikTok; falha cai pro formato de sempre', async () => {
+  const SABADO_LUA_NOVA = '2027-02-06';
+  await comEnv({ ...ENV_LUA, SOCIAL_AUTOMACAO: 'instagram,tiktok' }, async () => {
+    const db = dbInterativo();
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    const t = await trabalhoDoReels({ supabase: sb, data: SABADO_LUA_NOVA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.equal(t.lua, true);
+    assert.equal(t.duracao, 14);
+    assert.equal(t.narrado, false);
+    assert.equal(t.interativo, undefined);
+    assert.equal(chamadas.eleven.length, 0, 'sem voz: não chama o ElevenLabs');
+    assert.equal(db.social_reels_interativos.length, 0, 'não escreve na tabela do interativo');
+    const pag = new URL(t.pagina);
+    assert.equal(pag.searchParams.get('n'), '5');
+    const v = versaoServida(db, SABADO_LUA_NOVA);
+    assert.ok(conferirAssinatura({ data: SABADO_LUA_NOVA, formato: 'reels-lua', indice: db.social_conteudos[0].indice, v, t: pag.searchParams.get('t') }, 'segredo'));
+
+    // dia comum, sem Lua Cheia/Nova: a chave não muda nada (continua "carta")
+    const tComum = await trabalhoDoReels({ supabase: fakeSupabase(dbInterativo()), data: '2027-02-02', baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(tComum.lua, undefined);
+    assert.equal(tComum.interativo, 'carta');
+
+    // falhou lá no GitHub: &semlua=1 cai pro formato de sempre do dia (carta, aqui)
+    const t2 = await trabalhoDoReels({ supabase: sb, data: SABADO_LUA_NOVA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado(), semLua: true });
+    assert.equal(t2.lua, undefined);
+    assert.equal(t2.interativo, 'carta');
+
+    db.storage.reels.add(t.upload.caminho);
+    const pub = await publicarReelsDoArquivo({ supabase: sb, data: SABADO_LUA_NOVA, caminho: t.upload.caminho, lua: true });
+    assert.ok(pub.ok);
+    const post = db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    assert.equal(post.formato, 'lua');
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.match(c.legenda, /^Lua Nova em Aquário/);
+    // nunca vai pro TikTok, mesmo com a automação ligada (sem bot, sem personalização)
+    assert.equal(db.social_posts.some((p) => p.rede === 'tiktok' && p.tipo === 'reels'), false);
+  });
+  bancoAtual = null;
+
+  // chave desligada: o dia segue "carta" de sempre, mesmo sendo Lua Nova de verdade
+  await comEnv(ENV_INTERATIVO, async () => {
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(dbInterativo()), data: SABADO_LUA_NOVA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.lua, undefined);
+    assert.equal(t.interativo, 'carta');
+  });
+});
+
+test('"Lua Cheia/Nova" nunca passa na frente das séries do Remotion: protegida numa quarta/sexta de série, mas vence o rodízio fixo livre (que nem é gerado)', async () => {
+  const ENV_REMOTION_LUA = { ...ENV_REMOTION, SOCIAL_REELS_LUA: 'on' };
+  await comEnv(ENV_REMOTION_LUA, async () => {
+    // quarta, Lua Cheia de verdade, mas dentro da série do Ano Pessoal: o Remotion continua
+    const dbProtegido = dbRemotion();
+    const tProtegido = await trabalhoDoReels({ supabase: fakeSupabase(dbProtegido), data: '2026-12-23', baseUrl: BASE, segredo: 's', chamar: iaRemotion() });
+    assert.ok(tProtegido.remotion, tProtegido.aviso);
+    assert.equal(tProtegido.lua, undefined);
+
+    // sexta, Lua Nova de verdade, bem depois de FIM_ANIMAL_CHINES (rodízio fixo
+    // livre): a Lua vence — e o Remotion nem chega a ser gerado (sem chamada à IA/ElevenLabs)
+    const dbLivre = dbRemotion();
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(dbLivre), data: '2027-06-04', baseUrl: BASE, segredo: 's', chamar: iaRemotion() });
+    assert.equal(t.lua, true);
+    assert.equal(t.remotion, undefined);
+    assert.equal(dbLivre[TABELA_REMOTION].length, 0, 'o Remotion nem é gerado quando a Lua vence o dia');
+  });
+});
