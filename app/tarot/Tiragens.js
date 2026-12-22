@@ -97,9 +97,11 @@ export default function Tiragens() {
                   />
                 ))}
               </span>
-              <span className={s.tiragemNome}>{c.titulo}</span>
-              <span className={s.tiragemFrase}>{c.frase}</span>
-              <span className={b.btn} style={{ pointerEvents: 'none' }}>Tirar</span>
+              <span className={s.tiragemTexto}>
+                <span className={s.tiragemNome}>{c.titulo}</span>
+                <span className={s.tiragemFrase}>{c.frase}</span>
+                <span className={`${b.btn} ${s.tiragemBotao}`} style={{ pointerEvents: 'none' }}>Tirar</span>
+              </span>
             </button>
           ))}
         </div>

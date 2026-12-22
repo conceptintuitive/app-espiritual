@@ -85,7 +85,6 @@ export default function TireSuaCarta() {
   const carta = sorteio ? ARCANOS_MAIORES[sorteio.id] : null;
   const reflexao = sorteio ? REFLEXAO_ARCANOS[sorteio.id] : null;
   const slug = carta ? slugDoArcano(carta.nome) : null;
-  const significado = carta ? (sorteio.invertida ? carta.significadoInvertido : carta.significado) : null;
   const pergunta = reflexao ? reflexao.perguntas[sorteio.perguntaIndex % reflexao.perguntas.length] : null;
 
   return (
@@ -123,7 +122,14 @@ export default function TireSuaCarta() {
           <p className={b.blocoFrase} style={{ textAlign: 'center' }}>
             {carta.nome}{sorteio.invertida ? ' (invertida)' : ''}
           </p>
-          <p className={b.blocoTexto} style={{ textAlign: 'center' }}>{significado}</p>
+          {sorteio.invertida ? (
+            <p className={b.blocoTexto} style={{ textAlign: 'center' }}>{carta.sombra}</p>
+          ) : (
+            <>
+              <p className={b.blocoTexto} style={{ textAlign: 'center' }}>{carta.voce}</p>
+              <p className={b.blocoTexto} style={{ textAlign: 'center' }}>{carta.conselho}</p>
+            </>
+          )}
           <p className={s.pratica} style={{ fontSize: 22, textAlign: 'center' }}>{reflexao.pratica}</p>
           <p className={s.pergunta}>{pergunta}</p>
 
