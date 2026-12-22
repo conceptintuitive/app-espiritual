@@ -243,7 +243,35 @@ test('temaDoRemotion: Ano 1, 2, 3… nos dias de Remotion até 20/01 (Ano 1 a 9)
   }
   assert.deepEqual(dias.map((d) => temaDoRemotion(d, DIAS_REMOTION).ano), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.equal(temaDoRemotion('2026-12-22').tipo, 'narrado');
-  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['numero', 'signo', 'numero', 'signo']);
+  assert.deepEqual(['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo), ['animal_chines', 'anjo', 'compatibilidade', 'numero']);
+});
+
+test('temaDoRemotion: depois de 20/01, 5 temas em rodízio (animal chinês primeiro, pra caber antes do Lichun de 2027; depois, anjo/compatibilidade/número/signo); a partir do Lichun, só os 4 sem prazo', () => {
+  assert.deepEqual(
+    ['2027-01-22', '2027-01-27', '2027-01-29', '2027-02-03', '2027-02-05', '2027-02-10', '2027-02-12'].map((d) => temaDoRemotion(d, DIAS_REMOTION).tipo),
+    ['animal_chines', 'anjo', 'compatibilidade', 'numero', 'anjo', 'compatibilidade', 'numero'],
+  );
+  // o animal chinês nunca aparece a partir de FIM_ANIMAL_CHINES, por mais dias de Remotion que passem
+  for (let d = RR.FIM_ANIMAL_CHINES, i = 0; i < 40; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), i++) {
+    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay())) assert.notEqual(temaDoRemotion(d, DIAS_REMOTION).tipo, 'animal_chines', d);
+  }
+  // antes do Lichun, o animal chinês aparece normalmente no rodízio
+  const antes = [];
+  for (let d = '2027-01-21', i = 0; i < 14; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), i++) {
+    if (DIAS_REMOTION.includes(new Date(`${d}T12:00:00Z`).getUTCDay()) && d < RR.FIM_ANIMAL_CHINES) antes.push(temaDoRemotion(d, DIAS_REMOTION).tipo);
+  }
+  assert.ok(antes.includes('animal_chines'));
+});
+
+test('roteiroFixoDoTema: anjo, compatibilidade e animal_chines passam em validarRoteiroRemotion (regras da marca inclusas)', () => {
+  for (const tipo of ['anjo', 'compatibilidade', 'animal_chines']) {
+    const { roteiro, assunto, cta } = RR.roteiroFixoDoTema(tipo);
+    assert.equal(roteiro.formato, 'identificacao');
+    const res = validarRoteiroRemotion(roteiro, { assunto, cta, problemasDoTexto: problemasDoPostSocial });
+    assert.deepEqual(res.problemas, [], tipo);
+    assert.ok(res.ok, tipo);
+  }
+  assert.equal(RR.roteiroFixoDoTema('numero'), null);
 });
 
 test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcularAnoPessoal) e o assunto/hashtags saem do ano', () => {

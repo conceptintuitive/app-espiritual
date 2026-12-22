@@ -6,11 +6,15 @@ import {
   dataNoComentario, dataParcialNoComentario, anoApenasNoComentario, ehOfensivo, modeloDaResposta, respostaParaData,
   respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027,
   CTA_RESPOSTA, PEDE_O_ANO, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA,
+  respostaParaAnjo, respostaParaCompatibilidade, respostaParaAnimalChines, parSignosNoComentario, ACAO_CABRA_2027,
 } from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
+import { calcularAnjos, ANJOS } from '../lib/anjos.js';
+import { getCompatibilidade } from '../lib/compatibilidade.js';
+import { calcularBazi, RAMOS } from '../lib/bazi.js';
 
 const HOJE = new Date(Date.UTC(2026, 10, 24));
 
@@ -185,6 +189,117 @@ test('decide: comentaFeed escolhe a resposta certa (Ano Pessoal, Psicomatriz ou 
   // o mesmo id/modelo em cada caminho, só o conteúdo muda
   assert.notEqual(semFeed.texto, ano.texto);
   assert.notEqual(ano.texto, psico.texto);
+});
+
+// ── 3 formatos novos do Remotion (dez/2026): anjo, compatibilidade, animal chinês ──
+
+test('resposta do anjo: acerta o guardião (calcularAnjos), link pra /anjo-da-guarda/<slug>, 4 modelos diferentes', () => {
+  const dataISO = '1994-12-21'; // sem troca de anjo no dia (calcularAnjos#dependeDaHora false)
+  const esperado = calcularAnjos({ data: dataISO });
+  assert.equal(esperado.dependeDaHora, false);
+  const textos = new Set();
+  for (let m = 0; m < 4; m++) {
+    const r = respostaParaAnjo(dataISO, m);
+    assert.equal(r.anjo, esperado.guardiao);
+    assert.ok(r.texto.includes(ANJOS[esperado.guardiao - 1].nome));
+    assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+    assert.ok(r.linkDireto.includes(`/anjo-da-guarda/${ANJOS[esperado.guardiao - 1].slug}`));
+    assert.ok(!/https?:|\.com/.test(r.texto), r.texto);
+    textos.add(r.texto);
+  }
+  assert.equal(textos.size, 4);
+});
+
+test('resposta do anjo: dia com troca (dependeDaHora), mostra os dois possíveis em vez de cravar um errado', () => {
+  const dataISO = '1988-03-15';
+  const esperado = calcularAnjos({ data: dataISO });
+  assert.equal(esperado.dependeDaHora, true);
+  const r = respostaParaAnjo(dataISO, 0);
+  assert.equal(r.anjo, null);
+  assert.ok(r.texto.includes(ANJOS[esperado.trocaNoDia.de - 1].nome));
+  assert.ok(r.texto.includes(ANJOS[esperado.trocaNoDia.para - 1].nome));
+  assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+  assert.ok(r.linkDireto.includes('/anjo-da-guarda'));
+});
+
+test('parSignosNoComentario: acha os 2 signos em formatos comuns; 0, 1 ou mais de 2 = null', () => {
+  const casos = {
+    'leão e escorpião': ['Leão', 'Escorpião'],
+    'Touro + Gêmeos': ['Touro', 'Gêmeos'],
+    'aries x libra, marca @fulana': ['Áries', 'Libra'],
+    'sou de peixes, ela é de virgem': ['Peixes', 'Virgem'],
+  };
+  for (const [texto, esperado] of Object.entries(casos)) assert.deepEqual(parSignosNoComentario(texto), esperado, texto);
+  assert.equal(parSignosNoComentario('oi, tudo bem?'), null);
+  assert.equal(parSignosNoComentario('leão'), null);
+  assert.equal(parSignosNoComentario('leão, touro e escorpião'), null);
+  assert.equal(parSignosNoComentario('um texto bem comprido só pra testar que mesmo citando leão e escorpião no meio dele a gente não responde'), null);
+});
+
+test('resposta da compatibilidade: nota e headline batem com getCompatibilidade, briga explicada só no direct, link pro par, 4 modelos', () => {
+  const esperado = getCompatibilidade('Leão', 'Escorpião');
+  const textos = new Set();
+  for (let m = 0; m < 4; m++) {
+    const r = respostaParaCompatibilidade('Leão', 'Escorpião', m);
+    assert.equal(r.score, esperado.score);
+    assert.ok(r.texto.includes(`${esperado.score}%`));
+    assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+    assert.ok(!/https?:|\.com/.test(r.texto), r.texto);
+    assert.ok(r.linkDireto.includes('/compatibilidade/leao-e-escorpiao'));
+    assert.ok(r.linkDireto.includes('briga'));
+    textos.add(r.texto);
+  }
+  assert.equal(textos.size, 4);
+});
+
+test('resposta do animal chinês: usa a MESMA regra do mapa (Lichun, calcularBazi) — nunca o Ano Novo Chinês popular', () => {
+  const r = respostaParaAnimalChines('1990-07-15', 0);
+  const mapa = calcularBazi({ data: '1990-07-15' });
+  assert.equal(r.animal, RAMOS[mapa.ano.ramo].animal);
+  assert.equal(r.animal, 'Cavalo');
+  assert.ok(r.texto.includes('Cavalo'));
+  assert.ok(r.texto.toLowerCase().includes(ACAO_CABRA_2027.Cavalo));
+  assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+  assert.ok(r.linkDireto.includes('/astrologia-chinesa/animal/cavalo'));
+});
+
+test('resposta do animal chinês: nasceu antes do Lichun do ano (ex.: jan/1999) pertence ao ciclo anterior, e a resposta avisa', () => {
+  const r = respostaParaAnimalChines('1999-01-25', 0);
+  const mapa = calcularBazi({ data: '1999-01-25' });
+  assert.equal(mapa.anoChines, 1998);
+  assert.equal(r.animal, 'Tigre');
+  assert.ok(/antes da virada do ano chin[eê]s/i.test(r.texto));
+  assert.ok(r.texto.includes('1998'));
+  // uma data comum, bem depois do Lichun do ano, não leva o aviso
+  const semAviso = respostaParaAnimalChines('1990-07-15', 0);
+  assert.ok(!/virada/i.test(semAviso.texto));
+});
+
+test('decide: Reels "compatibilidade" responde só a par de signos (nunca a uma data); os Reels "anjo" e "animal_chines" respondem à data com o sistema certo', () => {
+  const compat = decidirResposta({ id: 'rc1', texto: 'leão e escorpião, marca a amiga', comentaFeed: 'serie_compat' }, HOJE);
+  assert.equal(compat.responder, true);
+  assert.ok(compat.direto.includes('/compatibilidade/leao-e-escorpiao'));
+  const compatSemData = decidirResposta({ id: 'rc2', texto: '14/07/1990', comentaFeed: 'serie_compat' }, HOJE);
+  assert.equal(compatSemData.responder, false);
+
+  const anjo = decidirResposta({ id: 'ra1', texto: 'Nasci 21/12/1994', comentaFeed: 'serie_anjo' }, HOJE);
+  assert.equal(anjo.responder, true);
+  assert.ok(anjo.direto.includes('/anjo-da-guarda'));
+
+  const animal = decidirResposta({ id: 'rn1', texto: '15/07/1990', comentaFeed: 'serie_animal' }, HOJE);
+  assert.equal(animal.responder, true);
+  assert.ok(animal.direto.includes('/astrologia-chinesa/animal/cavalo'));
+});
+
+test('chamada dos 3 formatos novos: dentro do vocabulário da marca, nos 4 modelos', async () => {
+  const { problemasDoTexto } = await import('../lib/socialEditorial.js');
+  for (const m of [0, 1, 2, 3]) {
+    assert.deepEqual(problemasDoTexto(respostaParaAnjo('1994-12-21', m).texto), [], `anjo modelo ${m}`);
+    assert.deepEqual(problemasDoTexto(respostaParaCompatibilidade('Áries', 'Libra', m).texto), [], `compat modelo ${m}`);
+    assert.deepEqual(problemasDoTexto(respostaParaAnimalChines('1990-07-15', m).texto), [], `animal modelo ${m}`);
+  }
+  // as 12 ações de 2027 (sem a Cabra, tratada à parte) também passam sozinhas
+  for (const [animal, acao] of Object.entries(ACAO_CABRA_2027)) assert.deepEqual(problemasDoTexto(acao), [], animal);
 });
 
 test('Reels: roteiro de 9s com céu, gancho, virada, chamada e trilha', () => {

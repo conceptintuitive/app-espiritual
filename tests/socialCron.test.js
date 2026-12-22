@@ -1814,11 +1814,13 @@ test('remotion: série Ano Pessoal 2027 (23/12 = Ano 1, com a conta) e, depois d
     assert.match(linha.roteiro.narracao, /Deu 1\?/);
     assert.match(linha.roteiro.narracao, /Segue a página/);
     assert.ok(linha.roteiro.hashtags.includes('#anopessoal2027'));
+    // depois da série, 5 temas em rodízio (dez/2026): animal chinês primeiro
+    // (só cabe até o Lichun de 2027), depois anjo/compatibilidade/número/signo
     const t2 = await trabalhoDoReels({ supabase: sb, data: '2027-01-22', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
     assert.ok(t2.remotion, t2.aviso);
     await trabalhoDoReels({ supabase: sb, data: '2027-01-27', baseUrl: BASE, segredo: 'segredo', chamar: iaRemotion() });
-    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-22').roteiro.assunto.tipo, 'numero');
-    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-27').roteiro.assunto.tipo, 'signo');
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-22').roteiro.assunto.tipo, 'animal_chines');
+    assert.equal(db[TABELA_REMOTION].find((l) => l.data === '2027-01-27').roteiro.assunto.tipo, 'anjo');
   });
   bancoAtual = null;
 });
