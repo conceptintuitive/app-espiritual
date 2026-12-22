@@ -21,6 +21,7 @@ import FaixaPresenteNatal from '@/app/components/FaixaPresenteNatal';
 import CartaDoDia from './CartaDoDia';
 import { TireSuaCartaCarregada as TireSuaCarta, CartaDatasCarregada as CartaDatas, TiragensCarregada as Tiragens } from './Carregadores';
 import { ARCANOS_SEO, BASE_URL, jsonSeguro } from '@/lib/seoTarot';
+import { NAIPES, CARTAS_MENORES } from '@/lib/tarotMenores';
 import b from '@/app/blog/blog.module.css';
 import s from '@/app/components/seo/seo.module.css';
 
@@ -88,7 +89,7 @@ export default function TarotPage() {
           </p>
           <p>
             O baralho completo tem 78 cartas: os 22 Arcanos Maiores, que falam de grandes temas da vida, e os 56 Arcanos
-            Menores, do dia a dia. Este site usa só os 22 Maiores.
+            Menores, do dia a dia.
           </p>
           <p>
             Na prática, uma carta é uma pergunta sobre a sua situação: um ângulo pra pensar antes de decidir.
@@ -113,6 +114,28 @@ export default function TarotPage() {
             </li>
           ))}
         </ul>
+
+        {Object.entries(CARTAS_MENORES).filter(([, cartas]) => cartas.length > 0).map(([naipeKey, cartas]) => (
+          <div key={naipeKey}>
+            <section aria-labelledby={`naipe-${naipeKey}`}>
+              <h2 id={`naipe-${naipeKey}`} className={b.leiaTitulo} style={{ marginBottom: 4 }}>Os Arcanos Menores de {NAIPES[naipeKey].nome}</h2>
+              <p className={b.sub} style={{ marginBottom: 4 }}>{NAIPES[naipeKey].elemento}: {NAIPES[naipeKey].tema}.</p>
+            </section>
+            <ul className={s.grade} style={{ marginTop: 16 }}>
+              {cartas.map((c) => (
+                <li key={c.slug}>
+                  <Link href={`/tarot/menores/${naipeKey}/${c.slug}`} className={s.cartao}>
+                    <span className={s.cartaoNum}>{c.numero}</span>
+                    <div>
+                      <h3 className={s.cartaoNome}>{c.nome}</h3>
+                      <p className={s.cartaoPalavras}>{NAIPES[naipeKey].nome}</p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
 
         <div className={b.fimIndice}>
           <div className={b.ctaFim} style={{ marginTop: 0 }}>
