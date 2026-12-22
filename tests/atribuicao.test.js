@@ -9,7 +9,7 @@ import {
 const GCLID = 'Cj0KCQiA_exemplo-123';
 
 test('cliques da URL e último clique ganha (90 dias)', () => {
-  assert.equal(cliquesDaUrl('?ref=bio'), null);
+  assert.equal(cliquesDaUrl('?ref=bio'), null); // não é um UUID — não é um link de indicação
   assert.deepEqual(cliquesDaUrl(`?gclid=${GCLID}&utm_source=google&utm_campaign=mapa`), { gclid: GCLID, utm_source: 'google', utm_campaign: 'mapa' });
   const t0 = 1_700_000_000_000;
   const a = mesclarCliques(null, { gclid: GCLID }, t0, '/');
@@ -17,6 +17,14 @@ test('cliques da URL e último clique ganha (90 dias)', () => {
   assert.equal(mesclarCliques(a, null, t0 + 1000), a); // visita sem nada mantém
   assert.equal(mesclarCliques(a, null, t0 + VALIDADE_ATRIB_MS + 1), null); // venceu
   assert.equal(mesclarCliques(a, { gbraid: 'gb_123456789' }, t0 + 5).gbraid, 'gb_123456789'); // novo clique substitui
+});
+
+test('?ref=<id> (link de indicação, lib/indicacao.js) vira utm_source=indicacao/utm_campaign=<id>', () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  assert.deepEqual(cliquesDaUrl(`?ref=${id}`), { utm_source: 'indicacao', utm_campaign: id });
+  // utm_source explícito na mesma URL tem prioridade — o ref não entra.
+  assert.deepEqual(cliquesDaUrl(`?ref=${id}&utm_source=instagram`), { utm_source: 'instagram' });
+  assert.equal(cliquesDaUrl('?ref=não-é-um-uuid'), null);
 });
 
 test('client_id e session_id dos cookies do GA4 (formatos antigo e novo)', () => {

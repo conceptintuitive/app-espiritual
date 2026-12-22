@@ -9,6 +9,7 @@ import { processarLoteCortesia } from "@/lib/cortesiaEmail";
 import { processarLotePixAbandonado } from "@/lib/pixAbandonado";
 import { campanhaAtiva } from "@/lib/campanhaReveillonEmail";
 import { sequenciaAtiva, processarLoteSequenciaDia2, processarLoteSequenciaDia4, processarLoteSequenciaDia6 } from "@/lib/sequenciaMapa";
+import { indicacaoAtiva, processarLoteIndicacaoEmail } from "@/lib/indicacao";
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from "@/lib/envioCota";
 
 export const runtime = "nodejs";
@@ -391,18 +392,19 @@ export async function GET(request) {
     const baseUrl = getBaseUrl();
 
     // Orçamento do dia a partir da contagem central (lib/envioCota.js): soma
-    // Seu Dia, quem já paga, lembretes 1h/24h, a sequência, as 2 campanhas e
-    // Mês Pessoal/nutrição que outros crons já mandaram hoje. Os lotes abaixo
-    // rodam nesta ORDEM DE PRIORIDADE (decidida com a Bianca) e cada um
-    // desconta do mesmo `restante` antes do próximo: (1) quem já é cliente
-    // (avaliação, fim da cortesia) — nunca throttlado de propósito, só
+    // Seu Dia, quem já paga, lembretes 1h/24h, a sequência, a indicação, as 2
+    // campanhas e Mês Pessoal/nutrição que outros crons já mandaram hoje. Os
+    // lotes abaixo rodam nesta ORDEM DE PRIORIDADE (decidida com a Bianca) e
+    // cada um desconta do mesmo `restante` antes do próximo: (1) quem já é
+    // cliente (avaliação, fim da cortesia) — nunca throttlado de propósito, só
     // limitado ao que sobrar por segurança; (2) Pix abandonado; (3) lembretes
     // 1h/24h de quem não comprou; (4) sequência de quem fez o mapa e não
-    // comprou (dias 2/4/6, lib/sequenciaMapa.js, atrás de SEQUENCIA_MAPA_EMAIL);
-    // (5) Mês Pessoal + nutrição quinzenal, a prioridade mais baixa do dia —
-    // essa última reserva RESERVA_PRIORIDADES_ALTAS (30) e-mails pro que
-    // ainda chega hoje (entrega do Manual pós-pagamento, Pix abandonado,
-    // 1h/24h de quem completar o mapa mais tarde).
+    // comprou (dias 2/4/6, lib/sequenciaMapa.js, atrás de SEQUENCIA_MAPA_EMAIL)
+    // e, na mesma prioridade, o aviso pra quem indicou alguém (lib/indicacao.js,
+    // atrás de INDICACAO); (5) Mês Pessoal + nutrição quinzenal, a prioridade
+    // mais baixa do dia — essa última reserva RESERVA_PRIORIDADES_ALTAS (30)
+    // e-mails pro que ainda chega hoje (entrega do Manual pós-pagamento, Pix
+    // abandonado, 1h/24h de quem completar o mapa mais tarde).
     const enviadosHoje = await contarEnviadosHoje(supabase);
     let restante = Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total);
 
@@ -461,6 +463,17 @@ export async function GET(request) {
       restante = Math.max(0, restante - (loteSequenciaDia6.enviados || 0));
     }
 
+    // Aviso pra quem indicou alguém que fez o próprio mapa (lib/indicacao.js,
+    // migração 0051), atrás da flag INDICACAO (desligada de fábrica) — mesma
+    // prioridade da sequência: desconta do mesmo `restante`, antes do Mês
+    // Pessoal/nutrição.
+    let loteIndicacao = { candidatos: 0, enviados: 0, motivo: "desligada" };
+    if (indicacaoAtiva()) {
+      loteIndicacao = await processarLoteIndicacaoEmail({ supabase, resend, baseUrl, limite: restante })
+        .catch((e) => ({ erro: String(e?.message || e) }));
+      restante = Math.max(0, restante - (loteIndicacao.enviados || 0));
+    }
+
     // Mês Pessoal e nutrição são a prioridade mais baixa do dia: nunca usam
     // os últimos RESERVA_PRIORIDADES_ALTAS (30) e-mails, guardados pro que
     // ainda chega hoje com prioridade maior (entrega do Manual pós-pagamento,
@@ -474,7 +487,7 @@ export async function GET(request) {
     return NextResponse.json({
       ok: true, enviadosHoje, orcamentoInicial: Math.max(0, COTA_RESEND_DIA - FOLGA_DIARIA - enviadosHoje.total),
       loteAvaliacao, loteCortesia, lotePixAbandonado, lote1h, lote24h,
-      loteSequenciaDia2, loteSequenciaDia4, loteSequenciaDia6,
+      loteSequenciaDia2, loteSequenciaDia4, loteSequenciaDia6, loteIndicacao,
       loteMesPessoal, loteLeadsSemanal,
     });
   } catch (error) {

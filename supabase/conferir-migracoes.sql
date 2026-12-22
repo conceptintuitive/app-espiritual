@@ -364,7 +364,12 @@ with esperado(migracao, tipo, tabela, item) as (
   -- 0050
   ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d2_email_em'),
   ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d4_email_em'),
-  ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d6_email_em')
+  ('0050_sequencia_mapa', 'coluna', 'analises', 'sequencia_d6_email_em'),
+  -- 0051
+  ('0051_indicacao', 'coluna', 'analises', 'indicado_por'),
+  ('0051_indicacao', 'coluna', 'analises', 'indicacao_recompensa_em'),
+  ('0051_indicacao', 'coluna', 'analises', 'indicacao_email_em'),
+  ('0051_indicacao', 'indice', 'analises', 'idx_analises_indicado_por')
 ),
 conferido as (
   select e.*,

@@ -38,7 +38,7 @@ import { buscarAnalise } from '@/lib/buscarAnalise';
 import { getTopMatches } from '@/lib/compatibilidade';
 import { getArquetipoPrincipal } from '@/lib/arquetipoCard';
 import BotaoCompartilharStory from '@/app/components/BotaoCompartilharStory';
-import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '@/lib/preco';
+import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO, PRECO_MANUAL_INDICACAO } from '@/lib/preco';
 import { BONUS_MANUAL, brl } from '@/lib/planos';
 import { emailValido } from '@/lib/emailValidacao';
 import SiteNav from '@/app/components/SiteNav';
@@ -47,6 +47,7 @@ import { consumirIntencaoPresente } from '@/lib/presenteNatal';
 import { salvarSeForMeu } from '@/lib/perfilLocal';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDia';
 import { rotuloContador, faqResultado, secoesReveladas } from '@/lib/resultadoManual';
+import { linkIndicacao } from '@/lib/indicacao';
 import { textoMapasFeitos } from '@/lib/mapasFeitos';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
@@ -189,6 +190,13 @@ export default function ResultadoPage() {
   // Ainda dentro das 48h do preço reaberto pelo dia 6 da sequência de quem
   // fez o mapa e não comprou (/api/sequencia-da-analise): { preco, expiraEm } | null.
   const [sequencia, setSequencia] = useState(null);
+  // Indicação (/api/indicacao-da-analise, atrás da flag INDICACAO): `ligada`
+  // controla se mostra o bloco "Mande pra alguém…"; `indicacao` é
+  // { preco, expiraEm } | null, ainda dentro dos 7 dias de preço especial por
+  // ter indicado alguém.
+  const [indicacaoLigada, setIndicacaoLigada] = useState(false);
+  const [indicacao, setIndicacao] = useState(null);
+  const [linkIndicacaoCopiado, setLinkIndicacaoCopiado] = useState(false);
   // Link manual de reserva: alguns navegadores internos (Instagram/Facebook)
   // bloqueiam o redirecionamento automático pro Mercado Pago sem gerar erro
   // de JS nenhum — a pessoa só fica parada na mesma página. Guardando a URL
@@ -272,6 +280,20 @@ export default function ResultadoPage() {
     fetch(`/api/sequencia-da-analise?id=${id}`)
       .then((res) => res.json())
       .then((data) => { if (mounted) setSequencia(data?.sequencia || null); })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [id]);
+
+  // Indicação (lib/indicacao.js, atrás da flag INDICACAO): `ligada` mostra o
+  // bloco de convite "Mande pra alguém…"; `indicacao` é o preço especial
+  // enquanto a janela de 7 dias por ter indicado alguém estiver ativa. Mesmo
+  // cálculo dos 3 checkouts — nunca mostra um preço diferente do cobrado.
+  useEffect(() => {
+    let mounted = true;
+    if (!id) return;
+    fetch(`/api/indicacao-da-analise?id=${id}`)
+      .then((res) => res.json())
+      .then((data) => { if (mounted) { setIndicacaoLigada(!!data?.ligada); setIndicacao(data?.indicacao || null); } })
       .catch(() => {});
     return () => { mounted = false; };
   }, [id]);
@@ -529,6 +551,25 @@ export default function ResultadoPage() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
+  // Indicação (lib/indicacao.js, atrás da flag INDICACAO): quando alguém faz
+  // o próprio mapa por este link, você ganha o Manual por R$17 por 7 dias.
+  const handleShareIndicacao = () => {
+    try { window?.gtag?.('event', 'indicacao_compartilhar', { event_category: 'engagement' }); } catch {}
+    const shareUrl = linkIndicacao(window.location.origin, id);
+    const text = `Acabei de fazer meu mapa (numerologia + astrologia) na Intuitive Concept. Faz o seu grátis aqui: ${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleCopiarLinkIndicacao = async () => {
+    try { window?.gtag?.('event', 'indicacao_copiar_link', { event_category: 'engagement' }); } catch {}
+    const link = linkIndicacao(window.location.origin, id);
+    try {
+      await navigator.clipboard.writeText(link);
+      setLinkIndicacaoCopiado(true);
+      setTimeout(() => setLinkIndicacaoCopiado(false), 2000);
+    } catch {}
+  };
+
   // Quando criar-checkout-mp recusa por e-mail inválido salvo na análise
   // (ver app/api/criar-checkout-mp/route.js), guarda a mensagem aqui em vez
   // do alert() genérico — o modal abaixo deixa corrigir sem refazer o quiz.
@@ -678,7 +719,7 @@ export default function ResultadoPage() {
   // um valor exibido diferente do que é cobrado.
   // Com preço especial de parceira (7 dias de R$27 em vez de 24h), o preço
   // vem pronto do servidor — nunca mostra algo diferente do cobrado.
-  const precoAtual = parceira ? parceira.preco : (campanha2027 ? campanha2027.preco : (sequencia ? sequencia.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA)));
+  const precoAtual = parceira ? parceira.preco : (campanha2027 ? campanha2027.preco : (sequencia ? sequencia.preco : (indicacao ? indicacao.preco : (ofertaExpirada ? PRECO_MANUAL_PADRAO : PRECO_MANUAL_JANELA))));
   const precoTotal = precoAtual;
   const rotuloComprar = `Desbloquear o Manual do seu Mapa · ${brl(precoAtual)}`;
   const arquetipo = signoFinal && numeroVidaFinal
@@ -814,7 +855,9 @@ export default function ResultadoPage() {
                   R$ {PRECO_MANUAL_JANELA} reaberto por 48h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>
               )}
-              {!parceira && !campanha2027 && !sequencia && !ofertaExpirada && countdownLabel && (
+              {/* Sem countdown (a janela é de 7 dias, igual à de parceira) — só o preço especial. */}
+              {!parceira && !campanha2027 && !sequencia && indicacao && <p className={r.contador}>preço especial por indicação</p>}
+              {!parceira && !campanha2027 && !sequencia && !indicacao && !ofertaExpirada && countdownLabel && (
                 <p className={r.contador}>
                   R$ {PRECO_MANUAL_JANELA} só nas primeiras 24h, depois R$ {PRECO_MANUAL_PADRAO} · <strong>{countdownLabel}</strong>
                 </p>
@@ -854,6 +897,19 @@ export default function ResultadoPage() {
                 <button type="button" className={r.btnSec} onClick={handleShareWhatsapp}>Mandar pra alguém</button>
               </div>
             </div>
+
+            {/* Indicação (lib/indicacao.js, atrás da flag INDICACAO) */}
+            {indicacaoLigada && (
+              <div className={r.fimLinha}>
+                <span className={r.rotulo}>Indicação</span>
+                <p className={r.linhaTitulo}>Mande pra alguém e ganhe o seu Manual por R$ {PRECO_MANUAL_INDICACAO}</p>
+                <p className={r.nota}>Quando a pessoa fizer o próprio mapa grátis pelo seu link, você ganha 7 dias com o Manual do seu Mapa por R$ {PRECO_MANUAL_INDICACAO}.</p>
+                <div className={r.compartilhar}>
+                  <button type="button" className={r.btnSec} onClick={handleShareIndicacao}>Mandar pra alguém</button>
+                  <button type="button" className={r.btnSec} onClick={handleCopiarLinkIndicacao}>{linkIndicacaoCopiado ? 'Link copiado!' : 'Copiar link'}</button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

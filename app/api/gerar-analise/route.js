@@ -16,6 +16,7 @@ import { cadastrarSeuDiaDoQuiz, dadosDoQuiz } from '@/lib/seuDiaQuiz';
 import { gravarUtmNoPerfil } from '@/lib/utmSocialServidor';
 import { TESTE_SEU_DIA_ATIVO } from '@/lib/testeSeuDiaChave';
 import { concederManualCortesiaParceira } from '@/lib/parceiras';
+import { creditarIndicacao } from '@/lib/indicacao';
 
 export const runtime = 'nodejs';
 // As 6 seções IA iniciais rodam em paralelo dentro de after() (mais abaixo);
@@ -308,6 +309,15 @@ export async function POST(request) {
         await concederManualCortesiaParceira(supabase, email.trim().toLowerCase(), analiseId);
       } catch (e) {
         console.error('⚠️ Manual de cortesia da parceira:', e?.message);
+      }
+
+      // Chegou por um link de indicação (?ref=, lib/indicacao.js, atrás da
+      // flag INDICACAO): credita o Manual por R$17/7 dias pra quem indicou.
+      // Best effort — nunca atrapalha o quiz de ninguém.
+      try {
+        await creditarIndicacao(supabase, { novaAnaliseId: analiseId, novoEmail: email.trim().toLowerCase(), atribuicao: body?.atribuicao ?? null });
+      } catch (e) {
+        console.error('⚠️ Crédito de indicação:', e?.message);
       }
 
       if (municipio) {
