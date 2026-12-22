@@ -331,6 +331,25 @@ test('chamada dos 3 formatos novos: dentro do vocabulário da marca, nos 4 model
   for (const [animal, acao] of Object.entries(ACAO_CABRA_2027)) assert.deepEqual(problemasDoTexto(acao), [], animal);
 });
 
+// Dois-pontos duplos (dez/2026, achado em produção): a headline de
+// compatibilidade (lib/compatibilidade.js) já tem o próprio ":" embutido
+// ("Fogo e água: intensidade que pede calibragem") — um modelo que emendasse
+// outro ":" antes dela dava "51%: fogo e água: …", dois na MESMA frase. O
+// mesmo valia pro animal chinês ("Em 2027 (Cabra de Fogo): 2027 pede…").
+// Cada resposta sempre termina com CTA_RESPOSTA ("Seu mapa é grátis: link na
+// bio."), que já tem 1 ":" seu, numa frase à parte — por isso o detector é
+// "2 ':' na mesma frase" (sem ponto final entre eles), não "mais de 1 ':' no
+// texto inteiro".
+test('nenhuma resposta pública de compatibilidade ou animal chinês tem dois-pontos duplos na mesma frase', () => {
+  const doisPontosNaMesmaFrase = (t) => /:[^.]*:/.test(t);
+  for (const [a, b] of [['Áries', 'Libra'], ['Leão', 'Escorpião'], ['Touro', 'Gêmeos'], ['Peixes', 'Virgem']]) {
+    for (let m = 0; m < 4; m++) assert.ok(!doisPontosNaMesmaFrase(respostaParaCompatibilidade(a, b, m).texto), `${a}-${b} modelo ${m}`);
+  }
+  for (const dataISO of ['1990-07-15', '1999-01-20', '2015-06-15', '2001-06-15']) {
+    for (let m = 0; m < 4; m++) assert.ok(!doisPontosNaMesmaFrase(respostaParaAnimalChines(dataISO, m).texto), `${dataISO} modelo ${m}`);
+  }
+});
+
 test('Reels: roteiro de 9s com céu, gancho, virada, chamada e trilha', () => {
   const urls = { ceu: 'https://x/ceu.jpg', r1: 'https://x/r1.png', r2: 'https://x/r2.png', r3: 'https://x/r3.png' };
   const r = roteiroReels({ urls, trilha: 'https://x/trilha.mp3' });
