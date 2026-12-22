@@ -5,6 +5,7 @@ import { PRECO_BONUS_AVULSO, PRECO_BONUS_COMBO } from "@/lib/preco";
 import { precoManualComParceira } from "@/lib/parceiras";
 import { precoManualComCampanha2027PorId } from "@/lib/campanha2027Email";
 import { precoManualComSequenciaPorId } from "@/lib/sequenciaMapa";
+import { precoManualComIndicacaoPorId } from "@/lib/indicacao";
 import { emailValido } from "@/lib/emailValidacao";
 import { salvarAtribuicao } from "@/lib/ga4";
 
@@ -123,11 +124,14 @@ export async function POST(request) {
     // 2027 com o seu Manual" (lib/campanha2027Email.js, mesmo cálculo do
     // /resultado — nunca cobra diferente do que foi mostrado); sem nenhuma
     // das duas, 48h de R$27 garantido se recebeu o e-mail do dia 6 da
-    // sequência de quem fez o mapa e não comprou (lib/sequenciaMapa.js).
+    // sequência de quem fez o mapa e não comprou (lib/sequenciaMapa.js); sem
+    // nenhuma das três, R$17 por 7 dias se esta análise indicou alguém que
+    // fez o próprio mapa (lib/indicacao.js, atrás da flag INDICACAO).
     const { preco: precoBase, parceira } = await precoManualComParceira(supabase, analise);
     const campanha2027 = parceira ? { ativa: false } : await precoManualComCampanha2027PorId(supabase, analise);
     const sequencia = (parceira || campanha2027.ativa) ? { ativa: false } : await precoManualComSequenciaPorId(supabase, analise);
-    const precoManual = campanha2027.ativa ? campanha2027.preco : (sequencia.ativa ? sequencia.preco : precoBase);
+    const indicacao = (parceira || campanha2027.ativa || sequencia.ativa) ? { ativa: false } : await precoManualComIndicacaoPorId(supabase, analise);
+    const precoManual = campanha2027.ativa ? campanha2027.preco : (sequencia.ativa ? sequencia.preco : (indicacao.ativa ? indicacao.preco : precoBase));
 
     const items = [
       {
