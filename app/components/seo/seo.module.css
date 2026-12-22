@@ -82,21 +82,34 @@ a.link:any-link:hover { color: var(--ouro); text-decoration-color: var(--ouro); 
 }
 
 /* ── Cartões das tiragens (/tarot, dez/2026) ──────────────────────────────── */
+/* Celular: cartão horizontal (leque à esquerda, texto + botão à direita).
+   Desktop (≥700px): volta pro cartão vertical de antes, com o botão "Tirar"
+   fixado no fundo do cartão (.tiragemTexto cresce pra preencher a altura da
+   linha da grade; o botão ganha margin-top:auto dentro dela). */
 .tiragemGrade { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 14px; }
-.tiragemCartao { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
-  padding: 26px 20px 24px; border: 1px solid rgba(242,199,123,.22); border-radius: 18px; background: rgba(242,199,123,.025);
-  cursor: pointer; text-align: center; font-family: inherit; }
+.tiragemCartao { display: flex; flex-direction: row; align-items: center; gap: 16px; width: 100%; box-sizing: border-box;
+  padding: 16px 18px; border: 1px solid rgba(242,199,123,.22); border-radius: 18px; background: rgba(242,199,123,.025);
+  cursor: pointer; text-align: left; font-family: inherit; }
 .tiragemCartao:hover { border-color: rgba(242,199,123,.5); background: rgba(242,199,123,.05); }
-.tiragemLeque { display: flex; justify-content: center; align-items: flex-end; height: 80px; margin-bottom: 4px; }
-.tiragemVerso { width: 42px; aspect-ratio: 5 / 8; border-radius: 7px; border: 1px solid var(--linha); flex-shrink: 0;
+.tiragemLeque { display: flex; justify-content: center; align-items: flex-end; height: 64px; flex-shrink: 0; }
+.tiragemVerso { width: 34px; aspect-ratio: 5 / 8; border-radius: 7px; border: 1px solid rgba(242,199,123,.4); flex-shrink: 0;
   background: repeating-linear-gradient(135deg, #1a1020 0 8px, #150c1c 8px 16px);
   box-shadow: inset 0 0 0 1px rgba(242,199,123,.25), 0 6px 14px rgba(0,0,0,.4); }
-.tiragemVerso + .tiragemVerso { margin-left: -20px; }
-.tiragemNome { font-family: var(--serif); font-size: 26px; line-height: 1.1; color: var(--texto); }
+.tiragemVerso + .tiragemVerso { margin-left: -16px; }
+.tiragemTexto { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: 1; min-width: 0; }
+.tiragemNome { font-family: var(--serif); font-size: 21px; line-height: 1.1; color: var(--texto); }
 .tiragemCartao:hover .tiragemNome { color: var(--ouro-2); }
-.tiragemFrase { font-size: 14px; line-height: 1.5; color: var(--apagado); max-width: 280px; }
+.tiragemFrase { font-size: 13px; line-height: 1.4; color: var(--apagado); }
+.tiragemBotao { margin-top: 8px; }
 
 @media (min-width: 700px) {
   .tiragemGrade { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tiragemCartao { flex-direction: column; align-items: center; text-align: center; padding: 26px 20px 24px; gap: 10px; }
+  .tiragemLeque { height: 80px; margin-bottom: 4px; flex-shrink: 0; }
+  .tiragemVerso { width: 42px; }
+  .tiragemVerso + .tiragemVerso { margin-left: -20px; }
+  .tiragemTexto { align-items: center; width: 100%; }
   .tiragemNome { font-size: 28px; }
+  .tiragemFrase { max-width: 280px; }
+  .tiragemBotao { margin-top: auto; }
 }

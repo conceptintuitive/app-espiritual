@@ -71,7 +71,7 @@ export default function TarotPage() {
         <header className={b.topo}>
           <span className={b.eyebrow}>Tarô</span>
           <h1 className={b.titulo}>Tire a sua <em>carta</em></h1>
-          <p className={b.sub}>Grátis, sem cadastro: vire uma carta, veja a carta do dia, calcule a que acompanha o seu nascimento ou a do seu Ano Pessoal de 2027.</p>
+          <p className={b.sub}>Grátis, sem cadastro: vire uma carta, escolha uma tiragem, veja a carta do dia ou calcule a do seu nascimento e do seu Ano Pessoal de 2027.</p>
         </header>
 
         <TireSuaCarta />
@@ -82,9 +82,9 @@ export default function TarotPage() {
         <section className={b.corpo} style={{ paddingTop: 48 }} aria-labelledby="o-que-e-o-tarot">
           <h2 id="o-que-e-o-tarot">O que é o tarô</h2>
           <p>
-            O tarô nasceu na Itália, no século XV, como um jogo de cartas parecido com o baralho comum — era entretenimento
-            de corte, não oráculo. Só a partir do século XVIII, na França, as cartas passaram a ser usadas pra refletir
-            sobre a vida e tomar decisões.
+            O tarô nasceu na Itália, no século XV, como um jogo de cartas parecido com o baralho comum, usado como
+            entretenimento nas cortes europeias. Só a partir do século XVIII, na França, as cartas passaram a ser
+            usadas pra refletir sobre a vida e tomar decisões.
           </p>
           <p>
             O baralho completo tem 78 cartas: os 22 Arcanos Maiores, que falam de grandes temas da vida, e os 56 Arcanos
