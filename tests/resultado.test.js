@@ -19,6 +19,13 @@ test('resultado: o código da página não tem "não é assinatura" (dez/2026: v
   assert.doesNotMatch(fonte, /não é assinatura/i);
 });
 
+test('resultado: bloco de Indicação some pra quem já pagou o Manual, com a nota revisada (dez/2026)', () => {
+  const fonte = semComentarios(readFileSync(new URL('../app/resultado/[id]/page.js', import.meta.url), 'utf8'));
+  assert.match(fonte, /indicacaoLigada\s*&&\s*!pago\s*&&/);
+  assert.match(fonte, /Quando alguém fizer o mapa grátis pelo seu link, o Manual do seu Mapa sai por R\$ \{PRECO_MANUAL_INDICACAO\} pra você nos 7 dias seguintes\./);
+  assert.doesNotMatch(fonte, /Quando a pessoa fizer o próprio mapa grátis pelo seu link, você ganha 7 dias/);
+});
+
 test('secoesReveladas: ponto cego e dinheiro com título do signo/número; amor real da IA, cortado', () => {
   const pattern = 'Primeira frase do padrão. Segunda frase do padrão. ' + 'Resto bem longo do padrão no amor que continua. '.repeat(10).trim();
   const r = secoesReveladas({ signo: 'Sagitário', numero: 11, amor: { headline: 'Você ama no futuro', pattern } });
