@@ -274,6 +274,15 @@ test('roteiroFixoDoTema: anjo, compatibilidade e animal_chines passam em validar
   assert.equal(RR.roteiroFixoDoTema('numero'), null);
 });
 
+test('roteiro do anjo pede "o dia e o mês" (não "a sua data completa"): o bot responde sem o ano, animal chinês continua pedindo a data completa', () => {
+  const anjo = RR.roteiroFixoDoTema('anjo').roteiro;
+  assert.match(anjo.narracao, /o dia e o mês em que você nasceu/);
+  assert.doesNotMatch(anjo.narracao, /data completa/);
+  assert.doesNotMatch(anjo.legenda_instagram.join(' '), /data completa/);
+  const animal = RR.roteiroFixoDoTema('animal_chines').roteiro;
+  assert.match(animal.narracao, /data completa/);
+});
+
 test('dadosDoAnoPessoal: o exemplo da conta dá mesmo aquele Ano Pessoal (calcularAnoPessoal) e o assunto/hashtags saem do ano', () => {
   for (let ano = 1; ano <= 9; ano++) {
     const d = dadosDoAnoPessoal(ano);

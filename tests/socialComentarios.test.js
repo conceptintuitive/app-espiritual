@@ -6,13 +6,13 @@ import {
   dataNoComentario, dataParcialNoComentario, anoApenasNoComentario, ehOfensivo, modeloDaResposta, respostaParaData,
   respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027,
   CTA_RESPOSTA, PEDE_O_ANO, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA,
-  respostaParaAnjo, respostaParaCompatibilidade, respostaParaAnimalChines, parSignosNoComentario, ACAO_CABRA_2027,
+  respostaParaAnjo, respostaParaAnjoDiaMes, respostaParaCompatibilidade, respostaParaAnimalChines, parSignosNoComentario, ACAO_CABRA_2027,
 } from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
 import { calcularNumeroVida, calcularAnoPessoal } from '../lib/calculos.js';
 import { calcularPsicomatriz } from '../lib/psicomatriz.js';
-import { calcularAnjos, ANJOS } from '../lib/anjos.js';
+import { calcularAnjos, anjosDoDiaMes, ANJOS } from '../lib/anjos.js';
 import { getCompatibilidade } from '../lib/compatibilidade.js';
 import { calcularBazi, RAMOS } from '../lib/bazi.js';
 
@@ -220,6 +220,35 @@ test('resposta do anjo: dia com troca (dependeDaHora), mostra os dois possíveis
   assert.ok(r.texto.includes(ANJOS[esperado.trocaNoDia.para - 1].nome));
   assert.ok(r.texto.endsWith(CTA_RESPOSTA));
   assert.ok(r.linkDireto.includes('/anjo-da-guarda'));
+});
+
+test('resposta do anjo por dia/mês (sem ano, dez/2026): 1 anjo na maioria dos dias; 21/12 (fronteira) mostra os dois em vez de cravar', () => {
+  const [g] = anjosDoDiaMes(30, 7);
+  const r = respostaParaAnjoDiaMes(30, 7, 0);
+  assert.equal(r.anjo, g);
+  assert.ok(r.texto.includes(ANJOS[g - 1].nome));
+  assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+
+  const r21 = respostaParaAnjoDiaMes(21, 12, 0);
+  assert.equal(r21.anjo, null);
+  const [n1, n2] = anjosDoDiaMes(21, 12);
+  assert.ok(r21.texto.includes(ANJOS[n1 - 1].nome));
+  assert.ok(r21.texto.includes(ANJOS[n2 - 1].nome));
+});
+
+test('decide: Reels "anjo" aceita dia/mês SEM ano (não pede o ano, ao contrário dos outros formatos) e data completa também funciona', () => {
+  const semAno = decidirResposta({ id: 'rda1', texto: '21/12', comentaFeed: 'serie_anjo' }, HOJE);
+  assert.equal(semAno.responder, true);
+  assert.notEqual(semAno.tipo, 'pede_ano');
+  assert.ok(semAno.direto.includes('/anjo-da-guarda'));
+
+  const comAno = decidirResposta({ id: 'rda2', texto: '15/07/1990', comentaFeed: 'serie_anjo' }, HOJE);
+  assert.equal(comAno.responder, true);
+  assert.ok(comAno.direto.includes('/anjo-da-guarda'));
+
+  // noutro formato (sem comentaFeed), dia/mês sem ano continua pedindo o ano
+  const outroFormato = decidirResposta({ id: 'rda3', texto: '21/12' }, HOJE);
+  assert.equal(outroFormato.tipo, 'pede_ano');
 });
 
 test('parSignosNoComentario: acha os 2 signos em formatos comuns; 0, 1 ou mais de 2 = null', () => {
