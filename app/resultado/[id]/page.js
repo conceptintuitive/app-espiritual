@@ -898,12 +898,14 @@ export default function ResultadoPage() {
               </div>
             </div>
 
-            {/* Indicação (lib/indicacao.js, atrás da flag INDICACAO) */}
-            {indicacaoLigada && (
+            {/* Indicação (lib/indicacao.js, atrás da flag INDICACAO): só pra
+                quem ainda não pagou o Manual (quem já comprou não tem com que
+                usar o preço especial) */}
+            {indicacaoLigada && !pago && (
               <div className={r.fimLinha}>
                 <span className={r.rotulo}>Indicação</span>
                 <p className={r.linhaTitulo}>Mande pra alguém e ganhe o seu Manual por R$ {PRECO_MANUAL_INDICACAO}</p>
-                <p className={r.nota}>Quando a pessoa fizer o próprio mapa grátis pelo seu link, você ganha 7 dias com o Manual do seu Mapa por R$ {PRECO_MANUAL_INDICACAO}.</p>
+                <p className={r.nota}>Quando alguém fizer o mapa grátis pelo seu link, o Manual do seu Mapa sai por R$ {PRECO_MANUAL_INDICACAO} pra você nos 7 dias seguintes.</p>
                 <div className={r.compartilhar}>
                   <button type="button" className={r.btnSec} onClick={handleShareIndicacao}>Mandar pra alguém</button>
                   <button type="button" className={r.btnSec} onClick={handleCopiarLinkIndicacao}>{linkIndicacaoCopiado ? 'Link copiado!' : 'Copiar link'}</button>
