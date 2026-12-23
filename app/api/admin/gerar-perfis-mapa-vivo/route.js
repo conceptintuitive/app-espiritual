@@ -3,9 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 import { avancarSetupMapaVivo, PERFIS_MAPA_VIVO } from '@/lib/mapaVivoPerfis';
 
 export const runtime = 'nodejs';
-// 1 chamada = 1 perfil (ver lib/mapaVivoPerfis.js): no Vercel Hobby a
-// execução trava de verdade em 60s não importa o valor aqui (só o Pro honra
-// acima disso) — 60 já é folgado pra 1 perfil (6 seções de IA em paralelo).
+// No Vercel Hobby a execução trava de verdade em 60s não importa o valor
+// aqui (só o Pro honra acima disso). `avancarSetupMapaVivo` tenta no máximo
+// 3 das 6 seções de IA por chamada e corre contra um timer interno de 45s
+// (`LIMITE_MS_PADRAO`, lib/mapaVivoPerfis.js) — os 60s daqui são só a margem
+// de segurança pra essa corrida sempre terminar antes do limite real.
 export const maxDuration = 60;
 
 // Setup ÚNICO do Reels "Mapa ao vivo" (lib/reelsMapaVivo.js,

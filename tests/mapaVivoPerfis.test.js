@@ -1,12 +1,17 @@
 // Testes do setup dos 8 perfis do Reels "Mapa ao vivo" (lib/mapaVivoPerfis.js).
-// Foco do fix de dez/2026 (504 no Vercel Hobby): 1 perfil por chamada,
-// reaproveitamento por e-mail em vez de duplicar, geração só do que falta,
-// e o id só entra na tabela de perfis quando as 6 seções de IA estão completas.
+// Foco do fix de dez/2026 (504 no Vercel Hobby, em 2 rodadas):
+// 1ª rodada — 1 perfil por chamada, reaproveitamento por e-mail em vez de
+// duplicar, geração só do que falta, e o id só entra na tabela de perfis
+// quando as 6 seções de IA estão completas.
+// 2ª rodada — dentro de 1 perfil, no máximo 3 seções por chamada, cada uma
+// persistindo sozinha (update individual) assim que termina, numa corrida
+// contra um timer (`limiteMs`) pra nunca estourar o limite real do Hobby
+// mesmo com alguma seção lenta.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   avancarSetupMapaVivo, gerarOuCompletarPerfil, secoesFaltantes, perfilCompleto,
-  SECOES_IA_MAPA_VIVO, PERFIS_MAPA_VIVO, TABELA_PERFIS_MAPA_VIVO,
+  SECOES_IA_MAPA_VIVO, PERFIS_MAPA_VIVO, TABELA_PERFIS_MAPA_VIVO, LIMITE_SECOES_POR_CHAMADA,
 } from '../lib/mapaVivoPerfis.js';
 
 // ── Supabase falso, só o que esta lib usa (select/eq/order/limit, insert+single, update) ──
@@ -42,25 +47,29 @@ const novoDb = () => ({ analises: [], [TABELA_PERFIS_MAPA_VIVO]: [] });
 // Geradores falsos (sem IA de verdade, sem precisar mockar a Anthropic):
 // cada seção devolve uma string "pronta" marcada com o campo e o perfil `k`.
 const geradoresOk = () => Object.fromEntries(SECOES_IA_MAPA_VIVO.map((campo) => [campo, async () => `"${campo}-ok"`]));
-// Geradores onde 1 seção específica sempre falha (simula a IA fora do ar pra ela).
+// Geradores onde 1 seção específica sempre falha (simula a IA fora do ar pra ela, devolvendo vazio).
 const geradoresComFalha = (campoQueFalha) => {
   const g = geradoresOk();
   g[campoQueFalha] = async () => null; // devolve vazio, como chamarClaude() sem ANTHROPIC_API_KEY
   return g;
 };
 
-test('avancarSetupMapaVivo: 1 chamada com &apply=1 gera só 1 perfil e pede pra chamar de novo', async () => {
+test('avancarSetupMapaVivo: 1 chamada com &apply=1 gera no máximo 3 seções e pede pra chamar de novo', async () => {
   const db = novoDb();
   const sb = fakeSupabase(db);
   const r = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresOk() });
-  assert.equal(r.completo, false);
-  assert.equal(r.prontos, 1);
-  assert.equal(r.total, PERFIS_MAPA_VIVO.length);
+
+  assert.equal(r.incompleto, true);
+  assert.equal(r.perfil, 1);
+  assert.equal(r.secoes_prontas, LIMITE_SECOES_POR_CHAMADA);
+  assert.equal(r.secoes_total, SECOES_IA_MAPA_VIVO.length);
+  assert.equal(r.faltam_secoes.length, SECOES_IA_MAPA_VIVO.length - LIMITE_SECOES_POR_CHAMADA);
+  assert.match(r.mensagem, /3 de 6 seções/i);
   assert.match(r.mensagem, /chame de novo/i);
-  assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 1);
   assert.equal(db.analises.length, 1);
   assert.equal(db.analises[0].email, 'mapavivo1@exemplo.com');
-  assert.ok(SECOES_IA_MAPA_VIVO.every((c) => db.analises[0][c] != null));
+  assert.equal(SECOES_IA_MAPA_VIVO.filter((c) => db.analises[0][c] != null).length, LIMITE_SECOES_POR_CHAMADA, 'só as 3 primeiras seções foram geradas e persistidas nesta chamada');
+  assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 0, 'perfil ainda incompleto, não entra na tabela');
 });
 
 test('avancarSetupMapaVivo: prévia (sem apply) mostra quantos faltam, sem escrever nada', async () => {
@@ -74,19 +83,24 @@ test('avancarSetupMapaVivo: prévia (sem apply) mostra quantos faltam, sem escre
   assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 0);
 });
 
-test('chamando 8 vezes seguidas completa todos os perfis, 1 por vez, e passa a ser idempotente', async () => {
+test('chamando várias vezes seguidas completa todos os perfis, até 3 seções por vez, e passa a ser idempotente', async () => {
   const db = novoDb();
   const sb = fakeSupabase(db);
   let ultimo;
-  for (let i = 0; i < PERFIS_MAPA_VIVO.length; i++) {
+  let chamadas = 0;
+  const LIMITE_CHAMADAS_DE_SEGURANCA = 40; // bem mais que o esperado, só pra não travar o teste se algo regredir
+  while (!(ultimo && ultimo.completo)) {
     ultimo = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresOk() });
-    assert.equal(ultimo.prontos, i + 1);
+    chamadas++;
+    assert.ok(chamadas <= LIMITE_CHAMADAS_DE_SEGURANCA, 'não devia precisar de tantas chamadas pra completar os 8 perfis');
   }
-  assert.equal(ultimo.completo, true);
   assert.equal(ultimo.ids.length, PERFIS_MAPA_VIVO.length);
   assert.equal(db.analises.length, PERFIS_MAPA_VIVO.length);
+  assert.ok(db.analises.every((linha) => SECOES_IA_MAPA_VIVO.every((c) => linha[c] != null)));
+  // Sem falhas, 6 seções ÷ 3 por chamada = 2 chamadas por perfil.
+  assert.equal(chamadas, PERFIS_MAPA_VIVO.length * 2);
 
-  // 9ª chamada: idempotente, não duplica nada.
+  // Chamada extra: idempotente, não duplica nada.
   const depois = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresOk() });
   assert.equal(depois.ja_existia, true);
   assert.equal(depois.total, PERFIS_MAPA_VIVO.length);
@@ -101,6 +115,8 @@ test('gerarOuCompletarPerfil: reaproveita uma análise existente pelo e-mail em 
   // já inserida em `analises`, mas ainda sem nenhuma seção de IA.
   db.analises.push({ id: 'orfao-1', email: 'mapavivo1@exemplo.com', ...Object.fromEntries(SECOES_IA_MAPA_VIVO.map((c) => [c, null])) });
 
+  // 1ª chamada: até 3 seções. 2ª chamada: as 3 restantes, completa.
+  await gerarOuCompletarPerfil(sb, PERFIS_MAPA_VIVO[0], 0, { geradores: geradoresOk() });
   const resultado = await gerarOuCompletarPerfil(sb, PERFIS_MAPA_VIVO[0], 0, { geradores: geradoresOk() });
 
   assert.equal(resultado.id, 'orfao-1', 'devia reaproveitar o id existente, não criar outro');
@@ -109,7 +125,7 @@ test('gerarOuCompletarPerfil: reaproveita uma análise existente pelo e-mail em 
   assert.ok(SECOES_IA_MAPA_VIVO.every((c) => db.analises[0][c] != null));
 });
 
-test('gerarOuCompletarPerfil: numa linha parcialmente preenchida, gera só as seções que faltam', async () => {
+test('gerarOuCompletarPerfil: numa linha parcialmente preenchida, gera só até 3 seções que faltam', async () => {
   const db = novoDb();
   const sb = fakeSupabase(db);
   const chamadas = [];
@@ -128,10 +144,44 @@ test('gerarOuCompletarPerfil: numa linha parcialmente preenchida, gera só as se
 
   const resultado = await gerarOuCompletarPerfil(sb, PERFIS_MAPA_VIVO[0], 0, { geradores: geradoresComRastro });
 
-  assert.deepEqual(chamadas.sort(), ['amor_gerado', 'arquetipos_gerado', 'carta_tarot_interpretacao', 'plano7_gerado'].sort());
+  assert.deepEqual(chamadas.sort(), ['amor_gerado', 'arquetipos_gerado', 'plano7_gerado'].sort(), 'tenta só até 3 por chamada, mesmo com 4 faltando');
   assert.equal(db.analises[0].preview_gerado, 'já tinha isso', 'não devia ter regenerado o que já existia');
   assert.equal(db.analises[0].diagnostico_gerado, '{"ja":"tinha"}');
-  assert.equal(resultado.completo, true);
+  assert.equal(resultado.completo, false, 'carta_tarot_interpretacao ainda falta, só entra na próxima chamada');
+  assert.deepEqual(resultado.faltam, ['carta_tarot_interpretacao']);
+  assert.equal(resultado.prontasSecoes, 5);
+});
+
+test('cada seção bem-sucedida persiste mesmo que outra da mesma leva de até 3 rejeite', async () => {
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  const geradores = geradoresOk();
+  geradores.amor_gerado = async () => { throw new Error('IA fora do ar'); };
+
+  await gerarOuCompletarPerfil(sb, PERFIS_MAPA_VIVO[0], 0, { geradores });
+
+  assert.equal(db.analises[0].preview_gerado, '"preview_gerado-ok"', 'rápida 1 da leva persistiu');
+  assert.equal(db.analises[0].diagnostico_gerado, '"diagnostico_gerado-ok"', 'rápida 2 da leva persistiu');
+  assert.equal(db.analises[0].amor_gerado ?? null, null, 'a que rejeitou não persiste, mas não derrubou as outras 2 da mesma leva');
+});
+
+test('seção lenta não trava a chamada: com limiteMs pequeno, as rápidas da mesma leva persistem mesmo sem a lenta terminar', async () => {
+  const db = novoDb();
+  const sb = fakeSupabase(db);
+  const geradores = geradoresOk();
+  geradores.amor_gerado = () => new Promise(() => {}); // nunca resolve: simula IA travada/muito lenta
+
+  const inicio = Date.now();
+  const resultado = await gerarOuCompletarPerfil(sb, PERFIS_MAPA_VIVO[0], 0, { geradores, limiteMs: 50 });
+  const duracao = Date.now() - inicio;
+
+  assert.ok(duracao < 2000, `devia voltar rápido com limiteMs pequeno (50ms), levou ${duracao}ms`);
+  assert.equal(db.analises[0].preview_gerado, '"preview_gerado-ok"', 'rápida 1 persistiu mesmo com a lenta travada na mesma leva');
+  assert.equal(db.analises[0].diagnostico_gerado, '"diagnostico_gerado-ok"', 'rápida 2 persistiu mesmo com a lenta travada na mesma leva');
+  assert.equal(db.analises[0].amor_gerado ?? null, null, 'a lenta não teve tempo de persistir, mas não derrubou as outras 2');
+  assert.equal(resultado.completo, false);
+  assert.equal(resultado.prontasSecoes, 2);
+  assert.deepEqual(resultado.faltam, ['amor_gerado', 'arquetipos_gerado', 'plano7_gerado', 'carta_tarot_interpretacao']);
 });
 
 test('o id só entra em social_reels_mapa_vivo_perfis quando as 6 seções estão completas — 1 falhando, não insere', async () => {
@@ -139,18 +189,32 @@ test('o id só entra em social_reels_mapa_vivo_perfis quando as 6 seções estã
   const sb = fakeSupabase(db);
   const r = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresComFalha('amor_gerado') });
 
+  // Leva 1: preview, diagnostico, amor (falha) — 2 das 3 persistem.
   assert.equal(r.incompleto, true);
-  assert.deepEqual(r.faltam_secoes, ['amor_gerado']);
-  assert.match(r.mensagem, /incompleto/i);
+  assert.equal(r.secoes_prontas, 2);
+  assert.deepEqual(r.faltam_secoes, ['amor_gerado', 'arquetipos_gerado', 'plano7_gerado', 'carta_tarot_interpretacao']);
+  assert.match(r.mensagem, /2 de 6 seções/i);
   assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 0, 'não devia ter gravado o id ainda incompleto');
   assert.equal(db.analises.length, 1, 'a linha em `analises` fica, pra reaproveitar na próxima chamada');
+  assert.ok(db.analises[0].preview_gerado != null && db.analises[0].diagnostico_gerado != null, 'as 2 que deram certo já estão salvas, mesmo com o perfil incompleto');
 
-  // Próxima chamada: reaproveita a mesma linha e completa só o que faltou.
+  // Leva 2 (ainda o perfil 1, com geradoresOk — amor_gerado agora dá certo): amor, arquetipos, plano7.
   const r2 = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresOk() });
-  assert.equal(r2.completo, false); // ainda é só o 1º perfil, próxima chamada segue pro 2º
-  assert.equal(r2.prontos, 1);
+  assert.equal(r2.incompleto, true);
+  assert.equal(r2.perfil, 1, 'ainda é o mesmo perfil — só completa quando as 6 seções estiverem prontas');
+  assert.equal(r2.secoes_prontas, 5);
+  assert.deepEqual(r2.faltam_secoes, ['carta_tarot_interpretacao']);
   assert.equal(db.analises.length, 1, 'reaproveitou a mesma linha, não criou outra');
+  assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 0);
+
+  // Leva 3: só falta carta_tarot_interpretacao — completa o perfil e só agora
+  // entra na tabela (`r3.completo` aqui é "os 8 perfis completos", ainda
+  // false com só 1/8; o sinal de que ESTE perfil ficou pronto é `prontos`
+  // subir e o id entrar na tabela).
+  const r3 = await avancarSetupMapaVivo(sb, { apply: true, geradores: geradoresOk() });
+  assert.equal(r3.prontos, 1);
   assert.equal(db[TABELA_PERFIS_MAPA_VIVO].length, 1);
+  assert.ok(SECOES_IA_MAPA_VIVO.every((c) => db.analises[0][c] != null));
 });
 
 test('secoesFaltantes/perfilCompleto: considera só as 6 colunas de IA, null ou undefined contam como faltando', () => {
