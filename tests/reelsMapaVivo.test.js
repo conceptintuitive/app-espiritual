@@ -1,17 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  idsConfigurados, idDoDia, roteiroMapaVivo, textoDoRoteiroMapaVivo, legendaMapaVivo, FECHO_MAPA_VIVO,
+  idDoDia, roteiroMapaVivo, textoDoRoteiroMapaVivo, legendaMapaVivo, FECHO_MAPA_VIVO,
 } from '../lib/reelsMapaVivo.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 
-test('idsConfigurados: lê a env var separada por vírgula, com espaços e vazios tolerados; [] sem nada', () => {
-  assert.deepEqual(idsConfigurados(''), []);
-  assert.deepEqual(idsConfigurados(undefined), []);
-  assert.deepEqual(idsConfigurados('a, b ,, c'), ['a', 'b', 'c']);
-});
-
-test('idDoDia: null sem ids configurados; nunca quebra com 1 só; rotação determinística e estável entre chamadas', () => {
+test('idDoDia: null sem ids (lista vazia, inclusive o default); nunca quebra com 1 só; rotação determinística e estável entre chamadas', () => {
+  assert.equal(idDoDia('2027-01-03'), null);
   assert.equal(idDoDia('2027-01-03', []), null);
   assert.equal(idDoDia('2027-01-03', ['x']), 'x');
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
