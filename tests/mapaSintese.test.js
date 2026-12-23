@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sistemasDaPessoa, sinteseDoMapa, destaqueDoMapa, nomesDosSistemas, TEMAS, TENSOES } from '../lib/mapaSintese.js';
+import { acharContrastes } from '../lib/manualEstilo.js';
 
 test('Vitória, 21/12/1994 07:25: sistemas, temas repetidos e tensão', () => {
   const s = sistemasDaPessoa({ dataNascimento: '1994-12-21', hora: '07:25' });
@@ -54,7 +55,7 @@ test('tensão dividida em frase (aberta) e conselho (do Manual); texto = os dois
   }
   const s = sinteseDoMapa(sistemasDaPessoa({ dataNascimento: '1994-12-21', hora: '07:25' }));
   assert.equal(s.tensao.frase, 'Uma parte de você quer raiz e estabilidade; outra quer estrada.');
-  assert.match(s.tensao.conselho, /^O equilíbrio é/);
+  assert.match(s.tensao.conselho, /^O equilíbrio está em/);
 });
 
 test('previaDoManual: títulos com os temas da pessoa (sem IA)', async () => {
@@ -137,4 +138,31 @@ test('em 1955–2007 a síntese segue a regra e o destaque nunca sai vazio', () 
 test('nomesDosSistemas: os dois anjos viram um item na lista', () => {
   assert.deepEqual(nomesDosSistemas(['Número de vida', 'Anjo da guarda', 'Anjo da mente']), ['Número de vida', 'Anjo da guarda e da mente']);
   assert.deepEqual(nomesDosSistemas(['Signo solar', 'Anjo da mente']), ['Signo solar', 'Anjo da mente']);
+});
+
+// Varredura pedida pela Bianca (dez/2026) depois de achar "não uma prisão" e
+// 3 travessões em TENSOES.conselho — texto ao vivo em /resultado e no Manual,
+// sem flag. Usa acharContrastes (lib/manualEstilo.js, o detector do Manual,
+// já que este texto alimenta o Manual) pra "não é X, é Y" e o irmão com
+// vírgula/mas; acharContrastes não cobre o padrão "afirma X, não Y" (negação
+// vem DEPOIS, não antes, como era o caso aqui), por isso o regex extra.
+test('TEMAS e TENSOES: sem travessão, sem contraste por negação, em nenhum campo', () => {
+  const campos = [];
+  for (const [chave, t] of Object.entries(TEMAS)) {
+    campos.push([`TEMAS.${chave}.frase`, t.frase], [`TEMAS.${chave}.eu`, t.eu]);
+  }
+  for (const t of TENSOES) {
+    campos.push(
+      [`TENSOES ${t.a}×${t.b}.frase`, t.frase],
+      [`TENSOES ${t.a}×${t.b}.conselho`, t.conselho],
+      [`TENSOES ${t.a}×${t.b}.eu`, t.eu],
+      [`TENSOES ${t.a}×${t.b}.texto`, t.texto],
+    );
+  }
+  assert.ok(campos.length >= 34, 'confere que a varredura não ficou vazia por engano');
+  for (const [nome, texto] of campos) {
+    assert.doesNotMatch(texto, /[—–]/, `${nome}: "${texto}"`);
+    assert.deepEqual(acharContrastes(texto), [], `${nome}: "${texto}"`);
+    assert.doesNotMatch(texto, /,\s*não\s/i, `${nome} (contraste por negação depois da afirmação): "${texto}"`);
+  }
 });
