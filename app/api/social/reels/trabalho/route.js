@@ -2,6 +2,7 @@
 // card=1: força o card de 9s (o workflow pede quando o vídeo narrado falha).
 // narrado=1: pula o interativo (o workflow pede quando o vídeo interativo falha).
 // semmapa=1: pula o "Por dentro do seu mapa" (o workflow pede quando ele falha).
+// semmapavivo=1: pula o "Mapa ao vivo" (o workflow pede quando a gravação falha; cai pro "Por dentro do seu mapa" desenhado).
 // semremotion=1: pula o Reels em Remotion (o workflow pede quando o render falha).
 // semnumeros=1: pula "Cada número quando…" (o workflow pede quando ele falha).
 // semlua=1: pula "Lua Cheia/Nova" (o workflow pede quando ele falha).
@@ -42,14 +43,20 @@ export async function GET(request) {
     const card = searchParams.get('card') === '1';
     const semInterativo = searchParams.get('narrado') === '1';
     const semMapa = searchParams.get('semmapa') === '1';
+    const semMapaVivo = searchParams.get('semmapavivo') === '1';
     const semRemotion = searchParams.get('semremotion') === '1';
     const semNumeros = searchParams.get('semnumeros') === '1';
     const semLua = searchParams.get('semlua') === '1';
     const semComentario = searchParams.get('semcomentario') === '1';
     const previa = searchParams.get('previa') === '1';
     const agendada = searchParams.get('agendada') === '1';
+    // 'mapa_vivo' não entra aqui de propósito: forçar via &previa=1&formato=
+    // pularia o bloco que decide mapa/mapa_vivo (formatoDoReel nunca devolve
+    // 'mapa_vivo' sozinho, só 'mapa' — a escolha é feita dentro do bloco). Pra
+    // testar o Mapa ao vivo na prévia, ligue SOCIAL_REELS_MAPA_VIVO de verdade
+    // e use &previa=1 sem forçar o formato (ou force 'mapa' normalmente).
     const formato = ['carta', 'pausa', 'numero', 'frase', 'narrado', 'mapa', 'remotion', 'numeros_situacoes', 'lua'].includes(searchParams.get('formato')) ? searchParams.get('formato') : null;
-    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, semRemotion, semNumeros, semLua, semComentario, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(await trabalhoDoReels({ supabase, data, baseUrl: getBaseUrl(), segredo, card, semInterativo, semMapa, semMapaVivo, semRemotion, semNumeros, semLua, semComentario, previa, formato, agendada }), { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('❌ reels/trabalho:', err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
