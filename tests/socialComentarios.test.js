@@ -6,7 +6,7 @@ import {
   dataNoComentario, dataParcialNoComentario, anoApenasNoComentario, ehOfensivo, modeloDaResposta, respostaParaData,
   respostaParaAnoPessoal, respostaParaPsicomatriz, decidirResposta, respostaDoAnoPessoal, anoPessoalComentado, ACAO_ANO_2027,
   CTA_RESPOSTA, PEDE_O_ANO, pedeMapa, linkDoMapa, diretoDoMapa, RESPOSTAS_MAPA,
-  respostaParaAnjo, respostaParaAnjoDiaMes, respostaParaCompatibilidade, respostaParaAnimalChines, parSignosNoComentario, ACAO_CABRA_2027,
+  respostaParaAnjo, respostaParaAnjoDiaMes, respostaParaAnjoESignoDiaMes, respostaParaCompatibilidade, respostaParaAnimalChines, parSignosNoComentario, ACAO_CABRA_2027,
 } from '../lib/socialComentarios.js';
 import { problemasDoPostSocial } from '../lib/socialEditorial.js';
 import { roteiroReels, trilhaDoDia, DURACAO_REELS } from '../lib/socialReels.js';
@@ -249,6 +249,36 @@ test('decide: Reels "anjo" aceita dia/mês SEM ano (não pede o ano, ao contrár
   // noutro formato (sem comentaFeed), dia/mês sem ano continua pedindo o ano
   const outroFormato = decidirResposta({ id: 'rda3', texto: '21/12' }, HOJE);
   assert.equal(outroFormato.tipo, 'pede_ano');
+});
+
+test('resposta anjo+signo por dia/mês (Reels "Respondendo comentário", dez/2026): 15/07 dá 1 anjo + 1 signo; 04/01 mostra os 2 anjos possíveis sem cravar, signo continua 1 só', () => {
+  const r = respostaParaAnjoESignoDiaMes(15, 7, 0);
+  assert.equal(r.anjo, 23); // Melahel
+  assert.ok(r.texto.includes('Melahel'));
+  assert.ok(r.texto.includes('Câncer'));
+  assert.ok(r.texto.endsWith(CTA_RESPOSTA));
+
+  const r2 = respostaParaAnjoESignoDiaMes(4, 1, 0);
+  assert.equal(r2.anjo, null);
+  assert.ok(r2.texto.includes('Nemamiah'));
+  assert.ok(r2.texto.includes('Ieialel'));
+  assert.ok(r2.texto.includes('Capricórnio'));
+});
+
+test('decide: Reels "Respondendo comentário" nunca pede o ano (dia/mês já bastam) e responde com anjo + signo juntos, nunca o número de vida', () => {
+  const semAno = decidirResposta({ id: 'rc1', texto: '15/07', comentaFeed: 'comentario_data' }, HOJE);
+  assert.equal(semAno.responder, true);
+  assert.equal(semAno.tipo, 'comentario_data');
+  assert.ok(semAno.texto.includes('Melahel') && semAno.texto.includes('Câncer'));
+
+  const comAno = decidirResposta({ id: 'rc2', texto: '15/07/1990', comentaFeed: 'comentario_data' }, HOJE);
+  assert.equal(comAno.responder, true);
+  assert.equal(comAno.tipo, 'comentario_data');
+  assert.ok(comAno.texto.includes('Melahel') && comAno.texto.includes('Câncer'));
+
+  // noutro formato (sem comentaFeed), a mesma data completa responde com o número de vida de sempre
+  const outroFormato = decidirResposta({ id: 'rc3', texto: '15/07/1990' }, HOJE);
+  assert.notEqual(outroFormato.tipo, 'comentario_data');
 });
 
 test('parSignosNoComentario: acha os 2 signos em formatos comuns; 0, 1 ou mais de 2 = null', () => {

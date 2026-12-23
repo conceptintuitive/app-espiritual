@@ -20,7 +20,7 @@ const versaoServida = (db, data) => {
 };
 
 // ── Supabase falso (só o que a automação usa) ──────────────────────────────
-const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'], social_reels_remotion: ['data'] };
+const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'], social_reels_remotion: ['data'], social_reels_comentario_usados: ['comentario_id'] };
 class Q {
   constructor(db, t) { Object.assign(this, { db, t, f: [], op: 'select', unico: false }); }
   select(_, o = {}) { this.head = !!o.head; return this; }
@@ -434,6 +434,14 @@ test('comentários: o Reels em Remotion dos dias da série Ano Pessoal 2027 vira
   const db2 = novoDb();
   db2.social_posts.push({ data: '2026-12-18', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'remotion', post_id: 'midia-1' });
   assert.equal((await comentaFeedPublicado(fakeSupabase(db2), '2026-12-24')).get('midia-1'), undefined);
+});
+
+test('comentários: o Reels "Respondendo comentário" publicado vira "comentario_data" pro bot (anjo + signo, nunca o número de vida)', async () => {
+  const db = novoDb();
+  db.social_posts.push({ data: '2026-11-30', rede: 'instagram', tipo: 'reels', status: 'ok', formato: 'comentario_data', post_id: 'midia-1' });
+  const { comentaFeedPublicado } = await import('../lib/socialServidor.js');
+  const mapa = await comentaFeedPublicado(fakeSupabase(db), '2026-12-01');
+  assert.equal(mapa.get('midia-1'), 'comentario_data');
 });
 
 test('comentários: respeita o limite por hora', async () => {
@@ -1340,6 +1348,91 @@ test('"Cada número quando…" (SOCIAL_REELS_NUMEROS_SITUACOES=on): só segunda,
     assert.equal(t.numerosSituacoes, undefined);
     assert.equal(t.interativo, 'numero');
   });
+});
+
+test('"Respondendo comentário" (SOCIAL_REELS_COMENTARIO=on): achou comentário de data completa no fim de semana → vira isso na segunda, formato "comentario_data", nunca TikTok; sem comentário, cai pra "Cada número quando…"; dedup só com a migração', async () => {
+  const SEGUNDA = '2026-11-30';
+  const ENV_COMENTARIO = { ...ENV_INTERATIVO, SOCIAL_REELS_NUMEROS_SITUACOES: 'on', SOCIAL_REELS_COMENTARIO: 'on', SOCIAL_AUTOMACAO: 'instagram,tiktok' };
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = { ...dbInterativo(), social_reels_comentario_usados: [] };
+    bancoAtual = db;
+    const sb = fakeSupabase(db);
+    comentarios = [{ id: 'com-1', text: 'Nasci 15/07/1990, seu site é incrível!', from: { id: 'user-1' } }];
+    const t = await trabalhoDoReels({ supabase: sb, data: SEGUNDA, baseUrl: BASE, segredo: 'segredo', chamar: iaNarrado() });
+    assert.deepEqual(t.comentario, { dia: 15, mes: 7 });
+    assert.equal(t.duracao, 12.5);
+    assert.equal(t.numerosSituacoes, undefined, 'comentário achado tem prioridade sobre "Cada número quando…"');
+    const pag = new URL(t.pagina);
+    assert.equal(pag.searchParams.get('n'), '6');
+    assert.equal(pag.searchParams.get('c'), '15-7');
+    assert.equal(db.social_reels_comentario_usados.length, 1, 'marcou o comentário como usado');
+
+    db.storage.reels.add(t.upload.caminho);
+    const pub = await publicarReelsDoArquivo({ supabase: sb, data: SEGUNDA, caminho: t.upload.caminho, comentario: t.comentario });
+    assert.ok(pub.ok);
+    const post = db.social_posts.find((p) => p.rede === 'instagram' && p.tipo === 'reels');
+    assert.equal(post.formato, 'comentario_data');
+    const c = chamadas.containers.find((x) => x.tipo === 'REELS');
+    assert.match(c.legenda, /Alguém comentou 15\/07/);
+    assert.match(c.legenda, /Comenta o seu dia e o seu mês/);
+    assert.ok(!c.legenda.includes('1990'), 'o ano do comentário original nunca aparece');
+    assert.equal(db.social_posts.some((p) => p.rede === 'tiktok' && p.tipo === 'reels'), false, 'nunca vai pro TikTok');
+  });
+  bancoAtual = null;
+
+  // o mesmo comentário já usado: não escolhe de novo (dedup, com a migração 0052)
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = { ...dbInterativo(), social_reels_comentario_usados: [{ comentario_id: 'com-1', usado_em: new Date().toISOString() }] };
+    comentarios = [{ id: 'com-1', text: 'Nasci 15/07/1990', from: { id: 'user-1' } }];
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.comentario, undefined);
+    assert.equal(t.numerosSituacoes, true, 'cai pra "Cada número quando…" sem comentário novo pra usar');
+  });
+
+  // sem comentário com data completa: cai pra "Cada número quando…"
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = { ...dbInterativo(), social_reels_comentario_usados: [] };
+    comentarios = [{ id: 'com-2', text: 'Amei o post!', from: { id: 'user-2' } }];
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.comentario, undefined);
+    assert.equal(t.numerosSituacoes, true);
+  });
+
+  // sem a migração 0052 (tabela ausente): a busca não trava, acha o
+  // comentário normalmente, só não dá pra deduplicar
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = dbInterativo(); // sem social_reels_comentario_usados — simula migração não rodada
+    comentarios = [{ id: 'com-5', text: 'Nasci 15/07/1990', from: { id: 'user-5' } }];
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.deepEqual(t.comentario, { dia: 15, mes: 7 });
+  });
+
+  // comentário ofensivo nunca é escolhido
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = { ...dbInterativo(), social_reels_comentario_usados: [] };
+    comentarios = [{ id: 'com-3', text: 'isso aqui é golpe, nasci 15/07/1990', from: { id: 'user-3' } }];
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.comentario, undefined);
+  });
+  comentarios = [];
+
+  // chave desligada: a segunda segue na cascata de sempre (sem comentário)
+  await comEnv(ENV_INTERATIVO, async () => {
+    const db = dbInterativo();
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado() });
+    assert.equal(t.comentario, undefined);
+    assert.equal(t.interativo, 'numero');
+  });
+
+  // falhou a captura lá no GitHub: &semcomentario=1 cai pro "Cada número quando…"/"numero" de sempre
+  await comEnv(ENV_COMENTARIO, async () => {
+    const db = { ...dbInterativo(), social_reels_comentario_usados: [] };
+    comentarios = [{ id: 'com-4', text: 'Nasci 15/07/1990', from: { id: 'user-4' } }];
+    const t = await trabalhoDoReels({ supabase: fakeSupabase(db), data: SEGUNDA, baseUrl: BASE, segredo: 's', chamar: iaNarrado(), semComentario: true });
+    assert.equal(t.comentario, undefined);
+    assert.equal(t.numerosSituacoes, true);
+  });
+  comentarios = [];
 });
 
 test('interativo: nos outros dias (e com a chave), o narrado; chave desligada = só o narrado do #158', async () => {
