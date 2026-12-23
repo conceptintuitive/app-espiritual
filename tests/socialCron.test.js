@@ -6,7 +6,7 @@
 // respondidos 1 vez (guardando só o id), geração da semana com revisão.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas, garantirLegendasTikTok, conteudoDaLinha } from '../lib/socialServidor.js';
+import { postarDia, reivindicar, avancarReels, responderComentarios, gerarSemana, garantirConteudoDoDia, tarefasDaHora, motorReels, trabalhoDoReels, publicarReelsDoArquivo, caminhoDoReels, temEscopoTikTok, conteudoParaArte, urlCapa, urlImagem, contadorDiretas, garantirLegendasTikTok, conteudoDaLinha, idsMapaVivoDoBanco } from '../lib/socialServidor.js';
 import { conferirAssinatura } from '../lib/social.js';
 import { gerarConteudoDoDia } from '../lib/socialIA.js';
 import { precisaRenovar, tokenInstagram, hashToken, modoInstagram, conferirContaInstagram, publicarNoInstagram } from '../lib/instagram.js';
@@ -20,7 +20,7 @@ const versaoServida = (db, data) => {
 };
 
 // ── Supabase falso (só o que a automação usa) ──────────────────────────────
-const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'], social_reels_remotion: ['data'], social_reels_comentario_usados: ['comentario_id'] };
+const CHAVES = { social_posts: ['data', 'rede', 'tipo'], social_series: ['serie'], social_tokens: ['rede'], social_conteudos: ['data'], social_respostas: ['comentario_id'], social_alertas: ['chave'], social_reels_narrados: ['data'], social_narracao_uso: [], social_reels_interativos: ['data'], social_reels_remotion: ['data'], social_reels_comentario_usados: ['comentario_id'], social_reels_mapa_vivo_perfis: ['analise_id'] };
 class Q {
   constructor(db, t) { Object.assign(this, { db, t, f: [], op: 'select', unico: false }); }
   select(_, o = {}) { this.head = !!o.head; return this; }
@@ -2161,4 +2161,15 @@ test('"Lua Cheia/Nova" nunca passa na frente das séries do Remotion: protegida 
     assert.equal(t.remotion, undefined);
     assert.equal(dbLivre[TABELA_REMOTION].length, 0, 'o Remotion nem é gerado quando a Lua vence o dia');
   });
+});
+
+test('idsMapaVivoDoBanco: [] com a tabela vazia ou sem a migração; devolve os ids gravados pela rota admin quando existem', async () => {
+  const dbVazio = { ...novoDb(), social_reels_mapa_vivo_perfis: [] };
+  assert.deepEqual(await idsMapaVivoDoBanco(fakeSupabase(dbVazio)), []);
+
+  const dbSemMigracao = { ...novoDb() }; // tabela nem existe (0054 não rodou)
+  assert.deepEqual(await idsMapaVivoDoBanco(fakeSupabase(dbSemMigracao)), []);
+
+  const dbComPerfis = { ...novoDb(), social_reels_mapa_vivo_perfis: [{ analise_id: 'id-1' }, { analise_id: 'id-2' }] };
+  assert.deepEqual(await idsMapaVivoDoBanco(fakeSupabase(dbComPerfis)), ['id-1', 'id-2']);
 });
