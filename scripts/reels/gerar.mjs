@@ -32,6 +32,12 @@
 // "POR DENTRO DO SEU MAPA" (SOCIAL_REELS_MAPA=on, domingo): o trabalho vem com
 // mapa: 'numero:7'|'signo:Câncer' e duracao: 15, sem narração (só a trilha).
 // Falhou aqui = pede &semmapa=1 (o formato de sempre do domingo).
+// "RESPONDENDO COMENTÁRIO" (SOCIAL_REELS_COMENTARIO=on, segunda condicional):
+// o trabalho vem com comentario: { dia, mes } e duracao: 12,5, sem narração
+// (só a trilha) — mesmo molde do mapa/numeros. Checado ANTES de
+// "Cada número quando…" porque, quando achado, ele TOMA o lugar dela nessa
+// segunda. Falhou aqui = pede &semcomentario=1 (cai pra "Cada número
+// quando…"/"numero" de sempre, nos blocos seguintes).
 // "CADA NÚMERO QUANDO…" (SOCIAL_REELS_NUMEROS_SITUACOES=on, segunda): o
 // trabalho vem com numerosSituacoes: true e duracao: 27, sem narração (só a
 // trilha) — mesmo molde do mapa. Falhou aqui = pede &semnumeros=1 (o "numero"
@@ -356,6 +362,21 @@ async function principal() {
         trabalho = t2;
       }
     }
+    if (trabalho.comentario) {
+      try {
+        await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
+        await montar({ pasta, trilha, saida, duracao: trabalho.duracao });
+        feito = 'comentario';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ "Respondendo comentário" falhou aqui (${err.message}); tentando "Cada número quando…"/"numero" de sempre`);
+        await limparQuadros(pasta);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semcomentario: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
     if (trabalho.numerosSituacoes) {
       try {
         await capturar(trabalho.pagina, pasta, { duracao: trabalho.duracao });
@@ -404,6 +425,7 @@ async function principal() {
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
       ...(feito === 'numerosSituacoes' && { numerosSituacoes: true }),
       ...(feito === 'lua' && { lua: true }),
+      ...(feito === 'comentario' && { comentario: trabalho.comentario }),
       ...tiktok,
     };
     const r = await api('/api/social/reels/publicar', { method: 'POST', body });

@@ -369,7 +369,9 @@ with esperado(migracao, tipo, tabela, item) as (
   ('0051_indicacao', 'coluna', 'analises', 'indicado_por'),
   ('0051_indicacao', 'coluna', 'analises', 'indicacao_recompensa_em'),
   ('0051_indicacao', 'coluna', 'analises', 'indicacao_email_em'),
-  ('0051_indicacao', 'indice', 'analises', 'idx_analises_indicado_por')
+  ('0051_indicacao', 'indice', 'analises', 'idx_analises_indicado_por'),
+  -- 0052
+  ('0052_reels_comentario_usados', 'tabela', 'social_reels_comentario_usados', null)
 ),
 conferido as (
   select e.*,

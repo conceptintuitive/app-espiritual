@@ -25,6 +25,11 @@
 //   n=5:   o Reels "Lua Cheia/Nova" (ReelsLua, lib/reelsLua.js), 14s sem voz.
 //          Sem parâmetro de item: a fase, o signo e o elemento especial saem
 //          só da data (astronomia real), sem banco.
+//   n=6:   o Reels "Respondendo comentário" (ReelsComentario,
+//          lib/reelsComentario.js), 12,5s sem voz. &c=<dia>-<mes> (assinado
+//          no campo `visual`): o { dia, mes } já veio de um comentário real
+//          achado em trabalhoDoReels (nunca o texto/usuário/ano original) —
+//          o roteiro sai inteiro daqui, sem banco.
 import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { conferirAssinatura, dataValida, caminhoImagem } from '@/lib/social';
@@ -34,9 +39,11 @@ import ReelsInterativo from './ReelsInterativo';
 import ReelsMapa from './ReelsMapa';
 import ReelsNumerosSituacoes from './ReelsNumerosSituacoes';
 import ReelsLua from './ReelsLua';
+import ReelsComentario from './ReelsComentario';
 import { roteiroMapa, itemDoCodigo } from '@/lib/reelsMapa';
 import { roteiroNumerosSituacoes } from '@/lib/reelsNumerosSituacoes';
 import { roteiroLua } from '@/lib/reelsLua';
+import { roteiroComentario } from '@/lib/reelsComentario';
 import { deslocarLinhaCarta1909 } from '@/lib/reelsInterativo';
 
 export const dynamic = 'force-dynamic';
@@ -92,10 +99,11 @@ export default async function Pagina({ params, searchParams }) {
   const mapa = sp.n === '3';
   const numeros = sp.n === '4';
   const lua = sp.n === '5';
+  const comentario = sp.n === '6';
   const tarot1909 = interativo && sp.v1909 === '1';
   const segredo = process.env.CRON_SECRET;
-  const formato = mapa ? 'reels-mapa' : numeros ? 'reels-numeros' : lua ? 'reels-lua' : interativo ? 'reels-interativo' : narrado ? 'reels-narrado' : 'reels';
-  const visual = mapa ? String(sp.m || '') : tarot1909 ? '1909' : '';
+  const formato = mapa ? 'reels-mapa' : numeros ? 'reels-numeros' : lua ? 'reels-lua' : comentario ? 'reels-comentario' : interativo ? 'reels-interativo' : narrado ? 'reels-narrado' : 'reels';
+  const visual = mapa ? String(sp.m || '') : tarot1909 ? '1909' : comentario ? String(sp.c || '') : '';
   if (!dataValida(data) || v == null || !conferirAssinatura({ data, formato, indice, v, visual, t: sp.t }, segredo)) notFound();
 
   const img = (f) => caminhoImagem({ data, formato: f, indice, v }, segredo);
@@ -110,6 +118,14 @@ export default async function Pagina({ params, searchParams }) {
     const roteiro = roteiroLua(data);
     if (!roteiro) notFound();
     return <ReelsLua ceu={img('ceu')} roteiro={roteiro} captura={captura} dataRotulo={rotuloDaData(data)} />;
+  }
+  if (comentario) {
+    const m = /^(\d{1,2})-(\d{1,2})$/.exec(visual);
+    if (!m) notFound();
+    const dia = Number(m[1]);
+    const mes = Number(m[2]);
+    if (!(dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12)) notFound();
+    return <ReelsComentario ceu={img('ceu')} roteiro={roteiroComentario(dia, mes)} captura={captura} dataRotulo={rotuloDaData(data)} />;
   }
   if (interativo) return <ReelsInterativo ceu={img('ceu')} dados={captura ? null : await interativoGuardado(data, { tarot1909 })} captura={captura} dataRotulo={rotuloDaData(data)} tarot1909={tarot1909} />;
   if (narrado) return <ReelsNarrado ceu={img('ceu')} narracao={captura ? null : await narracaoGuardada(data)} captura={captura} />;

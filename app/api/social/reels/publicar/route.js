@@ -13,6 +13,11 @@
 // a legenda é a da situação da semana. Nunca vai pro TikTok.
 // lua: true = o vídeo é "Lua Cheia/Nova" (lib/reelsLua.js); a legenda é a do
 // roteiro do dia (astronomia real). Nunca vai pro TikTok.
+// comentario: { dia, mes } = o vídeo é "Respondendo comentário"
+// (lib/reelsComentario.js); a legenda pede o dia/mês e o Reels fica marcado
+// pro bot responder com o anjo da guarda + o signo (comentaFeed
+// 'comentario_data'). Nunca o texto/usuário/ano do comentário original.
+// Nunca vai pro TikTok.
 // O workflow do GitHub subiu o MP4 no bucket: cria o Reels no Instagram com a
 // URL pública do vídeo (share_to_feed). Responde assim que o Instagram aceita
 // o vídeo; a publicação, que sai quando o Instagram termina de processar, é
@@ -43,6 +48,7 @@ export async function POST(request) {
       supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, remotion: body.remotion === true,
       interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null,
       numerosSituacoes: body.numerosSituacoes === true, lua: body.lua === true,
+      comentario: body.comentario && Number.isInteger(body.comentario.dia) && Number.isInteger(body.comentario.mes) ? body.comentario : null,
       caminhoTikTok: typeof body.caminhoTikTok === 'string' ? body.caminhoTikTok : null, semTikTok: body.semTikTok === true,
     });
     if (r.ok) after(() => avancarReels({ supabase, esperarMs: 240000 }).catch((e) => console.error('❌ reels/avançar:', e.message)));
