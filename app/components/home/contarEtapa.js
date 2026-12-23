@@ -3,8 +3,15 @@
 // rótulo da campanha (o da URL desta visita; sem ele, o que ficou no aparelho
 // em ic_atrib, último clique). 1x por etapa na aba.
 // Sem import nenhum de propósito: entra no pacote da home (página dos anúncios).
+// Exceção: lib/gravacaoMapaVivo.js (1 função, sem import nenhum dela mesma) —
+// a gravação do Reels "Mapa ao vivo" (?gravacao=1) não deve contar etapa.
+// Caminho relativo (não `@/`) de propósito: este arquivo é importado direto
+// por node --test (sem o resolvedor de alias do Next), ver tests/gravacaoMapaVivo.test.js.
+
+import { emModoGravacao } from '../../../lib/gravacaoMapaVivo.js';
 
 export function contarEtapa(etapa) {
+  if (emModoGravacao()) return;
   try {
     const ss = window.sessionStorage;
     let sessao = ss.getItem('ic_quiz_sessao');

@@ -23,6 +23,7 @@ import { intencaoPresenteAtiva, limparIntencaoPresente } from '@/lib/presenteNat
 import { reveillonAtivo } from '@/lib/reveillon2027';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
+import { emModoGravacao } from '@/lib/gravacaoMapaVivo';
 import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
 import { ROTULO_CTA, NO_MAPA_GRATIS, noManual, SEU_DIA, faqsDaHome, FAQ_SUB, CTA_FINAL, textoMapasHome } from '@/lib/homeTextos';
 import h from './home.module.css';
@@ -117,6 +118,9 @@ function QuizOverlay({ onClose }) {
   // goNext, retorno via goBack) — cobre as 4 etapas pra dar visibilidade de
   // onde o funil está perdendo gente.
   useEffect(() => {
+    // Gravação do Reels "Mapa ao vivo" (?gravacao=1, lib/gravacaoMapaVivo.js):
+    // digita nas 4 etapas de verdade, mas não deve sujar GA4/funil.
+    if (emModoGravacao()) return;
     try {
       window?.gtag?.('event', 'quiz_step_view', {
         event_category: 'quiz',
@@ -174,7 +178,9 @@ function QuizOverlay({ onClose }) {
     };
 
     try {
-      try { window?.gtag?.('event', 'lead_submit', { event_category: 'lead', event_label: 'quiz_overlay', seu_dia: querSeuDia }); } catch {}
+      // Nunca alcançado pela gravação do Mapa ao vivo (ela não envia a etapa
+      // 4), mas o guarda-chuva fica por consistência — ver emModoGravacao().
+      if (!emModoGravacao()) try { window?.gtag?.('event', 'lead_submit', { event_category: 'lead', event_label: 'quiz_overlay', seu_dia: querSeuDia }); } catch {}
 
       const res = await fetch('/api/gerar-analise', {
         method: 'POST',
@@ -195,7 +201,7 @@ function QuizOverlay({ onClose }) {
       if (data?.id) {
         // Lead do Pixel só com a análise criada e com o mesmo id do Lead da
         // Conversions API (lib/meta.js: "lead-<id>"): a Meta junta os dois.
-        try { window?.fbq?.('track', 'Lead', {}, { eventID: `lead-${data.id}` }); } catch {}
+        if (!emModoGravacao()) try { window?.fbq?.('track', 'Lead', {}, { eventID: `lead-${data.id}` }); } catch {}
         contarEtapa(5); // concluiu (contador anônimo)
         // O /resultado troca "Receber meu dia às 7h" por "já está chegando".
         if (querSeuDia) { try { window.localStorage.setItem(`ic_sd_quiz_${data.id}`, '1'); } catch {} }
@@ -549,7 +555,7 @@ export default function Home() {
         {/* Faixa temporária do Réveillon (dez/2026–jan/2027): some sozinha
             depois do corte (reveillonAtivo, lib/reveillon2027.js), sem deploy. */}
         {reveillonAtivo() && (
-          <a href="/cor-do-reveillon-2027" className={h.faixaReveillon} onClick={() => { try { window?.gtag?.('event', 'reveillon_faixa_clique'); } catch {} }}>
+          <a href="/cor-do-reveillon-2027" className={h.faixaReveillon} onClick={() => { if (!emModoGravacao()) try { window?.gtag?.('event', 'reveillon_faixa_clique'); } catch {} }}>
             Qual a sua cor pra virada de 2027? Calcule em 10 segundos →
           </a>
         )}

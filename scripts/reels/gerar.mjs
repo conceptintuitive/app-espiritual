@@ -255,7 +255,9 @@ async function gravarMapaVivo(trabalho, { pasta, trilha, saida }) {
     await p.addInitScript(() => { try { localStorage.setItem('ic_consent', 'nao'); } catch { /* */ } });
     const inicio = Date.now();
 
-    await p.goto(`${m.siteUrl}/?quiz=1`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // ?gravacao=1: o site não conta isso como visita/funil real (contarEtapa,
+    // GA4; ver lib/gravacaoMapaVivo.js). m.resultadoUrl já vem com o parâmetro.
+    await p.goto(`${m.siteUrl}/?quiz=1&gravacao=1`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     // Etapa 1 — área travada: clica o botão cujo texto bate com o objetivo do perfil.
     await p.getByRole('button', { name: m.area || 'Autoconhecimento', exact: true }).click({ timeout: 20000 });
     // Etapa 2 — padrão: não é gravado em lugar nenhum, qualquer opção serve pro visual.

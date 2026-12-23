@@ -51,6 +51,7 @@ import { linkIndicacao } from '@/lib/indicacao';
 import { textoMapasFeitos } from '@/lib/mapasFeitos';
 import { coletarAtribuicao } from '@/app/components/CapturaAtribuicao';
 import { contarEtapa } from '@/app/components/home/contarEtapa';
+import { emModoGravacao } from '@/lib/gravacaoMapaVivo';
 import { INSTAGRAM_URL, INSTAGRAM_HANDLE } from '@/lib/instagramPublico';
 import r from './resultado.module.css';
 
@@ -218,7 +219,9 @@ export default function ResultadoPage() {
         if (!data) throw new Error('Resultado não encontrado');
         if (!mounted) return;
         setAnalise(data);
-        try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
+        // Gravação do Reels "Mapa ao vivo" (?gravacao=1): abre esta página de
+        // verdade todo domingo, mas não deve contar como visita no GA4/funil.
+        if (!emModoGravacao()) try { window?.gtag?.('event', 'visualizou_resultado', { event_category: 'engagement', value: 1 }); } catch {}
         try { window.localStorage.setItem('ic_ultima_analise_id', id); } catch {}
         salvarSeForMeu(dadosDaAnalise(data));
       } catch (e) {
@@ -420,6 +423,9 @@ export default function ResultadoPage() {
   const funilRef = useRef({ leitura: false, oferta: false });
   useEffect(() => {
     if (!analise) return;
+    // Gravação do Reels "Mapa ao vivo" (?gravacao=1): não monta os observers
+    // deste funil, pra nunca contar leitura/oferta vista.
+    if (emModoGravacao()) return;
     const obs = [];
     const fim = fimLeituraRef.current;
     if (fim && !funilRef.current.leitura) {
@@ -485,6 +491,8 @@ export default function ResultadoPage() {
   const firedDepthRef = useRef(new Set());
   useEffect(() => {
     if (!analise) return;
+    // Gravação do Reels "Mapa ao vivo" (?gravacao=1): sem listener de scroll.
+    if (emModoGravacao()) return;
     let ticking = false;
     const onScroll = () => {
       if (ticking) return;
@@ -545,7 +553,7 @@ export default function ResultadoPage() {
 
   // compra
   const handleShareWhatsapp = () => {
-    try { window?.gtag?.('event', 'compartilhar_whatsapp', { event_category: 'engagement' }); } catch {}
+    if (!emModoGravacao()) try { window?.gtag?.('event', 'compartilhar_whatsapp', { event_category: 'engagement' }); } catch {}
     const shareUrl = `${window.location.origin}/?utm_source=whatsapp_share&utm_medium=referral`;
     const text = `Acabei de fazer meu mapa (numerologia + astrologia) e o resultado foi certeiro ✨🔮 Faz o seu grátis aqui: ${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
@@ -554,14 +562,14 @@ export default function ResultadoPage() {
   // Indicação (lib/indicacao.js, atrás da flag INDICACAO): quando alguém faz
   // o próprio mapa por este link, você ganha o Manual por R$17 por 7 dias.
   const handleShareIndicacao = () => {
-    try { window?.gtag?.('event', 'indicacao_compartilhar', { event_category: 'engagement' }); } catch {}
+    if (!emModoGravacao()) try { window?.gtag?.('event', 'indicacao_compartilhar', { event_category: 'engagement' }); } catch {}
     const shareUrl = linkIndicacao(window.location.origin, id);
     const text = `Acabei de fazer meu mapa (numerologia + astrologia) na Intuitive Concept. Faz o seu grátis aqui: ${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopiarLinkIndicacao = async () => {
-    try { window?.gtag?.('event', 'indicacao_copiar_link', { event_category: 'engagement' }); } catch {}
+    if (!emModoGravacao()) try { window?.gtag?.('event', 'indicacao_copiar_link', { event_category: 'engagement' }); } catch {}
     const link = linkIndicacao(window.location.origin, id);
     try {
       await navigator.clipboard.writeText(link);
@@ -586,8 +594,10 @@ export default function ResultadoPage() {
     // precoAtual já é a fonte de verdade (lib/preco.js) usada no botão/CTA.
     const valorTotal = precoAtual;
     try {
-      try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', metodo: 'cartao', value: valorTotal, currency: 'BRL' }); } catch {}
-      try { window?.fbq?.('track', 'InitiateCheckout', { value: valorTotal, currency: 'BRL' }); } catch {}
+      if (!emModoGravacao()) {
+        try { window?.gtag?.('event', 'clique_comprar', { event_category: 'conversion', metodo: 'cartao', value: valorTotal, currency: 'BRL' }); } catch {}
+        try { window?.fbq?.('track', 'InitiateCheckout', { value: valorTotal, currency: 'BRL' }); } catch {}
+      }
       contarEtapa(7); // clicou em comprar (funil do quiz, migração 0039)
       const response = await fetch('/api/criar-checkout-mp', {
         method: 'POST',
@@ -624,7 +634,7 @@ export default function ResultadoPage() {
       // mp_preference_id no banco — sem acesso a log de produção, esse evento
       // é o único jeito de ver a mensagem de erro real na próxima vez que
       // isso acontecer.
-      try { window?.gtag?.('event', 'erro_checkout', { event_category: 'error', erro: String(e?.message || e).slice(0, 100) }); } catch {}
+      if (!emModoGravacao()) try { window?.gtag?.('event', 'erro_checkout', { event_category: 'error', erro: String(e?.message || e).slice(0, 100) }); } catch {}
       alert(e?.message || 'Erro. Tente novamente.');
     } finally { setProcessando(false); }
   };
