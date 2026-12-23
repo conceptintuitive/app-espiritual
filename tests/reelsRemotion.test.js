@@ -318,7 +318,7 @@ test('roteiroSignoNumeroDoDia: percorre os 108 pares inteiros antes de repetir, 
   assert.deepEqual([...ctaTipos].sort(), ['comenta', 'manda', 'salva']);
 });
 
-test('conselhoCorrigido: a correção da Bianca (liberdade×construir, sem "não uma prisão") e os 3 travessões de TENSOES saem sem travessão neste formato, sem editar lib/mapaSintese.js', () => {
+test('os 108 pares do Signo × Número nunca têm travessão nem "não uma prisão" (a correção da Bianca está na fonte, lib/mapaSintese.js)', () => {
   const semPrisao = RR.PARES_SIGNO_NUMERO.find(({ signo, numero }) => {
     const cta = RR.ctaSignoNumero(0, signo, numero);
     return RR.conteudoSignoNumero(signo, numero, cta).frases.some((f) => f.includes('equilíbrio está em construir'));
@@ -333,9 +333,10 @@ test('conselhoCorrigido: a correção da Bianca (liberdade×construir, sem "não
       assert.doesNotMatch(f, /[—–]/, `${signo}+${numero}: "${f}"`);
     }
   }
-  // a tabela compartilhada (lib/mapaSintese.js) continua como estava — este PR não mexe nela
+  // a tabela compartilhada (lib/mapaSintese.js) foi corrigida na fonte: /resultado e o Manual usam o texto certo também
   const par = TENSOES_MAPA.find((t) => (t.a === 'liberdade' && t.b === 'construir') || (t.a === 'construir' && t.b === 'liberdade'));
-  assert.match(par.conselho, /não uma prisão/, 'a tabela de /resultado e do Manual não mudou — fica pra Bianca decidir separadamente');
+  assert.doesNotMatch(par.conselho, /não uma prisão/, 'a tabela de /resultado e do Manual foi corrigida na fonte');
+  assert.doesNotMatch(par.conselho, /[—–]/);
 });
 
 test('roteiro do anjo pede "o dia e o mês" (não "a sua data completa"): o bot responde sem o ano, animal chinês continua pedindo a data completa', () => {
