@@ -9,6 +9,8 @@
 // o comentário e o Reels fica marcado pro bot responder "1/2/3" e "1–9".
 // mapa: 'numero:7'|'signo:Câncer' = o vídeo é o "Por dentro do seu mapa"; a
 // legenda é a do formato (lib/reelsMapa.js), com a contagem real de mapas.
+// mapaVivo: '<uuid>' = o vídeo é o "Mapa ao vivo" (lib/reelsMapaVivo.js,
+// gravação real do site); legenda fixa, sem bot. Nunca vai pro TikTok.
 // numerosSituacoes: true = o vídeo é "Cada número quando…" (lib/reelsNumerosSituacoes.js);
 // a legenda é a da situação da semana. Nunca vai pro TikTok.
 // lua: true = o vídeo é "Lua Cheia/Nova" (lib/reelsLua.js); a legenda é a do
@@ -47,6 +49,7 @@ export async function POST(request) {
     const r = await publicarReelsDoArquivo({
       supabase, data: body.data, caminho: body.caminho, narrado: body.narrado === true, remotion: body.remotion === true,
       interativo: typeof body.interativo === 'string' ? body.interativo : null, mapa: typeof body.mapa === 'string' ? body.mapa : null,
+      mapaVivo: typeof body.mapaVivo === 'string' ? body.mapaVivo : null,
       numerosSituacoes: body.numerosSituacoes === true, lua: body.lua === true,
       comentario: body.comentario && Number.isInteger(body.comentario.dia) && Number.isInteger(body.comentario.mes) ? body.comentario : null,
       caminhoTikTok: typeof body.caminhoTikTok === 'string' ? body.caminhoTikTok : null, semTikTok: body.semTikTok === true,

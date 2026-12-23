@@ -49,6 +49,13 @@
 // (&semlua=1) pode cair em qualquer um desses formatos, que então são
 // alcançados normalmente nos blocos seguintes. Falhou aqui = pede &semlua=1
 // (o formato de sempre do dia).
+// "MAPA AO VIVO" (SOCIAL_REELS_MAPA_VIVO=on, domingo, antes do "mapa" acima):
+// o trabalho vem com mapaVivo: { id, nome, dataISO, cidade, area, resultadoUrl,
+// siteUrl, narracao }. Diferente de todo o resto: não captura quadro a
+// quadro, GRAVA DE VERDADE o site rodando (gravarMapaVivo, Playwright
+// recordVideo) com 1 dos 8 perfis fixos (setup manual, 1x:
+// scripts/reels/gerar-perfis-mapa-vivo.mjs). Falhou aqui = pede
+// &semmapavivo=1 (cai pro "mapa" desenhado de sempre, no bloco acima).
 // REMOTION (SOCIAL_REELS_REMOTION=on, Fase 2): o trabalho vem com remotion:
 // { palavras, cenas, destaques, voz } e o vídeo sai do projeto video/
 // (`remotion render` + loudnorm -14 LUFS). Falhou aqui = pede &semremotion=1.
@@ -202,6 +209,134 @@ async function fazerNarrado(trabalho, { pasta, trilha, saida }) {
 }
 
 /**
+ * "Mapa ao vivo" (SOCIAL_REELS_MAPA_VIVO=on, domingo): diferente de todo o
+ * resto do Reels — não há página própria capturada quadro a quadro, é uma
+ * GRAVAÇÃO DE VERDADE do site rodando (Playwright `recordVideo` por
+ * contexto, que grava um .webm da sessão inteira). Passos: abre o site em
+ * modo celular (`?quiz=1`, abre o quiz direto, ver CLAUDE.md), digita nas
+ * etapas 1 a 4 com os dados do perfil (`trabalho.mapaVivo`) — etapa 4 NUNCA é
+ * enviada de verdade (não clica "Ver meu mapa agora"): em vez disso navega
+ * direto pro `/resultado/<id>` já existente, pra nunca criar uma 9ª análise.
+ * Isso é uma decisão de design, não um pedido explícito da Bianca — sem ela,
+ * cada gravação criaria uma linha nova em vez de reaproveitar as 8 fixas.
+ * Depois fecha o contexto (o .webm fica pronto) e o ffmpeg: escala/corta pra
+ * 1080x1920, queima 4 legendas (drawtext com `textfile`, pra não precisar
+ * escapar acento/pontuação na linha de comando) nas janelas aproximadas do
+ * roteiro (abre/quiz/resultado/fecho, proporcionais à duração REAL da
+ * gravação — não é sincronismo palavra a palavra como o resto do Reels,
+ * porque o vídeo não tem uma duração alvo fixa) e mistura a narração (se
+ * `trabalho.mapaVivo.narracao` vier preenchida — o site já tenta gerar e
+ * cachear no Storage com nome fixo; sem ELEVENLABS_API_KEY lá, vem null e o
+ * vídeo sai mudo, só com a trilha) + a trilha em volume baixo.
+ *
+ * NUNCA TESTADO contra o site de verdade (este ambiente não tem Supabase nem
+ * um Next rodando com dados reais) — os seletores (#quiz-data, #quiz-nome…)
+ * vêm de ler app/page.js, mas a navegação/timing real pode precisar de
+ * ajuste fino na primeira gravação de verdade.
+ */
+async function gravarMapaVivo(trabalho, { pasta, trilha, saida }) {
+  const m = trabalho.mapaVivo;
+  const videoDir = join(pasta, 'webm');
+  await mkdir(videoDir, { recursive: true });
+  const navegador = await chromium.launch();
+  let duracaoReal = 0;
+  let webmPath = null;
+  try {
+    const contexto = await navegador.newContext({
+      viewport: { width: 412, height: 915 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+      recordVideo: { dir: videoDir, size: { width: 1080, height: 1920 } },
+    });
+    if (BYPASS_VERCEL) await contexto.setExtraHTTPHeaders(headersBypass());
+    const p = await contexto.newPage();
+    await p.addInitScript(() => { try { localStorage.setItem('ic_consent', 'nao'); } catch { /* */ } });
+    const inicio = Date.now();
+
+    await p.goto(`${m.siteUrl}/?quiz=1`, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // Etapa 1 — área travada: clica o botão cujo texto bate com o objetivo do perfil.
+    await p.getByRole('button', { name: m.area || 'Autoconhecimento', exact: true }).click({ timeout: 20000 });
+    // Etapa 2 — padrão: não é gravado em lugar nenhum, qualquer opção serve pro visual.
+    await p.getByRole('button', { name: 'Às vezes', exact: true }).click({ timeout: 10000 });
+    // Etapa 3 — nascimento: data de verdade do perfil; cidade como texto livre
+    // (sem esperar o autocomplete, que depende de rede); "não sei a hora" pra
+    // não precisar digitar num <input type="time"> — simplificação igual
+    // pros 8 perfis, mesmo os que têm hora salva no banco.
+    if (m.dataISO) await p.locator('#quiz-data').fill(m.dataISO);
+    if (m.cidade) await p.locator('#quiz-cidade').fill(m.cidade);
+    await p.getByText('Não sei minha hora de nascimento').click({ timeout: 10000 });
+    await p.getByRole('button', { name: 'Continuar →' }).click({ timeout: 10000 });
+    // Etapa 4 — nome/e-mail: só digitado pro visual, NUNCA enviado (ver o
+    // comentário da função) — por isso usa um e-mail de exemplo, não o real
+    // do perfil salvo, que também não é enviado a lugar nenhum.
+    if (m.nome) await p.locator('#quiz-nome').fill(m.nome);
+    await p.locator('#quiz-email').fill('visitante@exemplo.com');
+    await p.waitForTimeout(900);
+    // Corte: em vez de enviar o formulário, vai direto pro resultado já
+    // existente desse id (nunca cria uma análise nova).
+    await p.goto(m.resultadoUrl, { waitUntil: 'networkidle', timeout: 60000 });
+    await p.waitForTimeout(5200);
+    duracaoReal = (Date.now() - inicio) / 1000;
+    await contexto.close();
+    const arquivos = await readdir(videoDir);
+    webmPath = join(videoDir, arquivos.find((f) => f.endsWith('.webm')));
+  } finally {
+    await navegador.close();
+  }
+  if (!webmPath) throw new Error('Mapa ao vivo: o Playwright não gravou nenhum .webm');
+  log(`Mapa ao vivo: gravação real de ${duracaoReal.toFixed(1)}s`);
+
+  // 4 legendas nas janelas proporcionais da duração real (abre/quiz/resultado/fecho)
+  const roteiro = [
+    { texto: 'Isso aqui é alguém fazendo o próprio mapa, agora, no site de verdade.', de: 0, ate: 0.18 },
+    { texto: 'O quiz leva menos de um minuto.', de: 0.18, ate: 0.55 },
+    { texto: 'O mapa sai na hora: os 5 sistemas cruzados e onde eles concordam.', de: 0.55, ate: 0.85 },
+    { texto: 'Faz o seu, é grátis: link na bio.', de: 0.85, ate: 1 },
+  ];
+  const legendasDir = join(pasta, 'legendas');
+  await mkdir(legendasDir, { recursive: true });
+  const drawtexts = [];
+  for (const [i, parte] of roteiro.entries()) {
+    const arq = join(legendasDir, `l${i}.txt`);
+    await writeFile(arq, parte.texto, 'utf8');
+    const ini = (duracaoReal * parte.de).toFixed(2);
+    const fim = (duracaoReal * parte.ate).toFixed(2);
+    drawtexts.push(`drawtext=textfile='${arq}':fontcolor=white:fontsize=46:box=1:boxcolor=black@0.55:boxborderw=24:x=(w-text_w)/2:y=h-360:line_spacing=10:enable='between(t,${ini},${fim})'`);
+  }
+  // etiqueta "PERFIL FICTÍCIO DE EXEMPLO" do início da digitação até o fim do resultado
+  const etiquetaArq = join(legendasDir, 'etiqueta.txt');
+  await writeFile(etiquetaArq, 'PERFIL FICTÍCIO DE EXEMPLO', 'utf8');
+  drawtexts.push(`drawtext=textfile='${etiquetaArq}':fontcolor=0xF2C77B:fontsize=26:x=(w-text_w)/2:y=90:enable='between(t,0,${(duracaoReal * 0.85).toFixed(2)})'`);
+
+  let narracaoPath = null;
+  if (m.narracao?.audio) {
+    narracaoPath = join(pasta, 'narracao-mapa-vivo.mp3');
+    await baixar(m.narracao.audio, narracaoPath);
+  }
+  const videoFiltros = `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,${drawtexts.join(',')}`;
+  const args = ['-y', '-i', webmPath];
+  if (narracaoPath) args.push('-i', narracaoPath);
+  if (trilha) args.push('-i', trilha);
+  args.push('-vf', videoFiltros);
+  if (narracaoPath && trilha) {
+    args.push('-filter_complex', '[2:a]volume=0.12[tr];[1:a][tr]amix=inputs=2:duration=first:dropout_transition=0[a]', '-map', '0:v', '-map', '[a]');
+  } else if (narracaoPath) {
+    args.push('-map', '0:v', '-map', '1:a');
+  } else if (trilha) {
+    args.push('-filter_complex', '[1:a]volume=0.5[a]', '-map', '0:v', '-map', '[a]');
+  } else {
+    args.push('-map', '0:v', '-an');
+  }
+  args.push('-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-movflags', '+faststart', '-t', duracaoReal.toFixed(2), saida);
+  await ffmpeg(args);
+  const { size } = await stat(saida);
+  log(`Mapa ao vivo: MP4 pronto (${(size / 1024 / 1024).toFixed(1)} MB)`);
+  return duracaoReal;
+}
+
+/**
  * Reels em Remotion (Fase 2, SOCIAL_REELS_REMOTION=on): o trabalho traz as
  * props do vídeo (palavras com o tempo da voz, cenas, destaques) e a URL da
  * voz. Monta video/public/run (voz, trilha, céu do dia), roda o `remotion
@@ -300,7 +435,7 @@ async function principal() {
     let trabalho = await api(`/api/social/reels/trabalho${q.size ? `?${q}` : ''}`);
     if (trabalho.pular) { log(`nada a fazer: ${trabalho.pular}`); return; }
     if (trabalho.aviso) log(`aviso: ${trabalho.aviso}`);
-    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.numerosSituacoes ? `"Cada número quando…", ${t.duracao}s` : t.lua ? `"Lua Cheia/Nova", ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
+    const tipo = (t) => (t.remotion ? `Remotion, ${t.duracao.toFixed(1)}s` : t.mapaVivo ? '"Mapa ao vivo" (gravação real)' : t.mapa ? `"Por dentro do seu mapa" (${t.mapa}), ${t.duracao}s` : t.numerosSituacoes ? `"Cada número quando…", ${t.duracao}s` : t.lua ? `"Lua Cheia/Nova", ${t.duracao}s` : t.interativo ? `interativo "${t.interativo}", ${t.duracao.toFixed(1)}s` : t.narrado ? `narrado, ${t.duracao.toFixed(1)}s` : 'card de 9s');
     log(`Reels de ${trabalho.data} (${tipo(trabalho)})${trabalho.previa ? ' · PRÉVIA, não publica' : ''}`);
 
     let trilha = null;
@@ -342,6 +477,19 @@ async function principal() {
         if (trabalho.previa) throw err;
         log(`⚠️ Remotion falhou aqui (${err.message}); tentando o formato de sempre do dia`);
         const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semremotion: '1' })}`);
+        if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
+        if (t2.aviso) log(`aviso: ${t2.aviso}`);
+        trabalho = t2;
+      }
+    }
+    if (trabalho.mapaVivo) {
+      try {
+        trabalho.duracao = await gravarMapaVivo(trabalho, { pasta, trilha, saida });
+        feito = 'mapaVivo';
+      } catch (err) {
+        if (trabalho.previa) throw err;
+        log(`⚠️ "Mapa ao vivo" falhou aqui (${err.message}); tentando o "Por dentro do seu mapa" desenhado`);
+        const t2 = await api(`/api/social/reels/trabalho?${new URLSearchParams({ data: trabalho.data, semmapavivo: '1' })}`);
         if (t2.pular) { log(`nada a fazer: ${t2.pular}`); return; }
         if (t2.aviso) log(`aviso: ${t2.aviso}`);
         trabalho = t2;
@@ -423,6 +571,7 @@ async function principal() {
       ...(feito === 'remotion' && { remotion: true }),
       ...(feito === 'interativo' && { interativo: trabalho.interativo }),
       ...(feito === 'mapa' && { mapa: trabalho.mapa }),
+      ...(feito === 'mapaVivo' && { mapaVivo: trabalho.mapaVivo.id }),
       ...(feito === 'numerosSituacoes' && { numerosSituacoes: true }),
       ...(feito === 'lua' && { lua: true }),
       ...(feito === 'comentario' && { comentario: trabalho.comentario }),
