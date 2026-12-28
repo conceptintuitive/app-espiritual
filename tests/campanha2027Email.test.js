@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
+  DATA_INICIO_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
   campanhaAtiva, reveillonRecente, combinarCandidatos, orcamentoDoDia, planoDeEnvio,
   linkManual, montarEmailComece2027, problemasDeMarca, contarReveillonHoje,
-  GANCHO_MES, LIGACAO_MANUAL, aindaNaJanelaCampanha2027, precoManualComCampanha2027,
+  GANCHO_MES, LIGACAO_MANUAL, MES_NOME, aindaNaJanelaCampanha2027, precoManualComCampanha2027,
   buscarCampanha2027EmailEm, precoManualComCampanha2027PorId,
 } from '../lib/campanha2027Email.js';
 import { ANOS_PESSOAIS } from '../lib/reveillon2027.js';
@@ -13,12 +13,12 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '../lib/preco.js';
 
 const MESES_PESSOAIS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33];
 
-test('campanhaAtiva: só entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA, inclusive', () => {
+test('campanhaAtiva: a partir de DATA_INICIO_CAMPANHA, sem teto — só para quando a base acabar (dez/2026, sem data de fim fixa)', () => {
   assert.equal(campanhaAtiva('2026-12-25'), false); // antes de começar
   assert.equal(campanhaAtiva(DATA_INICIO_CAMPANHA), true);
   assert.equal(campanhaAtiva('2027-01-10'), true);
-  assert.equal(campanhaAtiva(DATA_FIM_CAMPANHA), true);
-  assert.equal(campanhaAtiva('2027-01-21'), false); // depois de parar
+  assert.equal(campanhaAtiva('2027-01-21'), true); // passou da antiga data de fim (20/01) e continua ativa
+  assert.equal(campanhaAtiva('2027-06-01'), true); // bem no futuro, ainda ativa (quem para é a base, não uma data)
 });
 
 test('campanhaAtiva: se sobrepõe de propósito aos últimos dias do Réveillon (2026-12-03 a 2026-12-30) — nesses dias o Réveillon tem prioridade na cota (orcamentoDoDia)', () => {
@@ -70,6 +70,44 @@ test('combinarCandidatos: 1 linha por e-mail (case-insensitive), mais recente pr
   assert.equal(lista.length, 2);
   assert.equal(lista[0].email, 'bia@x.com');
   assert.equal(lista[1].email, 'ana@x.com');
+});
+
+// ── Ordem por intenção de compra (dez/2026, pedido da Bianca) ───────────────
+// Quem já gerou Pix em algum momento (`pix_gerado_em`, migração 0047) vai
+// primeiro, mesmo com `created_at` mais antigo — "clicou em comprar" (etapa 7
+// do quiz_etapas) não entra aqui, de propósito: aquela tabela é anônima, sem
+// e-mail, não dá pra ligar a ninguém (ver o comentário de combinarCandidatos).
+test('combinarCandidatos: quem gerou Pix vem primeiro, mesmo com created_at bem mais antigo', () => {
+  const analises = [
+    { id: 'nova', email: 'nova@x.com', nome: 'Nova', data_nascimento: '1990-01-01', created_at: '2027-01-05', payment_status: 'pending' },
+    { id: 'pix-antiga', email: 'pix@x.com', nome: 'Pix', data_nascimento: '1991-01-01', created_at: '2026-01-01', payment_status: 'pending', pix_gerado_em: '2026-12-28T00:00:00Z' },
+  ];
+  const lista = combinarCandidatos({ analises });
+  assert.equal(lista[0].email, 'pix@x.com');
+  assert.equal(lista[1].email, 'nova@x.com');
+});
+
+test('combinarCandidatos: entre 2 pessoas com Pix, a do pix_gerado_em mais recente vem primeiro', () => {
+  const analises = [
+    { id: 'a', email: 'a@x.com', nome: 'A', data_nascimento: '1990-01-01', created_at: '2026-01-01', payment_status: 'pending', pix_gerado_em: '2026-12-26T00:00:00Z' },
+    { id: 'b', email: 'b@x.com', nome: 'B', data_nascimento: '1990-01-01', created_at: '2026-01-01', payment_status: 'pending', pix_gerado_em: '2026-12-29T00:00:00Z' },
+  ];
+  const lista = combinarCandidatos({ analises });
+  assert.equal(lista[0].email, 'b@x.com'); // pix mais recente
+  assert.equal(lista[1].email, 'a@x.com');
+});
+
+test('combinarCandidatos: 2 análises da mesma pessoa, só a mais antiga com Pix — ela ainda entra no grupo prioritário', () => {
+  const analises = [
+    { id: 'recente-sem-pix', email: 'ana@x.com', nome: 'Ana', data_nascimento: '1990-01-01', created_at: '2027-01-05', payment_status: 'pending' },
+    { id: 'antiga-com-pix', email: 'ana@x.com', nome: 'Ana', data_nascimento: '1990-01-01', created_at: '2026-01-01', payment_status: 'pending', pix_gerado_em: '2026-12-27T00:00:00Z' },
+    { id: 'sem-pix', email: 'bia@x.com', nome: 'Bia', data_nascimento: '1990-01-01', created_at: '2027-01-10', payment_status: 'pending' },
+  ];
+  const lista = combinarCandidatos({ analises });
+  assert.equal(lista[0].email, 'ana@x.com', 'tem pix_gerado_em numa das linhas, mesmo não sendo a mais recente usada pro e-mail');
+  assert.equal(lista[0].pixGeradoEm, '2026-12-27T00:00:00Z');
+  assert.equal(lista[0].analiseId, 'recente-sem-pix', 'a linha usada pro e-mail continua sendo a mais recente');
+  assert.equal(lista[1].email, 'bia@x.com');
 });
 
 test('combinarCandidatos: quem já pagou (qualquer linha) fica de fora inteiro, mesmo que a mais recente não esteja paga', () => {
@@ -156,39 +194,60 @@ test('precoManualComCampanha2027PorId: junta a consulta própria com a regra de 
 
 // ── Conteúdo do e-mail ──────────────────────────────────────────────────────
 
-test('montarEmailComece2027: assunto com e sem nome, tema "o que janeiro pede"', () => {
-  const comNome = montarEmailComece2027({ nome: 'Bianca Silva', anoPessoal: 4, mesPessoal: 4, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
-  assert.equal(comNome.subject, 'Bianca, o que janeiro pede de você');
-  const semNome = montarEmailComece2027({ nome: null, anoPessoal: 4, mesPessoal: 4, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
-  assert.equal(semNome.subject, 'O que janeiro pede de você');
+test('montarEmailComece2027: assunto com e sem nome, nomeia o mês do calendário real (mesCalendario), não sempre janeiro', () => {
+  const comNomeJan = montarEmailComece2027({ nome: 'Bianca Silva', anoPessoal: 4, mesPessoal: 4, mesCalendario: 1, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
+  assert.equal(comNomeJan.subject, 'Bianca, o que janeiro pede de você');
+  const semNomeJan = montarEmailComece2027({ nome: null, anoPessoal: 4, mesPessoal: 4, mesCalendario: 1, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
+  assert.equal(semNomeJan.subject, 'O que janeiro pede de você');
+
+  // Mesmo Ano/Mês Pessoal, mas enviado em fevereiro: o assunto (e o resto do
+  // e-mail) tem que falar "fevereiro", nunca "janeiro" cravado.
+  const comNomeFev = montarEmailComece2027({ nome: 'Bianca Silva', anoPessoal: 4, mesPessoal: 4, mesCalendario: 2, analiseId: 'abc', base: 'https://x.com', descadastro: 'y' });
+  assert.equal(comNomeFev.subject, 'Bianca, o que fevereiro pede de você');
+  assert.doesNotMatch(comNomeFev.html, /janeiro/i);
+  assert.doesNotMatch(comNomeFev.text, /janeiro/i);
+});
+
+test('montarEmailComece2027: mesCalendario inválido (fora de 1-12) erra claramente', () => {
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 4, mesPessoal: 4, mesCalendario: 13, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 4, mesPessoal: 4, mesCalendario: 0, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
 });
 
 test('montarEmailComece2027: o preço mostrado é sempre R$27 (garantido por 72h), nunca R$47, e nunca tem travessão', () => {
+  let mesCalendario = 1;
   for (const anoPessoal of ANOS_PESSOAIS) {
     for (const mesPessoal of MESES_PESSOAIS) {
-      const { html, text } = montarEmailComece2027({ nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub' });
+      const { html, text } = montarEmailComece2027({ nome: 'Ana', anoPessoal, mesPessoal, mesCalendario, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub' });
       for (const corpo of [html, text]) {
         assert.match(corpo, /R\$\s*27/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.doesNotMatch(corpo, /—/, `Ano ${anoPessoal} Mês ${mesPessoal} (travessão)`);
       }
+      mesCalendario = mesCalendario === 12 ? 1 : mesCalendario + 1;
     }
   }
 });
 
-test('montarEmailComece2027: cita o Mês Pessoal, o Ano Pessoal, a seção do Manual ligada a ele, o link, o descadastro e os 72h, pras 12x12 combinações', () => {
+test('montarEmailComece2027: cita o Mês Pessoal, o Ano Pessoal, a seção do Manual ligada a ele, o link, o descadastro, os 72h e o mês do calendário certo, pras 12x12 combinações (ciclando o mesCalendario pra não deixar "janeiro" escondido)', () => {
+  let mesCalendario = 1;
   for (const anoPessoal of ANOS_PESSOAIS) {
     for (const mesPessoal of MESES_PESSOAIS) {
+      const nomeMesEsperado = MES_NOME[mesCalendario];
       const { html, text, subject } = montarEmailComece2027({
-        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+        nome: 'Ana', anoPessoal, mesPessoal, mesCalendario, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
       });
       assert.ok(subject);
       const ligacao = LIGACAO_MANUAL[anoPessoal];
       for (const corpo of [html, text]) {
-        assert.match(corpo, /resultado\/xyz\?utm_source=email&(?:amp;)?utm_campaign=comece2027#comprar/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
-        assert.match(corpo, /unsub/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
-        assert.match(corpo, new RegExp(`Mês Pessoal de janeiro.{0,80}${mesPessoal}`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
-        assert.match(corpo, new RegExp(`Ano Pessoal de 2027 é o ${anoPessoal}\\b`), `Ano ${anoPessoal} Mês ${mesPessoal}`);
+        assert.match(corpo, /resultado\/xyz\?utm_source=email&(?:amp;)?utm_campaign=comece2027#comprar/, `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario}`);
+        assert.match(corpo, /unsub/, `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario}`);
+        assert.match(corpo, new RegExp(`Mês Pessoal de ${nomeMesEsperado}.{0,80}${mesPessoal}`), `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario}`);
+        assert.match(corpo, new RegExp(`Ano Pessoal de 2027 é o ${anoPessoal}\\b`), `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario}`);
         assert.match(corpo, new RegExp(ligacao.secao.replace(/\s+/g, '\\s+')), `Ano ${anoPessoal} Mês ${mesPessoal} (seção ${ligacao.secao})`);
+        // Mês do calendário que NÃO é o de verdade nunca pode aparecer, pra
+        // não deixar "janeiro" cravado escondido atrás de outro mês.
+        for (const outroMes of Object.values(MES_NOME)) {
+          if (outroMes !== nomeMesEsperado) assert.doesNotMatch(corpo, new RegExp(outroMes, 'i'), `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario} vazou "${outroMes}"`);
+        }
         // Nem todo mundo recebeu o e-mail do Réveillon (dez/2026, pedido da
         // Bianca) — o e-mail não pode afirmar isso.
         assert.doesNotMatch(corpo, /Réveillon/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
@@ -196,23 +255,26 @@ test('montarEmailComece2027: cita o Mês Pessoal, o Ano Pessoal, a seção do Ma
         assert.match(corpo, /30 dias do Intuitive Completo/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.match(corpo, /72 horas/, `Ano ${anoPessoal} Mês ${mesPessoal}`);
       }
+      mesCalendario = mesCalendario === 12 ? 1 : mesCalendario + 1;
     }
   }
 });
 
 test('montarEmailComece2027: erra claramente pra um Ano Pessoal ou Mês Pessoal fora da tabela', () => {
-  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 10, mesPessoal: 1, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
-  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 1, mesPessoal: 10, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 10, mesPessoal: 1, mesCalendario: 1, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
+  assert.throws(() => montarEmailComece2027({ nome: 'Ana', anoPessoal: 1, mesPessoal: 10, mesCalendario: 1, analiseId: 'x', base: 'https://x.com', descadastro: 'y' }));
 });
 
-test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promessa, sem "você veio pra", sem hedge, sem "não é X, é Y", pras 12x12 combinações', () => {
+test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promessa, sem "você veio pra", sem hedge, sem "não é X, é Y", pras 12x12 combinações (ciclando o mesCalendario)', () => {
+  let mesCalendario = 1;
   for (const anoPessoal of ANOS_PESSOAIS) {
     for (const mesPessoal of MESES_PESSOAIS) {
       const { html, text } = montarEmailComece2027({
-        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+        nome: 'Ana', anoPessoal, mesPessoal, mesCalendario, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
       });
-      assert.deepEqual(problemasDeMarca(html), [], `Ano ${anoPessoal} Mês ${mesPessoal} (html)`);
-      assert.deepEqual(problemasDeMarca(text), [], `Ano ${anoPessoal} Mês ${mesPessoal} (text)`);
+      assert.deepEqual(problemasDeMarca(html), [], `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario} (html)`);
+      assert.deepEqual(problemasDeMarca(text), [], `Ano ${anoPessoal} Mês ${mesPessoal} cal ${mesCalendario} (text)`);
+      mesCalendario = mesCalendario === 12 ? 1 : mesCalendario + 1;
     }
   }
 });
@@ -220,16 +282,18 @@ test('montarEmailComece2027: regras de marca — sem gênero marcado, sem promes
 // Regra própria deste e-mail (dez/2026, pedido da Bianca): "costuma" (hedge
 // que o detector geral não pega) e ", não só" (forma de contraste que o
 // acharContrastes geral não cobre) ficam proibidos aqui.
-test('montarEmailComece2027: proibido "costuma" e ", não só", pras 12x12 combinações', () => {
+test('montarEmailComece2027: proibido "costuma" e ", não só", pras 12x12 combinações (ciclando o mesCalendario)', () => {
+  let mesCalendario = 1;
   for (const anoPessoal of ANOS_PESSOAIS) {
     for (const mesPessoal of MESES_PESSOAIS) {
       const { html, text } = montarEmailComece2027({
-        nome: 'Ana', anoPessoal, mesPessoal, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
+        nome: 'Ana', anoPessoal, mesPessoal, mesCalendario, analiseId: 'xyz', base: 'https://intuitiveconcept.com.br', descadastro: 'https://x/unsub',
       });
       for (const corpo of [html, text]) {
         assert.doesNotMatch(corpo, /costuma/i, `Ano ${anoPessoal} Mês ${mesPessoal}`);
         assert.doesNotMatch(corpo, /, não só/i, `Ano ${anoPessoal} Mês ${mesPessoal}`);
       }
+      mesCalendario = mesCalendario === 12 ? 1 : mesCalendario + 1;
     }
   }
 });
