@@ -5,7 +5,7 @@ import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, combinarCandidatos, montarEmailComece2027,
+  DATA_INICIO_CAMPANHA, combinarCandidatos, montarEmailComece2027,
 } from '@/lib/campanha2027Email';
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
@@ -19,15 +19,20 @@ export const maxDuration = 300;
 //
 //   GET /api/cron/campanha-comece-2027?secret=CRON_SECRET
 //
-// Desligada por padrão (CAMPANHA_COMECE_2027_EMAIL precisa ser "on") e só
-// manda entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA (26/12/2026 a
-// 20/01/2027 — se sobrepõe de propósito aos últimos dias do Réveillon).
-// Orçamento vindo de `contarEnviadosHoje` (lib/envioCota.js, contagem
-// central — ver a prioridade completa no cabeçalho de lá): esta campanha
-// fica atrás de tudo, menos de Mês Pessoal e nutrição. Agende DEPOIS do cron
-// do Seu Dia, do cron de lembretes E do cron do Réveillon (campanha-reveillon)
-// — nessa ordem, os três já gravaram o que mandaram hoje antes desta
-// campanha consultar a contagem.
+// Desligada por padrão (CAMPANHA_COMECE_2027_EMAIL precisa ser "on") e começa
+// em DATA_INICIO_CAMPANHA (26/12/2026 — se sobrepõe de propósito aos últimos
+// dias do Réveillon), **sem data de fim fixa**: segue rodando todo dia até a
+// base de candidatos acabar de verdade (`combinarCandidatos` devolve `[]` →
+// "Campanha concluída" abaixo). Orçamento vindo de `contarEnviadosHoje`
+// (lib/envioCota.js, contagem central — ver a prioridade completa no
+// cabeçalho de lá): esta campanha fica atrás de tudo, menos de Mês Pessoal e
+// nutrição. Agende DEPOIS do cron do Seu Dia, do cron de lembretes E do cron
+// do Réveillon (campanha-reveillon) — nessa ordem, os três já gravaram o que
+// mandaram hoje antes desta campanha consultar a contagem.
+//
+// O gancho do e-mail usa o Mês Pessoal do MÊS DO CALENDÁRIO em que o envio
+// acontece de verdade (derivado de `hoje`, não mais sempre janeiro) — ver
+// `montarEmailComece2027`/`MES_NOME` em lib/campanha2027Email.js.
 //
 // Idempotente: cada envio reserva campanha2027_email_em (UPDATE condicional
 // IS NULL, por e-mail — marca todas as análises daquela pessoa de uma vez)
@@ -69,10 +74,9 @@ async function handler(request) {
   if (hoje < DATA_INICIO_CAMPANHA) {
     return NextResponse.json({ ok: false, motivo: `Ainda não chegou ${DATA_INICIO_CAMPANHA}`, hoje });
   }
-  if (hoje > DATA_FIM_CAMPANHA) {
-    return NextResponse.json({ ok: false, motivo: `Campanha encerrada em ${DATA_FIM_CAMPANHA} (parou nessa data mesmo sem terminar a base)`, hoje });
-  }
   if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: 'RESEND_API_KEY ausente' }, { status: 503 });
+  const anoCalendario = Number(hoje.slice(0, 4));
+  const mesCalendario = Number(hoje.slice(5, 7));
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -80,18 +84,38 @@ async function handler(request) {
   const sb = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
   const base = getBaseUrl();
 
+  // `pix_gerado_em` (migração 0047, pra priorizar quem já tentou pagar) é
+  // opcional e independente da 0042 (`campanha2027_email_em`) — pode faltar
+  // sozinha. Sem ela, cai pro select de antes (sem priorização por Pix, mas
+  // sem derrubar a campanha).
   let analises;
   try {
     analises = await lerTudo(() => sb.from('analises')
-      .select('id, email, nome, data_nascimento, created_at, payment_status, origem, reveillon2027_email_em')
+      .select('id, email, nome, data_nascimento, created_at, payment_status, origem, reveillon2027_email_em, pix_gerado_em')
       .not('email', 'is', null).not('data_nascimento', 'is', null)
       .or('unsubscribed.is.null,unsubscribed.eq.false')
       .is('campanha2027_email_em', null)
       .order('email'));
   } catch (e) {
-    if (e?.code === '42703') return NextResponse.json({ error: 'Rode a migração 0042_campanha2027_email.sql', detalhe: e?.message }, { status: 503 });
-    console.error('[cron/campanha-comece-2027] consulta', e?.message);
-    return NextResponse.json({ error: 'Erro ao consultar', detalhe: e?.message }, { status: 500 });
+    if (e?.code === '42703' && /pix_gerado_em/.test(e?.message || '')) {
+      try {
+        analises = await lerTudo(() => sb.from('analises')
+          .select('id, email, nome, data_nascimento, created_at, payment_status, origem, reveillon2027_email_em')
+          .not('email', 'is', null).not('data_nascimento', 'is', null)
+          .or('unsubscribed.is.null,unsubscribed.eq.false')
+          .is('campanha2027_email_em', null)
+          .order('email'));
+      } catch (e2) {
+        if (e2?.code === '42703') return NextResponse.json({ error: 'Rode a migração 0042_campanha2027_email.sql', detalhe: e2?.message }, { status: 503 });
+        console.error('[cron/campanha-comece-2027] consulta', e2?.message);
+        return NextResponse.json({ error: 'Erro ao consultar', detalhe: e2?.message }, { status: 500 });
+      }
+    } else if (e?.code === '42703') {
+      return NextResponse.json({ error: 'Rode a migração 0042_campanha2027_email.sql', detalhe: e?.message }, { status: 503 });
+    } else {
+      console.error('[cron/campanha-comece-2027] consulta', e?.message);
+      return NextResponse.json({ error: 'Erro ao consultar', detalhe: e?.message }, { status: 500 });
+    }
   }
 
   const candidatos = combinarCandidatos({ analises });
@@ -107,13 +131,13 @@ async function handler(request) {
   }
 
   const fila = candidatos.slice(0, orcamentoHoje).map((c) => {
-    const anoPessoal = calcularAnoPessoal(c.dataNascimento, 2027);
-    const mesPessoal = calcularMesPessoal(c.dataNascimento, 2027, 1); // janeiro
+    const anoPessoal = calcularAnoPessoal(c.dataNascimento, 2027); // o Ano Pessoal da campanha é sempre o de 2027, por desenho
+    const mesPessoal = calcularMesPessoal(c.dataNascimento, anoCalendario, mesCalendario); // o Mês Pessoal é do mês real de envio
     if (!anoPessoal || !mesPessoal) return null;
     const descadastro = `${base}/api/unsubscribe?camp=${encodeURIComponent(tokenDescadastro(c.email))}`;
     let msg;
     try {
-      msg = montarEmailComece2027({ nome: c.nome, anoPessoal, mesPessoal, analiseId: c.analiseId, base, descadastro });
+      msg = montarEmailComece2027({ nome: c.nome, anoPessoal, mesPessoal, mesCalendario, analiseId: c.analiseId, base, descadastro });
     } catch (e) {
       console.error('[cron/campanha-comece-2027] montar', c.email, e?.message);
       return null;
