@@ -5,7 +5,7 @@ import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, combinarCandidatos, montarEmailComece2027,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, corteCohortIso, combinarCandidatos, montarEmailComece2027,
 } from '@/lib/campanha2027Email';
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
 import { diaBrasilia } from '@/lib/quizEtapas';
@@ -21,14 +21,19 @@ export const maxDuration = 300;
 //
 // Desligada por padrão (CAMPANHA_COMECE_2027_EMAIL precisa ser "on") e começa
 // em DATA_INICIO_CAMPANHA (26/12/2026 — se sobrepõe de propósito aos últimos
-// dias do Réveillon), **sem data de fim fixa**: segue rodando todo dia até a
-// base de candidatos acabar de verdade (`combinarCandidatos` devolve `[]` →
-// "Campanha concluída" abaixo). Orçamento vindo de `contarEnviadosHoje`
-// (lib/envioCota.js, contagem central — ver a prioridade completa no
-// cabeçalho de lá): esta campanha fica atrás de tudo, menos de Mês Pessoal e
-// nutrição. Agende DEPOIS do cron do Seu Dia, do cron de lembretes E do cron
-// do Réveillon (campanha-reveillon) — nessa ordem, os três já gravaram o que
-// mandaram hoje antes desta campanha consultar a contagem.
+// dias do Réveillon). **Base fixa**: só entra quem fez o mapa ANTES dessa
+// data (`created_at < corteCohortIso()`, meia-noite de Brasília) — gente nova
+// já é coberta pela sequência de dias 2/4/6 (lib/sequenciaMapa.js), nunca
+// pelas duas. O esperado é a base se esgotar sozinha (`combinarCandidatos`
+// devolve `[]` → "Campanha concluída" abaixo); `DATA_FIM_CAMPANHA`
+// (28/02/2027) é só a trava de segurança pro caso do orçamento andar mais
+// devagar que o previsto — ver o cabeçalho de lib/campanha2027Email.js.
+// Orçamento vindo de `contarEnviadosHoje` (lib/envioCota.js, contagem
+// central — ver a prioridade completa no cabeçalho de lá): esta campanha
+// fica atrás de tudo, menos de Mês Pessoal e nutrição. Agende DEPOIS do cron
+// do Seu Dia, do cron de lembretes E do cron do Réveillon
+// (campanha-reveillon) — nessa ordem, os três já gravaram o que mandaram
+// hoje antes desta campanha consultar a contagem.
 //
 // O gancho do e-mail usa o Mês Pessoal do MÊS DO CALENDÁRIO em que o envio
 // acontece de verdade (derivado de `hoje`, não mais sempre janeiro) — ver
@@ -74,9 +79,13 @@ async function handler(request) {
   if (hoje < DATA_INICIO_CAMPANHA) {
     return NextResponse.json({ ok: false, motivo: `Ainda não chegou ${DATA_INICIO_CAMPANHA}`, hoje });
   }
+  if (hoje > DATA_FIM_CAMPANHA) {
+    return NextResponse.json({ ok: false, motivo: `Campanha encerrada em ${DATA_FIM_CAMPANHA} (trava de segurança, não o fim esperado — a base fixa devia ter se esgotado sozinha antes disso), mesmo com gente elegível restando.`, hoje });
+  }
   if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: 'RESEND_API_KEY ausente' }, { status: 503 });
   const anoCalendario = Number(hoje.slice(0, 4));
   const mesCalendario = Number(hoje.slice(5, 7));
+  const corte = corteCohortIso();
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -95,6 +104,7 @@ async function handler(request) {
       .not('email', 'is', null).not('data_nascimento', 'is', null)
       .or('unsubscribed.is.null,unsubscribed.eq.false')
       .is('campanha2027_email_em', null)
+      .lt('created_at', corte)
       .order('email'));
   } catch (e) {
     if (e?.code === '42703' && /pix_gerado_em/.test(e?.message || '')) {
@@ -104,6 +114,7 @@ async function handler(request) {
           .not('email', 'is', null).not('data_nascimento', 'is', null)
           .or('unsubscribed.is.null,unsubscribed.eq.false')
           .is('campanha2027_email_em', null)
+          .lt('created_at', corte)
           .order('email'));
       } catch (e2) {
         if (e2?.code === '42703') return NextResponse.json({ error: 'Rode a migração 0042_campanha2027_email.sql', detalhe: e2?.message }, { status: 503 });

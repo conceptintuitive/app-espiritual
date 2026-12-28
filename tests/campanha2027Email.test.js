@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DATA_INICIO_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, COTA_RESEND_DIA, FOLGA_DIARIA, JANELA_CAMPANHA_HORAS,
   campanhaAtiva, reveillonRecente, combinarCandidatos, orcamentoDoDia, planoDeEnvio,
-  linkManual, montarEmailComece2027, problemasDeMarca, contarReveillonHoje,
+  linkManual, montarEmailComece2027, problemasDeMarca, contarReveillonHoje, corteCohortIso,
   GANCHO_MES, LIGACAO_MANUAL, MES_NOME, aindaNaJanelaCampanha2027, precoManualComCampanha2027,
   buscarCampanha2027EmailEm, precoManualComCampanha2027PorId,
 } from '../lib/campanha2027Email.js';
@@ -13,12 +13,18 @@ import { PRECO_MANUAL_JANELA, PRECO_MANUAL_PADRAO } from '../lib/preco.js';
 
 const MESES_PESSOAIS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 22, 33];
 
-test('campanhaAtiva: a partir de DATA_INICIO_CAMPANHA, sem teto — só para quando a base acabar (dez/2026, sem data de fim fixa)', () => {
+test('campanhaAtiva: só entre DATA_INICIO_CAMPANHA e DATA_FIM_CAMPANHA, inclusive (28/02/2027 é trava de segurança, não o fim esperado)', () => {
   assert.equal(campanhaAtiva('2026-12-25'), false); // antes de começar
   assert.equal(campanhaAtiva(DATA_INICIO_CAMPANHA), true);
   assert.equal(campanhaAtiva('2027-01-10'), true);
-  assert.equal(campanhaAtiva('2027-01-21'), true); // passou da antiga data de fim (20/01) e continua ativa
-  assert.equal(campanhaAtiva('2027-06-01'), true); // bem no futuro, ainda ativa (quem para é a base, não uma data)
+  assert.equal(campanhaAtiva('2027-01-21'), true); // passou da 1ª data de fim que a campanha teve (20/01) e continua ativa — a base é que decide, até a trava
+  assert.equal(campanhaAtiva(DATA_FIM_CAMPANHA), true); // 28/02/2027, último dia da trava
+  assert.equal(campanhaAtiva('2027-03-01'), false); // depois da trava de segurança
+  assert.equal(campanhaAtiva('2027-06-01'), false);
+});
+
+test('corteCohortIso: meia-noite de Brasília (UTC-3) de DATA_INICIO_CAMPANHA', () => {
+  assert.equal(corteCohortIso(), new Date(`${DATA_INICIO_CAMPANHA}T00:00:00-03:00`).toISOString());
 });
 
 test('campanhaAtiva: se sobrepõe de propósito aos últimos dias do Réveillon (2026-12-03 a 2026-12-30) — nesses dias o Réveillon tem prioridade na cota (orcamentoDoDia)', () => {

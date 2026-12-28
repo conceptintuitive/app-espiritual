@@ -4,7 +4,7 @@ import { calcularAnoPessoal, calcularMesPessoal } from '@/lib/calculos';
 import { getBaseUrl } from '@/lib/baseUrl';
 import { tokenDescadastro } from '@/lib/seuDiaServidor';
 import {
-  DATA_INICIO_CAMPANHA, JANELA_CAMPANHA_HORAS,
+  DATA_INICIO_CAMPANHA, DATA_FIM_CAMPANHA, JANELA_CAMPANHA_HORAS, corteCohortIso,
   combinarCandidatos, planoDeEnvio, montarEmailComece2027, problemasDeMarca, precoManualComCampanha2027,
 } from '@/lib/campanha2027Email';
 import { COTA_RESEND_DIA, FOLGA_DIARIA, RESERVA_PRIORIDADES_ALTAS, contarEnviadosHoje } from '@/lib/envioCota';
@@ -49,6 +49,7 @@ export async function GET(request) {
   const base = getBaseUrl();
   const anoCalendario = Number(hoje.slice(0, 4));
   const mesCalendario = Number(hoje.slice(5, 7));
+  const corte = corteCohortIso();
 
   // `pix_gerado_em` (migração 0047, prioriza quem já tentou pagar) e
   // `campanha2027_email_em` (migração 0042) são independentes — qualquer uma
@@ -63,6 +64,7 @@ export async function GET(request) {
       .not('email', 'is', null).not('data_nascimento', 'is', null)
       .or('unsubscribed.is.null,unsubscribed.eq.false')
       .is('campanha2027_email_em', null)
+      .lt('created_at', corte)
       .order('email'));
   } catch (e) {
     if (e?.code === '42703' && /pix_gerado_em/.test(e?.message || '')) {
@@ -72,6 +74,7 @@ export async function GET(request) {
           .not('email', 'is', null).not('data_nascimento', 'is', null)
           .or('unsubscribed.is.null,unsubscribed.eq.false')
           .is('campanha2027_email_em', null)
+          .lt('created_at', corte)
           .order('email'));
       } catch (e2) {
         if (e2?.code !== '42703') return NextResponse.json({ error: 'Erro ao consultar', detalhe: e2?.message }, { status: 500 });
@@ -80,6 +83,7 @@ export async function GET(request) {
           .select('id, email, nome, data_nascimento, created_at, payment_status, origem')
           .not('email', 'is', null).not('data_nascimento', 'is', null)
           .or('unsubscribed.is.null,unsubscribed.eq.false')
+          .lt('created_at', corte)
           .order('email'));
       }
     } else if (e?.code === '42703') {
@@ -88,6 +92,7 @@ export async function GET(request) {
         .select('id, email, nome, data_nascimento, created_at, payment_status, origem')
         .not('email', 'is', null).not('data_nascimento', 'is', null)
         .or('unsubscribed.is.null,unsubscribed.eq.false')
+        .lt('created_at', corte)
         .order('email'));
     } else {
       return NextResponse.json({ error: 'Erro ao consultar', detalhe: e?.message }, { status: 500 });
@@ -110,21 +115,26 @@ export async function GET(request) {
     migracaoOk,
     aviso: migracaoOk ? undefined : 'Migração 0042 (campanha2027_email_em) ainda não rodou — a conta abaixo ainda não desconta quem já recebeu.',
     hoje,
+    // Base fixa (dez/2026): só quem fez o mapa antes de `dataInicio` — a
+    // query já aplica esse corte, então `totalElegiveis` é "quantos dessa
+    // base ainda faltam", não "todo mundo que já fez o mapa até hoje".
     totalElegiveis: total,
     enviadosHoje,
     orcamentoHoje,
     cotaResendDia: COTA_RESEND_DIA,
     folgaDiaria: FOLGA_DIARIA,
     dataInicio: DATA_INICIO_CAMPANHA,
-    // Sem data de fim fixa (dez/2026): a campanha só para quando a base
-    // acabar de verdade. `melhorCaso.termina` é a única estimativa de
-    // quando isso deve acontecer — projeção, nunca uma data garantida.
+    // `melhorCaso.termina` é a estimativa (projeção, supondo o mesmo
+    // orçamento todo dia); `travaSeguranca` é o backstop de verdade — se
+    // `termina` vier depois da trava, a base não vai esgotar sozinha a
+    // tempo e a campanha para em `travaSeguranca` mesmo com gente restando.
     melhorCaso: {
       explicacao: `Supondo que o orçamento de hoje (${orcamentoHoje}/dia) se repita todo dia — estimativa, não garantia.`,
       termina: terminaNoMelhorCaso,
       dias: planoMelhorCaso.length,
       plano: planoMelhorCaso,
     },
+    travaSeguranca: DATA_FIM_CAMPANHA,
   };
 
   const emailPreview = searchParams.get('email');
@@ -136,7 +146,7 @@ export async function GET(request) {
       pessoa = direta[0] || null;
     }
     if (!pessoa) {
-      resposta.amostra = { encontrada: false, motivo: 'E-mail não encontrado (ou sem data de nascimento, já pago, origem teste/cortesia, ou recebeu o Réveillon há menos de 7 dias) em analises.' };
+      resposta.amostra = { encontrada: false, motivo: 'E-mail não encontrado (ou sem data de nascimento, já pago, origem teste/cortesia, fez o mapa depois do início da campanha — fora da base fixa —, ou recebeu o Réveillon há menos de 7 dias) em analises.' };
     } else {
       const anoPessoal = calcularAnoPessoal(pessoa.dataNascimento, 2027); // sempre o Ano Pessoal de 2027, por desenho
       const mesPessoal = calcularMesPessoal(pessoa.dataNascimento, anoCalendario, mesCalendario); // Mês Pessoal do mês real de hoje
